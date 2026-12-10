@@ -3698,6 +3698,16 @@ function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCar
       </div>
       <div className="p-2.5 sm:p-3 flex flex-col gap-1.5 flex-1 min-w-0">
         <span className="text-xs truncate" style={{ color: "var(--slate)" }}>{product.category}</span>
+        <a href={`/producto/${encodeURIComponent(product.id)}`}
+          className="text-xs underline underline-offset-2 self-start"
+          style={{ color: "var(--slate)" }}
+          onClick={(event) => {
+            if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+              event.preventDefault(); event.stopPropagation(); openFromCard();
+            } else { event.stopPropagation(); }
+          }}
+          onKeyDown={(event) => event.stopPropagation()}
+          aria-label={`Ver ficha de ${product.name}`}>Ver ficha</a>
         {!product.hideCardName && (
         <span
           className="font-semibold leading-snug text-sm sm:text-base"
@@ -20091,6 +20101,27 @@ export default function App() {
     })();
     return () => { cancelled = true; };
   }, [loadAttempt]);
+
+  // Enlaces públicos a fichas y categorías: mantienen la tienda y el checkout
+  // actuales, pero permiten abrir el artículo o la colección desde Google.
+  const seoDeepLinkHandledRef = useRef(false);
+  useEffect(() => {
+    if (loading || seoDeepLinkHandledRef.current) return;
+    seoDeepLinkHandledRef.current = true;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.has("review") || params.has("resetEmail")) return;
+      const productId = params.get("producto");
+      const categoryName = params.get("categoria");
+      if (productId) {
+        const product = products.find((p) => p.id === productId && !p.tags?.template);
+        if (product) setSelectedProduct(product);
+      } else if (categoryName && categories.includes(categoryName)) {
+        setCatalogInitialCategory(categoryName);
+        setPage("catalog");
+      }
+    } catch { /* el enlace público nunca debe bloquear la tienda */ }
+  }, [loading, products, categories]);
 
   // Track when the cart first got items, so we can tell how "abandoned" it is.
   useEffect(() => {
