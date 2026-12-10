@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App.jsx";
+import AnalyticsConsent from "./AnalyticsConsent.jsx";
 import "./index.css";
 
 // Protección contra traductores automáticos del navegador y extensiones que
@@ -22,5 +23,6 @@ if (typeof Node === "function" && Node.prototype) {
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <App />
+    <AnalyticsConsent />
   </React.StrictMode>
 );
