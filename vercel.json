@@ -21,5 +21,19 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/producto/:id",
+      "destination": "/api/seo-pages?kind=product&id=:id"
+    },
+    {
+      "source": "/categoria/:slug",
+      "destination": "/api/seo-pages?kind=category&slug=:slug"
+    },
+    {
+      "source": "/sitemap-catalogo.xml",
+      "destination": "/api/seo-sitemap"
+    }
   ]
 }
