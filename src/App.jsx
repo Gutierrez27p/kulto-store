@@ -20,6 +20,7 @@ import {
   LayoutGrid, Eye, EyeOff, TrendingUp, UserPlus, KeyRound, Boxes, FolderPlus, ArrowLeft, Move, WifiOff, Download, BarChart3, Gift, Copy, Zap, Calculator
 } from "lucide-react";
 import { createClient } from "@supabase/supabase-js";
+import { trackStoreEvent, ga4Item } from "./analytics.js";
 
 /* ------------------------------------------------------------------ */
 /*  Supabase client                                                    */
@@ -20281,6 +20282,7 @@ export default function App() {
   };
 
   const handleAddToCart = useCallback((item) => {
+    trackStoreEvent("add_to_cart", { currency: "EUR", value: (Number(item.unitPrice) || 0) * (Number(item.qty) || 1), items: [ga4Item(item)] });
     setCart((prev) => [...prev, item]);
   }, []);
 
@@ -20324,6 +20326,7 @@ export default function App() {
       : (settings.shippingRegionPrices?.[address.state] ?? settings.shippingFlatRate ?? 0);
     shippingCost = promo?.freeShipping ? 0 : defaultShipping;
     total = Math.round((Math.max(0, subtotal - discountAmount - (promo?.discount || 0) - pricing.seasonal.discount) + shippingCost) * 100) / 100;
+    trackStoreEvent("begin_checkout", { currency: "EUR", value: total, items: cart.map(ga4Item) });
     setSending(true);
     const order = {
       id: `KULTO-${new Date().toISOString().slice(2, 10).replace(/-/g, "")}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
@@ -20516,6 +20519,7 @@ export default function App() {
     try {
       const p = products.find((pr) => pr.id === productId);
       if (!p) return;
+      trackStoreEvent("view_item", { currency: "EUR", value: Number(p.tags?.oferta && p.salePrice ? p.salePrice : p.price) || 0, items: [ga4Item(p)] });
       const updated = { ...p, viewsCount: (p.viewsCount || 0) + 1 };
       await persistProduct(updated);
       setProducts((prev) => prev.map((pr) => (pr.id === productId ? updated : pr)));
