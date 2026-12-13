@@ -9850,6 +9850,7 @@ function AdminProductForm({ settings, categories, groups, onAddCategory, onAddGr
       const copy = buildProductObject({
         id: genId("p"),
         category: cat,
+        hidden: true, stock: 0, rolyModelCode: "", generatorModelId: null, sizeColorAvailability: {}, sizes: [], colors: [], kidColors: [], womanColors: [], garmentTypes: [], extraCategories: [], baseImages: null, mockup: null, photoPool: [], cardImage: null, sizeGuide: [], sizeGuideImage: null,
         designGroup: group,
         sku: "",
         price: Number(dupCfg[cat]?.price) > 0 ? Number(dupCfg[cat].price) : Number(draft.price),
@@ -18086,7 +18087,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
           await onSaveProduct(base);
         }
         const price = Number(cfg.price) > 0 ? Number(cfg.price) : p.price;
-        const copy = { ...base, id: genId("p"), category: cat, subcategory: (cfg.sub || "").trim(), price, salePrice: null, designGroup: group, sku: generateSku(base.name, sellableProducts), tags: { ...base.tags, bestseller: false, oferta: false, tendencia: false }, createdAt: Date.now(), salesCount: 0, viewsCount: 0 };
+        const copy = { ...base, id: genId("p"), category: cat, hidden: true, stock: 0, rolyModelCode: "", generatorModelId: null, sizeColorAvailability: {}, sizes: [], colors: [], kidColors: [], womanColors: [], garmentTypes: [], extraCategories: [], baseImages: null, mockup: null, photoPool: [], cardImage: null, sizeGuide: [], sizeGuideImage: null, salePrice: null, subcategory: (cfg.sub || "").trim(), price, salePrice: null, designGroup: group, sku: generateSku(base.name, sellableProducts), tags: { ...base.tags, bestseller: false, oferta: false, tendencia: false }, createdAt: Date.now(), salesCount: 0, viewsCount: 0 };
         await onSaveProduct(copy);
       }
       setModelCfg((prev) => { const n = { ...prev }; delete n[key]; return n; });
@@ -18115,7 +18116,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
         // Que un diseño esté disponible en otra prenda no significa que
         // también sea "más vendido", "oferta" o "tendencia" — cada modelo
         // arranca sin esas etiquetas, aunque el original ya las tuviera.
-        const copy = { ...base, id: genId("p"), category: cat, designGroup: group, sku: generateSku(base.name, sellableProducts), tags: { ...base.tags, bestseller: false, oferta: false, tendencia: false }, createdAt: Date.now(), salesCount: 0, viewsCount: 0 };
+        const copy = { ...base, id: genId("p"), category: cat, hidden: true, stock: 0, rolyModelCode: "", generatorModelId: null, sizeColorAvailability: {}, sizes: [], colors: [], kidColors: [], womanColors: [], garmentTypes: [], extraCategories: [], baseImages: null, mockup: null, photoPool: [], cardImage: null, sizeGuide: [], sizeGuideImage: null, salePrice: null, designGroup: group, sku: generateSku(base.name, sellableProducts), tags: { ...base.tags, bestseller: false, oferta: false, tendencia: false }, createdAt: Date.now(), salesCount: 0, viewsCount: 0 };
         await onSaveProduct(copy);
       }
     } finally {
@@ -18151,7 +18152,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
         // Que un diseño esté disponible en otra prenda no significa que
         // también sea "más vendido", "oferta" o "tendencia" — cada modelo
         // arranca sin esas etiquetas, aunque el original ya las tuviera.
-        const copy = { ...base, id: genId("p"), category: cat, designGroup: group, sku: generateSku(base.name, knownProducts), tags: { ...base.tags, bestseller: false, oferta: false, tendencia: false }, createdAt: Date.now(), salesCount: 0, viewsCount: 0 };
+        const copy = { ...base, id: genId("p"), category: cat, hidden: true, stock: 0, rolyModelCode: "", generatorModelId: null, sizeColorAvailability: {}, sizes: [], colors: [], kidColors: [], womanColors: [], garmentTypes: [], extraCategories: [], baseImages: null, mockup: null, photoPool: [], cardImage: null, sizeGuide: [], sizeGuideImage: null, salePrice: null, designGroup: group, sku: generateSku(base.name, knownProducts), tags: { ...base.tags, bestseller: false, oferta: false, tendencia: false }, createdAt: Date.now(), salesCount: 0, viewsCount: 0 };
         await onSaveProduct(copy);
         knownProducts = [...knownProducts, copy];
         existingCats.add(cat);
@@ -18613,7 +18614,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
               {selectedProductIds.length > 0 && bulkModelsOpen && (
                 <div className="rounded-xl p-3 flex flex-col gap-2 -mt-1" style={{ background: "var(--ink-3)", border: "1px solid var(--line)" }}>
                   <p className="text-[11px]" style={{ color: "var(--slate)" }}>
-                    Tildá en qué otras prendas tienen que estar disponibles los {selectedProductIds.length} diseños seleccionados. Cada uno se crea en su propia categoría — no quedan todos amontonados en una sola.
+                    Tildá las categorías para los {selectedProductIds.length} diseños seleccionados. Las nuevas copias quedan ocultas y sin stock hasta configurar sus propios talles, colores, fotos y precio.
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {categories.map((cat) => (
