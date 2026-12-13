@@ -9219,6 +9219,39 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
   const [cropQueue, setCropQueue] = useState([]); // File objects waiting to be cropped
   const [cropSource, setCropSource] = useState(null); // currently open: File or existing base64 string (re-crop)
   const [recropTarget, setRecropTarget] = useState(null); // existing base64 being replaced, if re-cropping
+  const [marginPhoto, setMarginPhoto] = useState(null);
+  const [marginTop, setMarginTop] = useState(0);
+  const [marginBottom, setMarginBottom] = useState(0);
+  const [marginBusy, setMarginBusy] = useState(false);
+  const [marginError, setMarginError] = useState("");
+  const openMarginEditor = (img) => { setMarginPhoto(img); setMarginTop(0); setMarginBottom(0); setMarginError(""); };
+  const applyMarginCrop = async () => {
+    setMarginBusy(true); setMarginError("");
+    try {
+      const image = await loadImageEl(marginPhoto);
+      const w = image.naturalWidth, h = image.naturalHeight;
+      const top = Math.round(h * marginTop / 100), bottom = Math.round(h * marginBottom / 100);
+      if (!w || h - top - bottom < 1 || top + bottom === 0) throw Error("Selecciona un margen válido.");
+      const canvas = document.createElement("canvas");
+      canvas.width = w; canvas.height = h - top - bottom;
+      canvas.getContext("2d").drawImage(image, 0, top, w, canvas.height, 0, 0, w, canvas.height);
+      const next = await uploadDataUrlToStorage(canvas.toDataURL("image/png"));
+      if (!next) throw Error("No se pudo guardar la nueva imagen.");
+      const replace = v => v === marginPhoto ? next : v;
+      const replaceColor = c => ({ ...c, images: (c.images || []).map(replace), ...Object.fromEntries(["image","frontImage","backImage","sleeveLeftImage","sleeveRightImage"].filter(k => c[k] === marginPhoto).map(k => [k,next])) });
+      setDraft(d => ({...d, photoPool: d.photoPool.map(replace), colors: d.colors.map(replaceColor), photoCorrectionHistory: [...(d.photoCorrectionHistory || []), {original: marginPhoto, corrected: next}]}));
+      setColorDraft(replaceColor);
+      setMarginPhoto(null);
+    } catch (e) { setMarginError(e.message || "No se pudo editar la foto."); }
+    finally { setMarginBusy(false); }
+  };
+  const restoreMarginCrop = (entry) => {
+    const replace = v => v === entry.corrected ? entry.original : v;
+    const replaceColor = c => ({...c, images: (c.images || []).map(replace), ...Object.fromEntries(["image","frontImage","backImage","sleeveLeftImage","sleeveRightImage"].filter(k => c[k] === entry.corrected).map(k => [k,entry.original]))});
+    setDraft(d => ({...d, photoPool: d.photoPool.map(replace), colors: d.colors.map(replaceColor), photoCorrectionHistory: (d.photoCorrectionHistory || []).filter(x => x.corrected !== entry.corrected)}));
+    setColorDraft(replaceColor);
+  };
+
 
   const addPhotosToPool = (files) => {
     const list = Array.from(files);
@@ -9616,6 +9649,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
                 >
                   <Pencil size={10} />
                 </button>
+                <button type="button" onClick={() => openMarginEditor(img)} className="kulto-btn absolute top-0.5 left-7 px-1 rounded" style={{background:"rgba(21,19,26,0.85)",color:"white",fontSize:10}} title="Ajustar márgenes">Bordes</button>
                 <button
                   onClick={() => removeFromPool(img)}
                   className="kulto-btn absolute top-0.5 right-0.5 w-5 h-5 rounded-full flex items-center justify-center"
@@ -10467,6 +10501,20 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
       </div>
       )}
 
+
+      {(draft.photoCorrectionHistory || []).slice().reverse().map((entry,i) => <button key={i} type="button" onClick={() => restoreMarginCrop(entry)} className="kulto-btn text-xs" style={{color:"var(--sun)"}}>Restaurar foto original {i+1}</button>)}
+      {marginPhoto && <div role="dialog" aria-modal="true" className="fixed inset-0 z-[9999] flex items-center justify-center p-4" style={{background:"rgba(0,0,0,.8)"}}>
+        <div className="rounded-2xl p-4 w-full max-w-lg flex flex-col gap-3 max-h-[90vh] overflow-auto" style={{background:"var(--ink-2)",color:"var(--bone)"}}>
+          <h3 className="font-semibold">Ajustar márgenes de fotografía</h3>
+          <p className="text-xs">Recorta únicamente los márgenes que no formen parte de la prenda. Conserva las atribuciones obligatorias.</p>
+          <img src={marginPhoto} alt="Vista previa del recorte" style={{width:"100%",maxHeight:"45vh",objectFit:"contain",clipPath:`inset(${marginTop}% 0 ${marginBottom}% 0)`}}/>
+          <label>Superior: {marginTop}%<input className="w-full" type="range" min="0" max="25" value={marginTop} onChange={e=>setMarginTop(Number(e.target.value))}/></label>
+          <label>Inferior: {marginBottom}%<input className="w-full" type="range" min="0" max="25" value={marginBottom} onChange={e=>setMarginBottom(Number(e.target.value))}/></label>
+          {marginError && <p role="alert">{marginError}</p>}
+          <button type="button" disabled={marginBusy || !(marginTop || marginBottom)} onClick={applyMarginCrop} className="kulto-btn rounded-full p-2" style={{background:"var(--sun)",color:"var(--ink)"}}>{marginBusy?"Guardando…":"Aplicar recorte"}</button>
+          <button type="button" disabled={marginBusy} onClick={()=>setMarginPhoto(null)}>Cancelar</button>
+        </div>
+      </div>}
       {cropSource && (
         <CropModal source={cropSource} onConfirm={handleCropConfirm} onCancel={handleCropCancel} />
       )}
