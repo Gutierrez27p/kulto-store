@@ -45,3 +45,16 @@ test("un diseño genera diferentes tipos, precios, tallas y referencias sin camb
   assert.deepEqual(new Set(products.map(p=>p.sku)).size,3);
   assert.ok(products.every(p=>p.designGroup==="dg_one"&&p.designs[0].image===design));
 });
+
+test("admite otros modelos creados por el administrador",()=>{
+  const custom={id:"gm_extra",label:"Tops deportivos · Racer",category:"Tops deportivos",subcategory:"Racer",price:"",sizes:[]};
+  const item=row("gm_extra",{price:"22",photoUrl:"https://cdn.example.com/racer.jpg",sizes:["S","L"]});
+  const variants=buildGarmentProducts({
+    name:"Kulto Racer",designUrl:design,models:[item],extraModels:[custom],groupId:"dg_custom",
+    makeId:()=>"p_custom",makeSku:()=>"RACER-001"
+  });
+  assert.equal(variants.length,1);
+  assert.equal(variants[0].category,"Tops deportivos");
+  assert.equal(variants[0].subcategory,"Racer");
+  assert.equal(variants[0].price,22);
+});
