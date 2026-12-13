@@ -2496,6 +2496,11 @@ const ROLY_COMBINATION_CODES = new Set([6002,5758,4858,1001,501,5558,2001,5658,5
 function isRolyCombination(c) {
   return c?.combined === true || ROLY_COMBINATION_CODES.has(rolyColorCode(c?.name || ""));
 }
+function rolyColorsForModel(savedColors, settings, model) {
+  const prefix=String(model || "")+":";
+  const entries=Object.entries(settings?.rolyCombinedPhotos || {}).filter(([key])=>model && key.startsWith(prefix)).map(([,value])=>value);
+  return [...entries,...(savedColors||[])];
+}
 function lookupRolyColorsByNumbers(input, savedColors = []) {
   const codes = (input.match(/\d+/g) || []).map((n) => parseInt(n, 10));
   const byCode = new Map();
@@ -8905,6 +8910,36 @@ function AdminPhotoReview({products,onEdit,onSave}) {
     </>}
   </details>;
 }
+function AdminRolyPhotoLibrary({settings,onSaveSettings}) {
+  const [ref,setRef]=useState("");
+  const [code,setCode]=useState("");
+  const [name,setName]=useState("");
+  const [hex,setHex]=useState("#222222");
+  const [front,setFront]=useState("");
+  const [back,setBack]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [msg,setMsg]=useState("");
+  const library=settings?.rolyCombinedPhotos || {};
+  const save=async()=>{
+    if(!/^\d{3,8}$/.test(ref.trim())||!/^\d{1,8}$/.test(code.trim())||!name.trim()||!/^https:\/\//i.test(front)|| (back&&!/^https:\/\//i.test(back))) {setMsg("Completa referencia, código, nombre y URL HTTPS frontal válida.");return;}
+    setBusy(true);setMsg("");
+    try {
+      const key=ref.trim()+":"+String(Number(code));
+      const result=await onSaveSettings({rolyCombinedPhotos:{...library,[key]:{name:code.trim()+" "+name.trim(),hex,combined:true,frontImage:front.trim(),backImage:back.trim()||null,images:[front.trim(),back.trim()].filter(Boolean)}}});
+      if(result===false)throw Error("No se pudo guardar");
+      setMsg("Configuración enviada a guardar.");
+    }catch(e){setMsg(e.message||"Error");}finally{setBusy(false);}
+  };
+  return <details className="rounded-2xl p-4 flex flex-col gap-2" style={{background:"var(--ink-2)",border:"1px solid var(--line)",color:"var(--bone)"}}>
+    <summary className="cursor-pointer font-semibold">Fotografías Roly de colores combinados</summary>
+    <p className="text-xs my-2">Registra las vistas reales autorizadas por referencia de prenda y código de color. No se recolorean.</p>
+    {[["Referencia",ref,setRef],["Código de color",code,setCode],["Nombre del color",name,setName],["URL frontal HTTPS",front,setFront],["URL trasera HTTPS (opcional)",back,setBack]].map(([label,value,set])=><label key={label} className="block text-xs my-2">{label}<input className="block w-full rounded p-2" style={{background:"var(--ink-3)",color:"var(--bone)"}} value={value} onChange={e=>set(e.target.value)}/></label>)}
+    <label className="text-xs">Tono de muestra <input type="color" value={hex} onChange={e=>setHex(e.target.value)}/></label>
+    <button type="button" disabled={busy} onClick={save} className="block rounded-full p-2 my-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Guardar vistas</button>
+    {msg&&<p role="status" className="text-xs">{msg}</p>}
+    <div className="max-h-64 overflow-auto">{Object.entries(library).map(([k,v])=><div key={k} className="flex items-center gap-2 text-xs py-1"><img src={v.frontImage} loading="lazy" alt="" className="w-12 h-12 object-contain"/>{k} · {v.name}</div>)}</div>
+  </details>;
+}
 function AdminModelAvailability({products,settings,onSaveSettings,onSaveProductsBulk}) {
   const [ref,setRef]=useState("");
   const [category,setCategory]=useState("");
@@ -9323,7 +9358,7 @@ const emptyDraft = {
   garmentMockupId: null,
 };
 
-function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, savedColors, onSaveColorToLibrary, onRemoveColorFromLibrary, onSave, editing, onCancelEdit, defaultTemplate = false, allProducts = [] }) {
+function AdminProductForm({ settings, categories, groups, onAddCategory, onAddGroup, savedColors, onSaveColorToLibrary, onRemoveColorFromLibrary, onSave, editing, onCancelEdit, defaultTemplate = false, allProducts = [] }) {
   const [draft, setDraft] = useState(emptyDraft);
   const [newCat, setNewCat] = useState("");
   const [newGroup, setNewGroup] = useState("");
@@ -9621,10 +9656,10 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
     onSaveColorToLibrary?.({ name: finalColor.name, hex: finalColor.hex });
     setColorDraft({ name: "", hex: "#E8452C", images: [], frontImage: null, backImage: null, sleeveLeftImage: null, sleeveRightImage: null });
   };
-  const pickSavedColor = (c) => setColorDraft((d) => ({ ...d, name: c.name, hex: c.hex }));
+  const pickSavedColor = (c) => setColorDraft((d) => ({ ...d, name: c.name, hex: c.hex, ...(c.combined && c.frontImage ? {combined:true,frontImage:c.frontImage,backImage:c.backImage||null,images:c.images||[c.frontImage]} : {}) }));
   const addRolyToQueue = () => {
     if (!rolyInput.trim()) return;
-    const { found, notFound } = lookupRolyColorsByNumbers(rolyInput, savedColors);
+    const { found, notFound } = lookupRolyColorsByNumbers(rolyInput, rolyColorsForModel(savedColors, settings, draft.rolyModelCode));
     setRolyQueue((q) => {
       const already = new Set(q.map((c) => c.name));
       return [...q, ...found.filter((c) => !already.has(c.name))];
@@ -10742,7 +10777,7 @@ const emptyTemplateColorDraft = { name: "", hex: "#E8452C", frontImage: null, ba
 // pedido, y cada color solo pide sus 4 fotos con nombre de zona (Frontal /
 // Espalda / Manga izquierda / Manga derecha) — nada del formulario largo de
 // "Productos" (que además maneja ofertas, fotos genéricas, etc.).
-function AdminTemplateForm({ categories, savedColors = [], templateProducts = [], onAddCategory, onSave, editing, onCancelEdit }) {
+function AdminTemplateForm({ settings, categories, savedColors = [], templateProducts = [], onAddCategory, onSave, editing, onCancelEdit }) {
   const [draft, setDraft] = useState(emptyTemplateDraft);
   const [cardCropSource, setCardCropSource] = useState(null);
   const [newCat, setNewCat] = useState("");
@@ -10941,7 +10976,7 @@ function AdminTemplateForm({ categories, savedColors = [], templateProducts = []
   };
   const addRolyToQueue = () => {
     if (!rolyInput.trim()) return;
-    const { found, notFound } = lookupRolyColorsByNumbers(rolyInput, savedColors);
+    const { found, notFound } = lookupRolyColorsByNumbers(rolyInput, rolyColorsForModel(savedColors, settings, draft.rolyModelCode));
     setRolyQueue((q) => {
       const already = new Set(q.map((c) => c.name));
       return [...q, ...found.filter((c) => !already.has(c.name))];
@@ -10952,7 +10987,7 @@ function AdminTemplateForm({ categories, savedColors = [], templateProducts = []
   const useQueuedRolyColor = (i) => {
     const c = rolyQueue[i];
     if (!c) return;
-    setColorDraft((d) => ({ ...d, name: c.name, hex: c.hex }));
+    setColorDraft((d) => ({ ...d, name: c.name, hex: c.hex, ...(c.combined && c.frontImage ? {combined:true,frontImage:c.frontImage,backImage:c.backImage||null,images:c.images||[c.frontImage]} : {}) }));
     setRolyQueue((q) => q.filter((_, idx) => idx !== i));
   };
   // La foto que se ve en la tarjeta de esta prenda en el paso 1 de
@@ -18387,9 +18422,10 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                   return url;
                 }}
               />
-              <AdminProductForm categories={categories} groups={groups} onAddCategory={onAddCategory} onAddGroup={onAddGroup} savedColors={savedColors} onSaveColorToLibrary={onSaveColorToLibrary} onRemoveColorFromLibrary={onRemoveColorFromLibrary} onSave={async (p) => { const ok = await onSaveProduct(p); if (ok !== false) setEditingProduct(null); return ok; }} editing={editingProduct} onCancelEdit={() => setEditingProduct(null)} allProducts={sellableProducts} />
+              <AdminProductForm settings={settings} categories={categories} groups={groups} onAddCategory={onAddCategory} onAddGroup={onAddGroup} savedColors={savedColors} onSaveColorToLibrary={onSaveColorToLibrary} onRemoveColorFromLibrary={onRemoveColorFromLibrary} onSave={async (p) => { const ok = await onSaveProduct(p); if (ok !== false) setEditingProduct(null); return ok; }} editing={editingProduct} onCancelEdit={() => setEditingProduct(null)} allProducts={sellableProducts} />
               <AdminGroupManager groups={groups} onRename={onRenameGroup} onDelete={onDeleteGroup} />
               <AdminPhotoReview products={products} onSave={onSaveProductVerbose} onEdit={p=>{setEditingProduct(p); window.scrollTo({top:0,behavior:"smooth"});}} />
+              <AdminRolyPhotoLibrary settings={settings} onSaveSettings={onSaveSettings} />
               <AdminModelAvailability products={products} settings={settings} onSaveSettings={onSaveSettings} onSaveProductsBulk={onSaveProductsBulk} />
               <AdminCategoryManager categories={categories} onRename={onRenameCategory} onDelete={onDeleteCategory} onMergeAsType={onMergeCategoryAsType} />
             </div>
@@ -18963,6 +18999,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                 Acá cargás y editás únicamente las prendas base que se usan en "Personalizar" — no se mezclan con el catálogo de venta normal.
               </div>
               <AdminTemplateForm
+                settings={settings}
                 savedColors={savedColors}
                 categories={categories}
                 templateProducts={templateProducts}
