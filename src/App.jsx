@@ -1,4 +1,4 @@
-import { effectiveAvailability, isSizeColorAvailable } from "./size-color-availability.js";
+import { effectiveAvailability, isSizeColorAvailable, colorKey, sizeKey } from "./size-color-availability.js";
 import { GARMENT_FAMILIES, GARMENT_MODEL_TYPES, garmentFamilyOf, garmentFitOf, modelMatchesProduct } from "./garment-families.js";
 import { seasonalPricing, isOversizeGarment, discountableSubtotal } from "./promotion-pricing.js";
 import { backgroundSilhouette } from "./garment-mask.js";
@@ -8823,6 +8823,27 @@ const sortSizes = (arr) => {
   const kids = arr.filter(isKidSize).sort(num);
   return [...adults, ...women, ...kids];
 };
+function SizeColorRulesEditor({ draft, setDraft }) {
+  const rules = draft.sizeColorAvailability || {};
+  const colors = draft.colors || [];
+  const sizes = [...new Set([...(draft.sizes || []).map(sizeKey), ...((draft.sizes || []).some(isKidSize) ? ["niños"] : [])])];
+  return <details className="rounded-xl p-3" style={{border:"1px solid var(--line)"}}>
+    <summary className="cursor-pointer font-semibold text-sm">Disponibilidad de colores por talla</summary>
+    <p className="text-xs my-2" style={{color:"var(--slate)"}}>Sin restricción se conserva la disponibilidad habitual. Activa una regla y marca los colores permitidos. Una regla vacía bloquea todos.</p>
+    <label className="text-xs block">Referencia de modelo Roly
+      <input className="block rounded p-2 w-full" style={{background:"var(--ink-3)",color:"var(--bone)"}} value={draft.rolyModelCode || ""} onChange={e=>setDraft(d=>({...d,rolyModelCode:e.target.value.trim()}))} placeholder="Ej. 1070"/>
+    </label>
+    {sizes.map(size=>{
+      const active=Object.prototype.hasOwnProperty.call(rules,size);
+      const selected=rules[size] || [];
+      const write=(value)=>setDraft(d=>{const next={...(d.sizeColorAvailability||{})}; if(value===null) delete next[size]; else next[size]=value; return {...d,sizeColorAvailability:next};});
+      return <div key={size} className="py-2" style={{borderBottom:"1px solid var(--line)"}}>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active} onChange={e=>write(e.target.checked?colors.map(colorKey):null)}/>{size} — {active?selected.length+" colores":"Sin restricción propia"}</label>
+        {active && <><div className="flex gap-3 text-xs my-2"><button type="button" onClick={()=>write(colors.map(colorKey))}>Todos</button><button type="button" onClick={()=>write([])}>Ninguno</button></div><div className="flex flex-wrap gap-2">{colors.map((c,i)=><label key={i} className="flex items-center gap-1 text-xs"><input type="checkbox" checked={selected.includes(colorKey(c))} onChange={e=>write(e.target.checked?[...new Set([...selected,colorKey(c)])]:selected.filter(k=>k!==colorKey(c)))}/><span style={{background:c.hex,width:12,height:12,border:"1px solid #888",borderRadius:"50%"}}/>{c.name}</label>)}</div></>}
+      </div>;
+    })}
+  </details>;
+}
 function KidSizesPicker({ sizes, onChange, inputStyle, colors = [], kidColors = [], onChangeKidColors }) {
   const kids = sizes.filter(isKidSize);
   const [open, setOpen] = useState(kids.length > 0);
@@ -10062,6 +10083,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
             </div>
             <WomanSizesPicker sizes={draft.sizes} onChange={(next) => setDraft((d) => ({ ...d, sizes: next }))} inputStyle={inputStyle} colors={draft.colors || []} womanColors={draft.womanColors || []} onChangeWomanColors={(kc) => setDraft((d) => ({ ...d, womanColors: kc }))} />
             <KidSizesPicker sizes={draft.sizes} onChange={(next) => setDraft((d) => ({ ...d, sizes: next }))} inputStyle={inputStyle} colors={draft.colors || []} kidColors={draft.kidColors || []} onChangeKidColors={(kc) => setDraft((d) => ({ ...d, kidColors: kc }))} />
+            <SizeColorRulesEditor draft={draft} setDraft={setDraft} />
           </div>
 
           {/* Size guide */}
@@ -10859,6 +10881,8 @@ function AdminTemplateForm({ categories, savedColors = [], templateProducts = []
       })),
       designs: [],
       sizes: draft.sizes,
+      rolyModelCode: draft.rolyModelCode || "",
+      sizeColorAvailability: draft.sizeColorAvailability || {},
       kidColors: (draft.sizes || []).some(isKidSize) ? (draft.kidColors || []).filter((n) => draft.colors.some((c) => ((c.name || "").trim() || "Único") === n)) : [],
       womanColors: (draft.sizes || []).some(isWomanSize) ? (draft.womanColors || []).filter((n) => draft.colors.some((c) => ((c.name || "").trim() || "Único") === n)) : [],
       photoPool: [],
@@ -11320,6 +11344,7 @@ function AdminTemplateForm({ categories, savedColors = [], templateProducts = []
         </div>
         <WomanSizesPicker sizes={draft.sizes} onChange={(next) => setDraft((d) => ({ ...d, sizes: next }))} inputStyle={inputStyle} colors={draft.colors || []} womanColors={draft.womanColors || []} onChangeWomanColors={(kc) => setDraft((d) => ({ ...d, womanColors: kc }))} />
             <KidSizesPicker sizes={draft.sizes} onChange={(next) => setDraft((d) => ({ ...d, sizes: next }))} inputStyle={inputStyle} colors={draft.colors || []} kidColors={draft.kidColors || []} onChangeKidColors={(kc) => setDraft((d) => ({ ...d, kidColors: kc }))} />
+            <SizeColorRulesEditor draft={draft} setDraft={setDraft} />
       </div>
 
       {draft.sizes.length > 0 && (
@@ -20368,16 +20393,27 @@ export default function App() {
     setPage("home");
   };
 
+  const invalidCartVariant = (item) => {
+    const p = products.find(p=>p.id === item.productId);
+    if (!p) return false;
+    const rules = effectiveAvailability(settings?.sizeColorByModel?.[p.rolyModelCode || p.generatorModelId || ""], p.sizeColorAvailability);
+    if (!Object.keys(rules).length) return false;
+    const c = (p.colors || []).find(c=>c.name === item.colorName);
+    if (!item.size || !c || !(p.sizes || []).includes(item.size)) return true;
+    return !isSizeColorAvailable(item.size,c,rules) || !colorOkForAud(p,c,audOf(item.size));
+  };
   const handleAddToCart = useCallback((item) => {
+    if (invalidCartVariant(item)) { window.alert("Esta talla no está disponible en el color seleccionado."); return; }
     trackStoreEvent("add_to_cart", { currency: "EUR", value: (Number(item.unitPrice) || 0) * (Number(item.qty) || 1), items: [ga4Item(item)] });
     setCart((prev) => [...prev, item]);
-  }, []);
+  }, [products, settings]);
 
   const handleUpdateQty = (cartId, qty) => setCart((prev) => prev.map((it) => (it.cartId === cartId ? { ...it, qty } : it)));
   const handleRemove = (cartId) => setCart((prev) => prev.filter((it) => it.cartId !== cartId));
 
   const handleCheckout = async ({ subtotal, shippingCost, total, discountAmount = 0, itemCount = 0, promo = null, seasonalPromotion = null }) => {
     if (cart.length === 0) return;
+    if (cart.some(invalidCartVariant)) { window.alert("Hay combinaciones de talla y color no disponibles. Revisa tu carrito antes de continuar."); return; }
     // Nunca se registra un pedido con un mail sin confirmar (ver CartDrawer).
     if (!isCheckoutEmailVerified(customerEmail, customer)) return;
     // Revalidate ALL discounts against the current basket, not a snapshot
