@@ -67,14 +67,14 @@ export function respondHtml(res, code, body) {
   res.setHeader("X-Content-Type-Options","nosniff");
   res.end(body);
 }
-export function layout({title,description,canonical,body,schema,image,robots}) {
+export function layout({title,description,canonical,body,schema,image,robots,ogType}) {
   const graph = schema ? '<script type="application/ld+json">' + JSON.stringify(schema).replace(/</g,"\\u003c") + '</script>' : "";
   return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
     '<title>'+escapeHtml(title)+'</title><meta name="description" content="'+escapeHtml(description)+'">'+
     '<link rel="canonical" href="'+escapeHtml(canonical)+'"><meta name="robots" content="'+(robots||"index,follow")+'">'+
-    '<meta property="og:type" content="product"><meta property="og:locale" content="es_ES">'+
+    '<meta property="og:type" content="'+escapeHtml(ogType||"product")+'"><meta property="og:locale" content="es_ES">'+
     '<meta property="og:title" content="'+escapeHtml(title)+'"><meta property="og:description" content="'+escapeHtml(description)+'">'+
     (image?'<meta property="og:image" content="'+escapeHtml(image)+'">':'')+graph+
     '<style>body{margin:0;background:#15131a;color:#f5f0e9;font:16px/1.6 system-ui,Arial,sans-serif}a{color:inherit}header,main,footer{max-width:1060px;margin:auto;padding:20px}header{font-weight:900;letter-spacing:.1em}main{min-height:60vh}h1{font-size:clamp(28px,5vw,54px);line-height:1.15}img{max-width:100%;height:auto;border-radius:14px}.product{display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1fr);gap:30px;align-items:center}.cta{display:inline-block;background:#f4c430;color:#15131a;padding:14px 22px;text-decoration:none;border-radius:8px;font-weight:800}.muted{color:#bab2a8}.list{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}.tile{padding:18px;border:1px solid #444;border-radius:12px;text-decoration:none}footer{border-top:1px solid #555}@media(max-width:650px){.product{grid-template-columns:1fr}}</style></head>'+
-    '<body><header><a href="'+ORIGIN+'/">KULTO STORE</a></header><main>'+body+'</main><footer><a href="'+ORIGIN+'/">KULTO STORE · España</a></footer></body></html>';
+    '<body><header><a href="'+ORIGIN+'/">KULTO STORE</a></header><main>'+body+'</main><footer><a href="'+ORIGIN+'/">KULTO STORE · España</a> · <a href="'+ORIGIN+'/envios">Envíos</a></footer></body></html>';
 }
