@@ -2493,6 +2493,75 @@ function rolyColorCode(name) {
 // orden pedido, sin repetidos) y los números que no existen en el catálogo,
 // para poder avisarle cuáles revisar.
 const ROLY_COMBINATION_CODES = new Set([155,258,501,1001,2001,4858,5558,5658,5758,5802,6002]);
+const ROLY_URBAN_COMBINATIONS = [
+  {
+    "name": "0155 Blanco / Marino",
+    "hex": "#ffffff",
+    "secondaryHex": "#103753",
+    "combined": true
+  },
+  {
+    "name": "0258 Negro / Gris vigoré",
+    "hex": "#221f1f",
+    "secondaryHex": "#a2a4aa",
+    "combined": true
+  },
+  {
+    "name": "0501 Royal / Blanco",
+    "hex": "#02518a",
+    "secondaryHex": "#ffffff",
+    "combined": true
+  },
+  {
+    "name": "1001 Celeste / Blanco",
+    "hex": "#8bc1e8",
+    "secondaryHex": "#ffffff",
+    "combined": true
+  },
+  {
+    "name": "2001 Verde Kelly / Blanco",
+    "hex": "#0d7c4d",
+    "secondaryHex": "#ffffff",
+    "combined": true
+  },
+  {
+    "name": "4858 Rosa claro / Gris vigoré",
+    "hex": "#f7c1d8",
+    "secondaryHex": "#a2a4aa",
+    "combined": true
+  },
+  {
+    "name": "5558 Marino / Gris vigoré",
+    "hex": "#103753",
+    "secondaryHex": "#a2a4aa",
+    "combined": true
+  },
+  {
+    "name": "5658 Verde botella / Gris vigoré",
+    "hex": "#044f3a",
+    "secondaryHex": "#a2a4aa",
+    "combined": true
+  },
+  {
+    "name": "5758 Granate / Gris vigoré",
+    "hex": "#83203a",
+    "secondaryHex": "#a2a4aa",
+    "combined": true
+  },
+  {
+    "name": "5802 Gris vigoré / Negro",
+    "hex": "#a2a4aa",
+    "secondaryHex": "#221f1f",
+    "combined": true
+  },
+  {
+    "name": "6002 Rojo / Negro",
+    "hex": "#c52027",
+    "secondaryHex": "#221f1f",
+    "combined": true
+  }
+];
+
 // Model-specific manufacturer references; no automatic activation of stock.
 // Source: https://roly.eu/es/model_su1067
 const ROLY_URBAN_1067_KIDS = "01,08,229,60,120,78,48,71,711,05,12,55,430,275,58,231,02,0155,5802,6002,4858,0501,1001,5558,2001,0258";
@@ -2508,7 +2577,7 @@ function rolyColorsForModel(savedColors, settings, model) {
 function lookupRolyColorsByNumbers(input, savedColors = []) {
   const codes = (input.match(/\d+/g) || []).map((n) => parseInt(n, 10));
   const byCode = new Map();
-  [...savedColors, ...ROLY_2026_COLORS].forEach((c) => {
+  [...savedColors, ...ROLY_URBAN_COMBINATIONS, ...ROLY_2026_COLORS].forEach((c) => {
     const code = rolyColorCode(c.name);
     if (code !== null && !byCode.has(code)) byCode.set(code, c);
   });
