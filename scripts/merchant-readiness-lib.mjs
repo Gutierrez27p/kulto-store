@@ -20,7 +20,7 @@ export function merchantProductIssues(p={}) {
     if(!sizes.length)problems.push("tallas_no_definidas_en_ficha");
     if(!colors.length)problems.push("colores_no_definidos_en_ficha");
     if(sizes.length>1||colors.length>1)problems.push("variantes_sin_stock_individual_verificado");
-    if(colors.length>1&&colors.every(c=>!(Array.isArray(c.images)&&c.images.length)||!c.frontImage))
+    if(colors.length>1&&colors.every(c=>!(Array.isArray(c.images)&&c.images.length)&&!c.frontImage))
       problems.push("fotos_especificas_de_color_pendientes");
     // No deducimos género ni edad a partir del nombre, del diseño o de una talla.
     if(!["male","female","unisex"].includes(p.merchantGender)) problems.push("genero_de_merchant_pendiente");
