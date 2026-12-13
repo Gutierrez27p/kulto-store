@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@supabase/supabase-js";
 import { trackStoreEvent, ga4Item } from "./analytics.js";
+import AdminGarmentGenerator from "./AdminGarmentGenerator.jsx";
 
 /* ------------------------------------------------------------------ */
 /*  Supabase client                                                    */
@@ -3698,7 +3699,7 @@ function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCar
         )}
       </div>
       <div className="p-2.5 sm:p-3 flex flex-col gap-1.5 flex-1 min-w-0">
-        <span className="text-xs truncate" style={{ color: "var(--slate)" }}>{product.category}</span>
+        <span className="text-xs truncate" style={{ color: "var(--slate)" }}>{[product.category, ...(Array.isArray(product.garmentTypes) ? product.garmentTypes : [])].filter(Boolean).join(" · ")}</span>
         <a href={`/producto/${encodeURIComponent(product.id)}`}
           className="text-xs underline underline-offset-2 self-start"
           style={{ color: "var(--slate)" }}
@@ -4235,7 +4236,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
       {/* Options */}
       <div className="flex flex-col gap-5 mt-5 md:mt-0">
         <div>
-          <span className="text-xs" style={{ color: "var(--slate)" }}>{product.category}</span>
+          <span className="text-xs" style={{ color: "var(--slate)" }}>{[product.category, ...(Array.isArray(product.garmentTypes) && product.garmentTypes.length ? product.garmentTypes : product.generatorModelId ? [product.subcategory] : [])].filter(Boolean).join(" · ")}</span>
           <h3 className="kulto-display text-xl" style={{ color: "var(--bone)" }}>{product.name}</h3>
           <div className="flex items-center gap-2 mt-1">
             {product.tags?.oferta && product.salePrice ? (
@@ -18137,6 +18138,25 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
             </div>
           </aside>
             <div className="flex flex-col gap-6">
+              <AdminGarmentGenerator
+                products={sellableProducts}
+                groups={groups}
+                onAddGroup={onAddGroup}
+                onSaveBulk={onSaveProductsBulk}
+                onSaveOne={onSaveProduct}
+                makeId={genId}
+                makeSku={generateSku}
+                onUpload={async (file) => {
+                  const png = file.type === "image/png";
+                  const data = await new Promise(resolve =>
+                    fileToBase64(file, resolve, 1400, png ? 1 : 0.9, png ? "image/png" : "image/jpeg")
+                  );
+                  if (!data) throw new Error("No se pudo procesar la foto.");
+                  const url = await uploadDataUrlToStorage(data);
+                  if (!url) throw new Error("No se guardó la foto en Storage.");
+                  return url;
+                }}
+              />
               <AdminProductForm categories={categories} groups={groups} onAddCategory={onAddCategory} onAddGroup={onAddGroup} savedColors={savedColors} onSaveColorToLibrary={onSaveColorToLibrary} onRemoveColorFromLibrary={onRemoveColorFromLibrary} onSave={async (p) => { const ok = await onSaveProduct(p); if (ok !== false) setEditingProduct(null); return ok; }} editing={editingProduct} onCancelEdit={() => setEditingProduct(null)} allProducts={sellableProducts} />
               <AdminGroupManager groups={groups} onRename={onRenameGroup} onDelete={onDeleteGroup} />
               <AdminCategoryManager categories={categories} onRename={onRenameCategory} onDelete={onDeleteCategory} onMergeAsType={onMergeCategoryAsType} />
