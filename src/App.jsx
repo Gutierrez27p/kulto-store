@@ -18140,6 +18140,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
             <div className="flex flex-col gap-6">
               <AdminGarmentGenerator
                 products={sellableProducts}
+                categories={categories}
                 groups={groups}
                 onAddGroup={onAddGroup}
                 onSaveBulk={onSaveProductsBulk}
