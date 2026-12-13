@@ -44,7 +44,7 @@ export async function getPublishedProduct(id) {
   const ids = await publishedIds();
   if (!ids.includes(id)) return null;
   const p = parseJson(await readOne("kulto:product:" + id), null);
-  return p && p.id === id && !p.tags?.template ? p : null;
+  return p && p.id === id && !p.tags?.template && !p.hidden ? p : null;
 }
 export function photoOf(p) {
   const candidates = [
