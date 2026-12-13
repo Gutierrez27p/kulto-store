@@ -25,6 +25,9 @@ export default function AdminGarmentGenerator({products,groups,onAddGroup,onSave
   const [fixSizes,setFixSizes]=useState([]);
   const [fixBusy,setFixBusy]=useState(false);
   const [fixStatus,setFixStatus]=useState("");
+  const [selectedDesignGroup,setSelectedDesignGroup]=useState("");
+  const [visibilityBusy,setVisibilityBusy]=useState("");
+  const [visibilityMessage,setVisibilityMessage]=useState("");
   const updateRow=(id,change)=>setRows(prev=>prev.map(row=>row.id===id?{...row,...change}:row));
   const uploadFile=async(file,done)=>{
     if(!file)return;
@@ -66,6 +69,17 @@ export default function AdminGarmentGenerator({products,groups,onAddGroup,onSave
       }
     }catch(e){setStatus("Error al guardar: "+(e.message||"conexión interrumpida"));}
     finally{setBusy(false);}
+  };
+  const generatorGroups = [...new Map(products.filter(p=>p.generatorModelId&&p.designGroup).map(p=>[p.designGroup,p.name])).entries()];
+  const linkedVariants = products.filter(p=>p.generatorModelId&&p.designGroup===selectedDesignGroup);
+  const setVisibility = async (item, enabled) => {
+    setVisibilityBusy(item.id);setVisibilityMessage("");
+    try {
+      const result=await onSaveOne({...item,hidden:!enabled});
+      if(result===false) throw Error("No se pudo guardar");
+      setVisibilityMessage("Disponibilidad de "+item.subcategory+" guardada en borrador. Pulsa «Subir cambios» para aplicarla.");
+    }catch(error){setVisibilityMessage("Error: "+(error.message||"no se pudo guardar"));}
+    finally{setVisibilityBusy("");}
   };
   const needsRepair=products.filter(p=>!p.tags?.template&&(
     !(Array.isArray(p.sizes)&&p.sizes.length) || !(Array.isArray(p.garmentTypes)&&p.garmentTypes.length)
@@ -189,6 +203,23 @@ export default function AdminGarmentGenerator({products,groups,onAddGroup,onSave
         <button type="button" disabled={fixBusy} onClick={repair} className="kulto-btn rounded-full px-4 py-2 text-sm font-semibold" style={buttonStyle}>{fixBusy?"Guardando…":"Guardar corrección en borrador"}</button>
       </>}
       {fixStatus&&<p role="status" className="text-xs" style={{color:"var(--bone)"}}>{fixStatus}</p>}
+
+    </div>
+    <div className="pt-6 space-y-3" style={{borderTop:"1px solid var(--line)"}}>
+      <h4 className="font-bold" style={{color:"var(--bone)"}}>Activar o desactivar prendas de diseños ya generados</h4>
+      <p className="text-xs" style={{color:"var(--slate)"}}>Puedes ocultar cualquier variante del catálogo público sin borrar su diseño, foto, stock o precio. Los cambios se guardan en borrador.</p>
+      <select value={selectedDesignGroup} onChange={event=>setSelectedDesignGroup(event.target.value)} className="w-full rounded-lg p-2 text-sm" style={boxStyle}>
+        <option value="">Selecciona un diseño generado</option>
+        {generatorGroups.map(([id,label])=><option key={id} value={id}>{label}</option>)}
+      </select>
+      {linkedVariants.map(item=><div key={item.id} className="flex items-center justify-between gap-3 p-3 rounded-xl" style={boxStyle}>
+        <span className="min-w-0 text-sm" style={{color:"var(--bone)"}}>{item.category} · {item.subcategory} · {Number(item.price||0).toFixed(2)} €</span>
+        <label className="flex items-center gap-2 text-xs shrink-0" style={{color:"var(--bone)"}}>
+          <input type="checkbox" disabled={visibilityBusy===item.id} checked={!item.hidden} onChange={event=>setVisibility(item,event.target.checked)}/>
+          {item.hidden?"Desactivada":"Activa"}
+        </label>
+      </div>)}
+      {visibilityMessage&&<p role="status" className="text-xs" style={{color:"var(--bone)"}}>{visibilityMessage}</p>}
     </div>
   </section>;
 }
