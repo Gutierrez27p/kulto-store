@@ -13,6 +13,7 @@ const product = { id:"p_test123",name:"Camiseta Test",category:"Camisetas",
 const data = {
   "kulto:product-index": JSON.stringify([product.id]),
   "kulto:categories": JSON.stringify(["Camisetas","Sudaderas con capucha"]),
+  "kulto:settings": JSON.stringify({ shippingFlatRate: 3.5, freeShippingThreshold: 50, shippingRegionPrices: { "Cataluña": 4, "Islas Baleares": 7.5 } }),
   ["kulto:product:"+product.id]: JSON.stringify(product)
 };
 function mockFetch(url) {
@@ -61,5 +62,30 @@ test("sitemap includes live products and categories",async()=>{
     assert.equal(res.statusCode,200);
     assert.match(res.body,/\/producto\/p_test123/);
     assert.match(res.body,/\/categoria\/sudaderas-con-capucha/);
+  } finally {globalThis.fetch=original;}
+});
+
+test("public shipping page reflects current regional rates", async () => {
+  const original=globalThis.fetch; globalThis.fetch=mockFetch;
+  try {
+    const res=reply();
+    await page({method:"GET",query:{kind:"shipping"}},res);
+    assert.equal(res.statusCode,200);
+    assert.match(res.body,/Envíos y gastos de entrega/);
+    assert.match(res.body,/Cataluña/);
+    assert.match(res.body,/4,00 €/);
+    assert.match(res.body,/7,50 €/);
+    assert.match(res.body,/50,00 €/);
+    assert.match(res.body,/rel="canonical" href="https:\/\/kulto-store.es\/envios"/);
+    assert.doesNotMatch(res.body,/mail secreto|teléfono privado/i);
+  } finally {globalThis.fetch=original;}
+});
+test("sitemap includes shipping information", async () => {
+  const original=globalThis.fetch; globalThis.fetch=mockFetch;
+  try {
+    const res=reply();
+    await sitemap({method:"GET"},res);
+    assert.equal(res.statusCode,200);
+    assert.match(res.body,/<loc>https:\/\/kulto-store.es\/envios<\/loc>/);
   } finally {globalThis.fetch=original;}
 });

@@ -13,3 +13,12 @@ test("el informe resume solo incidencias sin datos privados",()=>{
  assert.equal(report.readyForTechnicalReview,0);
  assert.ok(report.problems.imagen_publica_no_encontrada);
 });
+
+test("una variante con imagen real no se marca sin fotos",()=>{
+  const p={name:"Camiseta",category:"Camisetas",price:12,stock:10,photoPool:["https://example.com/image.jpg"],
+    description:"Estampado",sizes:["M"],colors:[
+      {name:"Negro",images:["https://example.com/negro.jpg"]},
+      {name:"Blanco",frontImage:"https://example.com/blanco.jpg"}
+    ]};
+  assert.ok(!merchantProductIssues(p).includes("fotos_especificas_de_color_pendientes"));
+});

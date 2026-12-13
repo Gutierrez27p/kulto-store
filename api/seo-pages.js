@@ -1,9 +1,43 @@
-import { ORIGIN,slug,escapeHtml,readKeys,parseJson,publishedCategories,publishedIds,getPublishedProduct,photoOf,productUrl,categoryUrl,storefrontLink,layout,respondHtml } from "./seo-lib.js";
+import { ORIGIN,slug,escapeHtml,readKeys,readOne,parseJson,publishedCategories,publishedIds,getPublishedProduct,photoOf,productUrl,categoryUrl,storefrontLink,layout,respondHtml } from "./seo-lib.js";
 
 export default async function handler(req,res) {
   if (req.method !== "GET" && req.method !== "HEAD") { res.status(405).end(); return; }
   try {
     const kind = String(req.query.kind || "");
+    if (kind === "shipping") {
+      // Lectura en tiempo real de los precios publicados: no exponer datos
+      // privados, contactos ni condiciones comerciales no configuradas.
+      const settings = parseJson(await readOne("kulto:settings"), null);
+      if (!settings || typeof settings !== "object") throw Error("Ajustes de envío no disponibles");
+      const threshold = Number(settings.freeShippingThreshold);
+      const base = Number(settings.shippingFlatRate);
+      const regions = settings.shippingRegionPrices && typeof settings.shippingRegionPrices === "object"
+        && !Array.isArray(settings.shippingRegionPrices) ? settings.shippingRegionPrices : {};
+      const format = (v) => Number(v).toFixed(2).replace(".", ",") + " €";
+      const prices = Object.entries(regions).filter(([name, cost]) =>
+        typeof name === "string" && name.length < 100 && Number.isFinite(Number(cost)) && Number(cost) >= 0);
+      prices.sort(([a], [b]) => a.localeCompare(b, "es"));
+      const rows = prices.map(([name, cost]) =>
+        "<tr><td>" + escapeHtml(name) + "</td><td style=\"text-align:right;padding-left:28px\">" + format(cost) + "</td></tr>").join("");
+      const body = '<nav><a href="/">Inicio</a> / Información de envíos</nav>' +
+        "<h1>Envíos y gastos de entrega</h1>" +
+        "<p>Consulta los gastos de envío configurados para KULTO STORE. El importe final se calcula en el carrito según la dirección de entrega y las promociones que correspondan.</p>" +
+        (Number.isFinite(threshold) && threshold > 0
+          ? "<p><strong>Envío gratuito a partir de " + format(threshold) + " de compra</strong>, según las condiciones del carrito.</p>" : "") +
+        (prices.length ? '<h2>Tarifas por zona</h2><table style="border-collapse:separate;border-spacing:0 10px"><thead><tr><th style="text-align:left">Destino</th><th style="text-align:right">Envío</th></tr></thead><tbody>' + rows + "</tbody></table>" : "") +
+        (Number.isFinite(base) && base >= 0 ? "<p>Tarifa general utilizada cuando no existe una tarifa regional específica: <strong>" + format(base) + "</strong>.</p>" : "") +
+        '<p>La recogida o entrega local, cuando esté disponible, se selecciona durante el pedido. Consulta el importe definitivo antes de confirmarlo.</p>' +
+        '<p><a class="cta" href="/">Volver a la tienda</a></p>';
+      respondHtml(res, 200, layout({
+        title: "Envíos y precios por zona | KULTO STORE",
+        description: "Consulta las tarifas de envío actualizadas de KULTO STORE para España y el umbral de envío gratuito.",
+        canonical: ORIGIN + "/envios",
+        body,
+        robots: "index,follow",
+        ogType: "website"
+      }));
+      return;
+    }
     if (kind === "product") {
       const id = String(req.query.id || "");
       const p = await getPublishedProduct(id);

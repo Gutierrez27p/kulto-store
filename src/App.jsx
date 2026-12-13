@@ -19518,6 +19518,11 @@ function Footer({ settings }) {
   const hasPolicies = hasQuality || hasReturns;
 
   const items = [];
+  items.push(
+    <a href="/envios" className="kulto-btn text-xs font-semibold underline" style={{ color: "var(--slate)" }}>
+      Envíos y tarifas
+    </a>
+  );
   if (hasPolicies) {
     items.push(
       <button

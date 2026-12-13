@@ -24,6 +24,10 @@
   ],
   "rewrites": [
     {
+      "source": "/envios",
+      "destination": "/api/seo-pages?kind=shipping"
+    },
+    {
       "source": "/producto/:id",
       "destination": "/api/seo-pages?kind=product&id=:id"
     },
