@@ -10,13 +10,14 @@ export const GARMENT_GENERATOR_MODELS = [
 ];
 export const uniqueSizes = (sizes) => [...new Set((Array.isArray(sizes)?sizes:[]).map(s=>String(s||"").trim()).filter(Boolean))];
 
-export function validateGarmentModels(models) {
+export function validateGarmentModels(models, extraModels=[]) {
   const active = (models||[]).filter(m=>m.enabled);
   const errors = [];
   if(!active.length) errors.push("Activá al menos un modelo de prenda.");
   for(const item of active) {
-    const model = GARMENT_GENERATOR_MODELS.find(m=>m.id===item.id);
+    const model = [...GARMENT_GENERATOR_MODELS,...extraModels].find(m=>m.id===item.id);
     if(!model){errors.push("Modelo desconocido.");continue;}
+    if(!String(model.category||"").trim()||!String(model.subcategory||"").trim())errors.push(model.label+": indica categoría y tipo.");
     const price=Number(item.price);
     if(!String(item.price??"").trim()||!Number.isFinite(price)||price<=0) errors.push(model.label+": indica un precio válido.");
     if(!uniqueSizes(item.sizes).length) errors.push(model.label+": confirma las tallas disponibles.");
@@ -28,14 +29,14 @@ export function validateGarmentModels(models) {
   return errors;
 }
 
-export function buildGarmentProducts({name,description="",group="",designUrl,models,groupId,makeId,makeSku}) {
+export function buildGarmentProducts({name,description="",group="",designUrl,models,extraModels=[],groupId,makeId,makeSku}) {
   if(!String(name||"").trim()) throw Error("Falta el nombre del diseño.");
   if(!/^https:\/\//.test(designUrl||"")) throw Error("Sube primero el diseño PNG a Storage.");
   if(!groupId) throw Error("Falta el identificador de grupo.");
-  const errors = validateGarmentModels(models);
+  const errors = validateGarmentModels(models,extraModels);
   if(errors.length) throw Error(errors.join(" "));
   return models.filter(m=>m.enabled).map(item=>{
-    const model = GARMENT_GENERATOR_MODELS.find(m=>m.id===item.id);
+    const model = [...GARMENT_GENERATOR_MODELS,...extraModels].find(m=>m.id===item.id);
     const id=makeId();
     return {
       id,
