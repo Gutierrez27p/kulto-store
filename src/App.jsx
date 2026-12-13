@@ -1,3 +1,4 @@
+import { effectiveAvailability, isSizeColorAvailable } from "./size-color-availability.js";
 import { GARMENT_FAMILIES, GARMENT_MODEL_TYPES, garmentFamilyOf, garmentFitOf, modelMatchesProduct } from "./garment-families.js";
 import { seasonalPricing, isOversizeGarment, discountableSubtotal } from "./promotion-pricing.js";
 import { backgroundSilhouette } from "./garment-mask.js";
@@ -4046,6 +4047,14 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
   const previewBg = product.imageBackground || "var(--ink-3)";
   const hasSizes = product.sizes && product.sizes.length > 0;
   const size = hasSizes ? product.sizes[sizeIdx] : null;
+  const rules = effectiveAvailability(settings?.sizeColorByModel?.[product.rolyModelCode || product.generatorModelId || ""], product.sizeColorAvailability);
+  const compatible = (s,c) => (!s || !c || isSizeColorAvailable(s,c,rules)) && (!c || colorOkForAud(product,c,s ? audOf(s) : aud));
+  const invalidCombination = (hasSizes && !size) || ((product.colors || []).length > 0 && !color) || !compatible(size,color);
+  useEffect(() => {
+    if (!invalidCombination || !hasSizes) return;
+    const next = product.sizes.findIndex(s => audOf(s) === aud && compatible(s,color));
+    if(next >= 0 && next !== sizeIdx) setSizeIdx(next);
+  }, [product, aud, colorIdx, sizeIdx, settings]);
   const design = product.designs && product.designs[designIdx];
   const hasPresetDesigns = product.designs && product.designs.length > 0;
   const allowCustomDesign = product.tags?.customDesign === true;
@@ -4080,6 +4089,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
   };
 
   const handleAdd = () => {
+    if (invalidCombination || outOfStock) return;
     const feedbackNote = feedbackSelected.length ? `Pidió cambios: ${feedbackSelected.join(", ")}.` : "";
     const combinedNote = [customNote, feedbackNote].filter(Boolean).join(" ");
     const item = {
@@ -4268,7 +4278,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
               {product.colors.map((c, i) => !colorOkForAud(product, c, aud) ? null : (
                 <ColorSwatch key={i} hex={c.hex} title={c.name} selected={i === colorIdx} onClick={() => {
                     setColorIdx(i);setImgIdx(0);setShowEntryCover(false);
-                    if(product.sizes && !sizeOkForColor(product,product.sizes[sizeIdx],product.colors[i]))setSizeIdx(firstOkSizeIdx(product,product.colors[i]));
+                    if (product.sizes && !compatible(product.sizes[sizeIdx],product.colors[i])) { const next = product.sizes.findIndex(s => audOf(s) === aud && compatible(s,product.colors[i])); setSizeIdx(next); }
                   }} />
               ))}
             </div>
@@ -4283,7 +4293,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
             <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>2. Elige el talle</p>
             <div className="flex flex-wrap gap-2">
               {product.sizes.map((s, i) => {
-                const ok = true; if (audsOf(product).length > 1 && audOf(s) !== aud) return null;
+                const ok = compatible(s,color); if (audsOf(product).length > 1 && audOf(s) !== aud) return null;
                 return (
                 <button
                   key={s}
@@ -4513,7 +4523,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
 
         <button
           onClick={handleAdd}
-          disabled={outOfStock}
+          disabled={outOfStock || invalidCombination}
           className="kulto-btn w-full rounded-full py-3 font-semibold flex items-center justify-center gap-2"
           style={{
             background: outOfStock ? "var(--ink-3)" : justAdded ? "var(--sun)" : "var(--signal)",
@@ -4521,7 +4531,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
             cursor: outOfStock ? "default" : "pointer",
           }}
         >
-          {outOfStock ? "Sin stock por ahora" : justAdded ? (<><Check size={18} /> Añadido al carrito</>) : (<><ShoppingBag size={18} /> Añadir al carrito</>)}
+          {outOfStock ? "Sin stock por ahora" : invalidCombination ? "Combinación no disponible" : justAdded ? (<><Check size={18} /> Añadido al carrito</>) : (<><ShoppingBag size={18} /> Añadir al carrito</>)}
         </button>
         {outOfStock && <RestockNotifyForm product={product} />}
       </div>
