@@ -2491,10 +2491,10 @@ function rolyColorCode(name) {
 // "1" o "001" matchean el mismo color). Devuelve los que encontró (en el
 // orden pedido, sin repetidos) y los números que no existen en el catálogo,
 // para poder avisarle cuáles revisar.
-function lookupRolyColorsByNumbers(input) {
+function lookupRolyColorsByNumbers(input, savedColors = []) {
   const codes = (input.match(/\d+/g) || []).map((n) => parseInt(n, 10));
   const byCode = new Map();
-  ROLY_2026_COLORS.forEach((c) => {
+  [...savedColors, ...ROLY_2026_COLORS].forEach((c) => {
     const code = rolyColorCode(c.name);
     if (code !== null && !byCode.has(code)) byCode.set(code, c);
   });
@@ -9419,7 +9419,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
   const pickSavedColor = (c) => setColorDraft((d) => ({ ...d, name: c.name, hex: c.hex }));
   const addRolyToQueue = () => {
     if (!rolyInput.trim()) return;
-    const { found, notFound } = lookupRolyColorsByNumbers(rolyInput);
+    const { found, notFound } = lookupRolyColorsByNumbers(rolyInput, savedColors);
     setRolyQueue((q) => {
       const already = new Set(q.map((c) => c.name));
       return [...q, ...found.filter((c) => !already.has(c.name))];
@@ -10521,7 +10521,7 @@ const emptyTemplateColorDraft = { name: "", hex: "#E8452C", frontImage: null, ba
 // pedido, y cada color solo pide sus 4 fotos con nombre de zona (Frontal /
 // Espalda / Manga izquierda / Manga derecha) — nada del formulario largo de
 // "Productos" (que además maneja ofertas, fotos genéricas, etc.).
-function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, onSave, editing, onCancelEdit }) {
+function AdminTemplateForm({ categories, savedColors = [], templateProducts = [], onAddCategory, onSave, editing, onCancelEdit }) {
   const [draft, setDraft] = useState(emptyTemplateDraft);
   const [cardCropSource, setCardCropSource] = useState(null);
   const [newCat, setNewCat] = useState("");
@@ -10718,7 +10718,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
   };
   const addRolyToQueue = () => {
     if (!rolyInput.trim()) return;
-    const { found, notFound } = lookupRolyColorsByNumbers(rolyInput);
+    const { found, notFound } = lookupRolyColorsByNumbers(rolyInput, savedColors);
     setRolyQueue((q) => {
       const already = new Set(q.map((c) => c.name));
       return [...q, ...found.filter((c) => !already.has(c.name))];
@@ -16202,7 +16202,7 @@ function AdminContactMessages({ messages, onUpdate, onDelete, onReply }) {
 // Cada prenda se pinta a partir de SU PROPIA foto base (no se mezclan fotos
 // entre prendas), así que las que todavía no tengan una quedan afuera y se
 // avisan para subirla aparte.
-function AdminBulkColorsBySubcategory({ templateProducts = [], onSaveVerbose }) {
+function AdminBulkColorsBySubcategory({ savedColors = [], templateProducts = [], onSaveVerbose }) {
   const [category, setCategory] = useState("");
   const [subcategory, setSubcategory] = useState("");
   const [rolyInput, setRolyInput] = useState("");
@@ -16225,7 +16225,7 @@ function AdminBulkColorsBySubcategory({ templateProducts = [], onSaveVerbose }) 
 
   const addToQueue = () => {
     if (!rolyInput.trim()) return;
-    const { found, notFound: nf } = lookupRolyColorsByNumbers(rolyInput);
+    const { found, notFound: nf } = lookupRolyColorsByNumbers(rolyInput, savedColors);
     setQueue((q) => {
       const already = new Set(q.map((c) => c.name));
       return [...q, ...found.filter((c) => !already.has(c.name))];
@@ -17848,7 +17848,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
   const toggleBulkColor = (c) => setBulkColors((prev) => (prev.some((x) => sameColor(x, c)) ? prev.filter((x) => !sameColor(x, c)) : [...prev, { name: c.name, hex: c.hex }]));
   const addBulkRoly = () => {
     if (!bulkRolyInput.trim()) return;
-    const { found, notFound } = lookupRolyColorsByNumbers(bulkRolyInput);
+    const { found, notFound } = lookupRolyColorsByNumbers(bulkRolyInput, savedColors);
     setBulkColors((prev) => [...prev, ...found.filter((c) => !prev.some((x) => sameColor(x, c))).map((c) => ({ name: c.name, hex: c.hex }))]);
     setBulkRolyMissing(notFound || []);
     setBulkRolyInput("");
@@ -18734,6 +18734,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                 Acá cargás y editás únicamente las prendas base que se usan en "Personalizar" — no se mezclan con el catálogo de venta normal.
               </div>
               <AdminTemplateForm
+                savedColors={savedColors}
                 categories={categories}
                 templateProducts={templateProducts}
                 onAddCategory={onAddCategory}
@@ -18783,7 +18784,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
               ))}
             </div>
           </div>
-          <AdminBulkColorsBySubcategory templateProducts={templateProducts} onSaveVerbose={onSaveProductVerbose} />
+          <AdminBulkColorsBySubcategory savedColors={savedColors} templateProducts={templateProducts} onSaveVerbose={onSaveProductVerbose} />
           <AdminPersonalizeGroupImages templateProducts={templateProducts} settings={settings} onSave={onSaveSettings} onSaveProducts={onSaveProductsBulk} />
           <AdminPersonalizeCardColors templateProducts={templateProducts} settings={settings} onSave={onSaveSettings} />
           <AdminPersonalizeSubcategoryPrices templateProducts={templateProducts} settings={settings} onSave={onSaveSettings} />
