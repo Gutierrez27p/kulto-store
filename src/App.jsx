@@ -1,4 +1,4 @@
-import { effectiveAvailability, isSizeColorAvailable, colorKey, sizeKey } from "./size-color-availability.js";
+import { effectiveAvailability, isSizeColorAvailable, colorKey, sizeKey, parseRolyCodes } from "./size-color-availability.js";
 import { GARMENT_FAMILIES, GARMENT_MODEL_TYPES, garmentFamilyOf, garmentFitOf, modelMatchesProduct } from "./garment-families.js";
 import { seasonalPricing, isOversizeGarment, discountableSubtotal } from "./promotion-pricing.js";
 import { backgroundSilhouette } from "./garment-mask.js";
@@ -8823,6 +8823,45 @@ const sortSizes = (arr) => {
   const kids = arr.filter(isKidSize).sort(num);
   return [...adults, ...women, ...kids];
 };
+function AdminModelAvailability({products,settings,onSaveSettings,onSaveProductsBulk}) {
+  const [ref,setRef]=useState("");
+  const [category,setCategory]=useState("");
+  const [subcategory,setSubcategory]=useState("");
+  const [ruleSize,setRuleSize]=useState("5XL");
+  const [codes,setCodes]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState("");
+  const allRules=settings?.sizeColorByModel || {};
+  const reference=ref.trim();
+  const rules=Object.prototype.hasOwnProperty.call(allRules,reference)?allRules[reference]:{};
+  const matching=products.filter(p=>category && p.category===category && (!subcategory || p.subcategory===subcategory));
+  const linked=products.filter(p=>reference && p.rolyModelCode===reference);
+  const saveRule=async(remove=false)=>{
+    if(!/^\d{3,8}$/.test(reference)||!sizeKey(ruleSize))return;
+    if(!remove && codes.trim() && !/^\d+(?:[\s,;]+\d+)*$/.test(codes.trim())) {setMessage("Introduce únicamente códigos numéricos separados por comas.");return;}
+    setBusy(true);setMessage("");
+    try {
+      const next={...rules};if(remove)delete next[sizeKey(ruleSize)];else next[sizeKey(ruleSize)]=parseRolyCodes(codes);
+      const result=await onSaveSettings({sizeColorByModel:{...allRules,[reference]:next}});
+      if(result===false)throw Error("No se pudo guardar.");
+      setMessage("Configuración enviada a guardar.");
+    }catch(e){setMessage(e.message||"Error al guardar.");}finally{setBusy(false);}
+  };
+  return <details className="rounded-2xl p-4" style={{background:"var(--ink-2)",border:"1px solid var(--line)",color:"var(--bone)"}}>
+    <summary className="cursor-pointer font-semibold">Disponibilidad general por modelo Roly</summary>
+    <p className="text-xs my-2">Configura colores por talla una sola vez. Los productos vinculados heredan las reglas, salvo sus excepciones individuales.</p>
+    <label className="block text-xs">Referencia Roly<input className="block rounded p-2 w-full" style={{background:"var(--ink-3)"}} value={ref} onChange={e=>{setRef(e.target.value);setMessage("");}} placeholder="1070"/></label>
+    <p className="text-xs my-2">{linked.length} productos vinculados</p>
+    <div className="flex flex-wrap gap-2 my-2">{Object.keys(allRules).map(k=><button type="button" key={k} onClick={()=>setRef(k)}>{k}</button>)}</div>
+    <label className="block text-xs">Talla o grupo (ej. 5XL, Niño 8, niños)<input className="block rounded p-2 w-full" style={{background:"var(--ink-3)"}} value={ruleSize} onChange={e=>setRuleSize(e.target.value)}/></label>
+    <label className="block text-xs mt-2">Códigos permitidos<input className="block rounded p-2 w-full" style={{background:"var(--ink-3)"}} value={codes} onChange={e=>setCodes(e.target.value)} placeholder="01, 55, 02, 58"/></label>
+    <p className="text-xs">Una lista vacía bloquea todos los colores de esa talla.</p>
+    <div className="flex gap-3 my-2"><button type="button" disabled={busy||!reference} onClick={()=>saveRule(false)}>Guardar regla</button><button type="button" disabled={busy||!reference} onClick={()=>saveRule(true)}>Quitar restricción</button></div>
+    {Object.entries(rules).map(([k,v])=><button key={k} type="button" className="block text-xs" onClick={()=>{setRuleSize(k);setCodes(v.map(x=>x.replace(/^roly:/,"")).join(", "));}}>{k}: {v.join(", ")||"Ninguno"}</button>)}
+    <p className="text-xs mt-3">Para vincular productos existentes, introduce la misma referencia en su editor de disponibilidad. No se asignan referencias automáticamente por nombre, para evitar confundir modelos.</p>
+    {message&&<p role="status" className="text-xs">{message}</p>}
+  </details>;
+}
 function SizeColorRulesEditor({ draft, setDraft }) {
   const rules = draft.sizeColorAvailability || {};
   const colors = draft.colors || [];
@@ -18245,6 +18284,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
               />
               <AdminProductForm categories={categories} groups={groups} onAddCategory={onAddCategory} onAddGroup={onAddGroup} savedColors={savedColors} onSaveColorToLibrary={onSaveColorToLibrary} onRemoveColorFromLibrary={onRemoveColorFromLibrary} onSave={async (p) => { const ok = await onSaveProduct(p); if (ok !== false) setEditingProduct(null); return ok; }} editing={editingProduct} onCancelEdit={() => setEditingProduct(null)} allProducts={sellableProducts} />
               <AdminGroupManager groups={groups} onRename={onRenameGroup} onDelete={onDeleteGroup} />
+              <AdminModelAvailability products={products} settings={settings} onSaveSettings={onSaveSettings} />
               <AdminCategoryManager categories={categories} onRename={onRenameCategory} onDelete={onDeleteCategory} onMergeAsType={onMergeCategoryAsType} />
             </div>
             <div className="flex flex-col gap-3">
