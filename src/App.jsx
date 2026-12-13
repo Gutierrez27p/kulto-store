@@ -8823,6 +8823,37 @@ const sortSizes = (arr) => {
   const kids = arr.filter(isKidSize).sort(num);
   return [...adults, ...women, ...kids];
 };
+function AdminPhotoReview({products,onEdit}) {
+  const [category,setCategory]=useState("");
+  const [query,setQuery]=useState("");
+  const [page,setPage]=useState(0);
+  const [expanded,setExpanded]=useState(false);
+  const filtered=products.filter(p=>!p.tags?.template&&(!category||p.category===category)&&(!query||String(p.name||"").toLowerCase().includes(query.toLowerCase())));
+  const pageSize=24;
+  const last=Math.max(0,Math.ceil(filtered.length/pageSize)-1);
+  const current=Math.min(page,last);
+  const photos=p=>[...new Set([...(p.photoPool||[]),...(p.colors||[]).flatMap(c=>getColorImages(c))].filter(Boolean))];
+  return <details onToggle={e=>setExpanded(e.currentTarget.open)} className="rounded-2xl p-4" style={{background:"var(--ink-2)",border:"1px solid var(--line)",color:"var(--bone)"}}>
+    <summary className="cursor-pointer font-semibold">Revisión de fotografías del catálogo</summary>
+    {expanded&&<>
+      <p className="text-xs my-2">Revisa visualmente las fotos existentes y abre el editor del producto para ajustar sus márgenes. No se modifican imágenes automáticamente.</p>
+      <div className="flex flex-wrap gap-2 my-3">
+        <select value={category} onChange={e=>{setCategory(e.target.value);setPage(0);}} className="rounded p-2" style={{background:"var(--ink-3)",color:"var(--bone)"}}><option value="">Todas las categorías</option>{[...new Set(products.map(p=>p.category).filter(Boolean))].sort().map(c=><option key={c}>{c}</option>)}</select>
+        <input value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}} placeholder="Buscar producto" className="rounded p-2" style={{background:"var(--ink-3)",color:"var(--bone)"}}/>
+      </div>
+      <p className="text-xs my-2">{filtered.length} productos encontrados</p>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        {filtered.slice(current*pageSize,(current+1)*pageSize).map(p=><div key={p.id} className="rounded-xl p-2" style={{border:"1px solid var(--line)"}}>
+          <p className="text-xs font-semibold break-words">{p.name}</p>
+          <div className="grid grid-cols-2 gap-1 my-2">{photos(p).slice(0,4).map((src,i)=><img key={i} src={src} loading="lazy" alt={"Foto "+(i+1)} className="w-full aspect-square object-contain" />)}</div>
+          <p className="text-xs">{photos(p).length} fotos</p>
+          <button type="button" onClick={()=>onEdit(p)} className="kulto-btn text-xs rounded-full px-3 py-2 mt-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Editar fotografías</button>
+        </div>)}
+      </div>
+      <div className="flex items-center justify-between my-3 text-xs"><button type="button" disabled={current===0} onClick={()=>setPage(current-1)}>Anterior</button><span>Página {current+1} de {last+1}</span><button type="button" disabled={current>=last} onClick={()=>setPage(current+1)}>Siguiente</button></div>
+    </>}
+  </details>;
+}
 function AdminModelAvailability({products,settings,onSaveSettings,onSaveProductsBulk}) {
   const [ref,setRef]=useState("");
   const [category,setCategory]=useState("");
@@ -18303,6 +18334,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
               />
               <AdminProductForm categories={categories} groups={groups} onAddCategory={onAddCategory} onAddGroup={onAddGroup} savedColors={savedColors} onSaveColorToLibrary={onSaveColorToLibrary} onRemoveColorFromLibrary={onRemoveColorFromLibrary} onSave={async (p) => { const ok = await onSaveProduct(p); if (ok !== false) setEditingProduct(null); return ok; }} editing={editingProduct} onCancelEdit={() => setEditingProduct(null)} allProducts={sellableProducts} />
               <AdminGroupManager groups={groups} onRename={onRenameGroup} onDelete={onDeleteGroup} />
+              <AdminPhotoReview products={products} onEdit={p=>{setEditingProduct(p); window.scrollTo({top:0,behavior:"smooth"});}} />
               <AdminModelAvailability products={products} settings={settings} onSaveSettings={onSaveSettings} onSaveProductsBulk={onSaveProductsBulk} />
               <AdminCategoryManager categories={categories} onRename={onRenameCategory} onDelete={onDeleteCategory} onMergeAsType={onMergeCategoryAsType} />
             </div>
