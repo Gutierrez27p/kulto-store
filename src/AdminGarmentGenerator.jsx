@@ -9,13 +9,17 @@ const boxStyle={background:"var(--ink-3)",border:"1px solid var(--line)",color:"
 const buttonStyle={background:"var(--sun)",color:"var(--ink)"};
 const AVAILABLE_SIZES=["XS","S","M","L","XL","XXL","3XL","4XL"];
 
-export default function AdminGarmentGenerator({products,groups,onAddGroup,onSaveBulk,onSaveOne,onUpload,makeId,makeSku}) {
+export default function AdminGarmentGenerator({products,categories,groups,onAddGroup,onSaveBulk,onSaveOne,onUpload,makeId,makeSku}) {
   const [name,setName]=useState("");
   const [description,setDescription]=useState("");
   const [group,setGroup]=useState("");
   const [newGroup,setNewGroup]=useState("");
   const [designUrl,setDesignUrl]=useState("");
   const [rows,setRows]=useState(initialRows);
+  const [extraModels,setExtraModels]=useState([]);
+  const [newCategory,setNewCategory]=useState("Camisetas");
+  const [newModelName,setNewModelName]=useState("");
+  const allModels=[...GARMENT_GENERATOR_MODELS,...extraModels];
   const [busy,setBusy]=useState(false);
   const [status,setStatus]=useState("");
   const [progress,setProgress]=useState("");
@@ -29,6 +33,18 @@ export default function AdminGarmentGenerator({products,groups,onAddGroup,onSave
   const [visibilityBusy,setVisibilityBusy]=useState("");
   const [visibilityMessage,setVisibilityMessage]=useState("");
   const updateRow=(id,change)=>setRows(prev=>prev.map(row=>row.id===id?{...row,...change}:row));
+  const addCustomModel=()=>{
+    const subcategory=newModelName.trim();
+    if(!newCategory||!subcategory){setStatus("Indica la categoría y el nuevo modelo.");return;}
+    if(allModels.some(m=>m.category===newCategory&&m.subcategory.toLocaleLowerCase("es")===subcategory.toLocaleLowerCase("es"))){
+      setStatus("Este modelo ya está disponible.");return;
+    }
+    const model={id:makeId("gm"),category:newCategory,subcategory,label:newCategory+" · "+subcategory,price:"",sizes:[]};
+    setExtraModels(prev=>[...prev,model]);
+    setRows(prev=>[...prev,{id:model.id,enabled:true,price:"",sizes:[],stock:"0",photoUrl:"",colorName:"",colorHex:"#ffffff"}]);
+    setNewModelName("");
+    setStatus("Modelo agregado. Completa su precio, tallas e imagen.");
+  };
   const uploadFile=async(file,done)=>{
     if(!file)return;
     if(!file.type.startsWith("image/")){setStatus("Selecciona una imagen válida.");return;}
@@ -43,14 +59,14 @@ export default function AdminGarmentGenerator({products,groups,onAddGroup,onSave
   };
   const submit=async()=>{
     if(!name.trim()||!designUrl){setStatus("Completa el nombre y sube el diseño PNG.");return;}
-    const issues=validateGarmentModels(rows);
+    const issues=validateGarmentModels(rows,extraModels);
     if(issues.length){setStatus(issues.join(" "));return;}
     const groupId=makeId("dg");
     const used=[...products];
     let variants;
     try{
       variants=buildGarmentProducts({
-        name,description,group,designUrl,models:rows,groupId,
+        name,description,group,designUrl,models:rows,extraModels,groupId,
         makeId:()=>makeId("p"),
         makeSku:(m)=>{
           const sku=makeSku(name+"-"+m.subcategory,used);
@@ -65,7 +81,7 @@ export default function AdminGarmentGenerator({products,groups,onAddGroup,onSave
         setStatus("Guardadas "+outcome.ok+" de "+variants.length+" variantes. Revisa los borradores antes de repetir para evitar duplicados.");
       }else{
         setStatus("Creadas "+outcome.ok+" prendas del diseño «"+name+"». Pulsa «Subir cambios» en Productos para publicarlas.");
-        setName("");setDescription("");setDesignUrl("");setRows(initialRows());setProgress("");
+        setName("");setDescription("");setDesignUrl("");setRows(initialRows());setExtraModels([]);setProgress("");
       }
     }catch(e){setStatus("Error al guardar: "+(e.message||"conexión interrumpida"));}
     finally{setBusy(false);}
@@ -132,8 +148,19 @@ export default function AdminGarmentGenerator({products,groups,onAddGroup,onSave
     <div>
       <h4 className="font-semibold" style={{color:"var(--bone)"}}>2. Activa las prendas</h4>
       <p className="text-xs mb-3 mt-1" style={{color:"var(--slate)"}}>Precios sugeridos editables: clásica 15 €, Chow 18 €, sudadera sin capucha 25 € y con capucha 30 €. Confirma las tallas y sube una foto de cada modelo mostrando el diseño: no usaremos una camiseta como imagen de una sudadera.</p>
+      <div className="rounded-xl p-3 mb-4 space-y-2" style={{border:"1px dashed var(--line)"}}>
+        <p className="text-sm font-semibold" style={{color:"var(--bone)"}}>Añadir otro modelo de prenda</p>
+        <div className="flex flex-wrap gap-2">
+          <select value={newCategory} onChange={event=>setNewCategory(event.target.value)} className="rounded-lg p-2 text-sm flex-1" style={boxStyle}>
+            {categories.map(cat=><option key={cat} value={cat}>{cat}</option>)}
+          </select>
+          <input value={newModelName} onChange={event=>setNewModelName(event.target.value)} placeholder="Modelo (ej. Polo, Premium, Crop)" className="rounded-lg p-2 text-sm flex-1" style={boxStyle}/>
+          <button type="button" onClick={addCustomModel} className="rounded-lg px-3 py-2 text-sm font-semibold" style={buttonStyle}>Añadir modelo</button>
+        </div>
+        <p className="text-xs" style={{color:"var(--slate)"}}>El modelo personalizado también tendrá activador, precio, foto y tallas propios. Se crea dentro de una categoría que ya existe.</p>
+      </div>
       <div className="grid lg:grid-cols-2 gap-3">
-        {GARMENT_GENERATOR_MODELS.map(model=>{
+        {allModels.map(model=>{
           const row=rows.find(r=>r.id===model.id);
           return <div key={model.id} className="rounded-xl p-3 space-y-3" style={{border:row.enabled?"1px solid var(--sun)":"1px solid var(--line)",background:"var(--ink-3)"}}>
             <label className="flex items-center gap-2 cursor-pointer text-sm font-semibold" style={{color:"var(--bone)"}}>
