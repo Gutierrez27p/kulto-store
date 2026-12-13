@@ -8823,16 +8823,54 @@ const sortSizes = (arr) => {
   const kids = arr.filter(isKidSize).sort(num);
   return [...adults, ...women, ...kids];
 };
-function AdminPhotoReview({products,onEdit}) {
+function AdminPhotoReview({products,onEdit,onSave}) {
   const [category,setCategory]=useState("");
   const [query,setQuery]=useState("");
   const [page,setPage]=useState(0);
   const [expanded,setExpanded]=useState(false);
+  const [selected,setSelected]=useState({});
+  const [top,setTop]=useState(0);
+  const [bottom,setBottom]=useState(0);
+  const [busy,setBusy]=useState(false);
+  const [status,setStatus]=useState("");
   const filtered=products.filter(p=>!p.tags?.template&&(!category||p.category===category)&&(!query||String(p.name||"").toLowerCase().includes(query.toLowerCase())));
   const pageSize=24;
   const last=Math.max(0,Math.ceil(filtered.length/pageSize)-1);
   const current=Math.min(page,last);
   const photos=p=>[...new Set([...(p.photoPool||[]),...(p.colors||[]).flatMap(c=>getColorImages(c))].filter(Boolean))];
+  const jobs=products.filter(p=>selected[p.id]?.length).map(p=>({p,urls:photos(p).filter(src=>selected[p.id].includes(src))})).filter(j=>j.urls.length);
+  const count=jobs.reduce((n,j)=>n+j.urls.length,0);
+  const toggle=(id,src)=>setSelected(prev=>{const arr=prev[id]||[];return {...prev,[id]:arr.includes(src)?arr.filter(x=>x!==src):[...arr,src]};});
+  const apply=async()=>{
+    if(busy||!count||!(top||bottom)||!onSave)return;
+    if(!window.confirm("Recortar "+count+" fotos seleccionadas? Comprueba que los márgenes no contienen partes de la prenda ni atribuciones obligatorias. Se guardarán como borrador."))return;
+    setBusy(true);let ok=0,failed=0;const cache=new Map();
+    try {
+      for(const {p,urls} of jobs){
+        try {
+          const replacements=new Map();
+          for(const src of urls){
+            if(!cache.has(src)){
+              const img=await loadImageEl(src),w=img.naturalWidth,h=img.naturalHeight;
+              const y=Math.round(h*top/100),end=h-Math.round(h*bottom/100);
+              if(!w||end<=y||end-y===h)throw Error("Recorte inválido");
+              const canvas=document.createElement("canvas");canvas.width=w;canvas.height=end-y;
+              canvas.getContext("2d").drawImage(img,0,y,w,end-y,0,0,w,end-y);
+              const url=await uploadDataUrlToStorage(canvas.toDataURL("image/png"));
+              if(!url)throw Error("Error de almacenamiento");cache.set(src,url);
+            }
+            replacements.set(src,cache.get(src));
+          }
+          const replace=v=>replacements.get(v)||v;
+          const colors=(p.colors||[]).map(c=>({...c,images:(c.images||[]).map(replace),...Object.fromEntries(["image","frontImage","backImage","sleeveLeftImage","sleeveRightImage"].filter(k=>replacements.has(c[k])).map(k=>[k,replace(c[k])]))}));
+          const result=await onSave({...p,photoPool:(p.photoPool||[]).map(replace),colors,photoCorrectionHistory:[...(p.photoCorrectionHistory||[]),...Array.from(replacements,([original,corrected])=>({original,corrected}))]});
+          if(!result?.ok)throw Error("No se guardó el producto");
+          ok++;setSelected(prev=>({...prev,[p.id]:[]}));
+        }catch(e){failed++;}
+        setStatus(ok+" productos guardados como borrador; "+failed+" con errores.");
+      }
+    }finally{setBusy(false);}
+  };
   return <details onToggle={e=>setExpanded(e.currentTarget.open)} className="rounded-2xl p-4" style={{background:"var(--ink-2)",border:"1px solid var(--line)",color:"var(--bone)"}}>
     <summary className="cursor-pointer font-semibold">Revisión de fotografías del catálogo</summary>
     {expanded&&<>
@@ -8842,10 +8880,19 @@ function AdminPhotoReview({products,onEdit}) {
         <input value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}} placeholder="Buscar producto" className="rounded p-2" style={{background:"var(--ink-3)",color:"var(--bone)"}}/>
       </div>
       <p className="text-xs my-2">{filtered.length} productos encontrados</p>
+      <div className="rounded-xl p-3 flex flex-col gap-2" style={{border:"1px solid var(--line)"}}>
+        <p className="text-sm font-semibold">Recorte por lote — {count} fotos seleccionadas</p>
+        <p className="text-xs">Selecciona fotografías individuales y revisa el recorte de cada una. Solo se modifican las marcadas.</p>
+        <label className="text-xs">Margen superior {top}% <input className="w-full" type="range" min="0" max="25" disabled={busy} value={top} onChange={e=>setTop(Number(e.target.value))}/></label>
+        <label className="text-xs">Margen inferior {bottom}% <input className="w-full" type="range" min="0" max="25" disabled={busy} value={bottom} onChange={e=>setBottom(Number(e.target.value))}/></label>
+        <button type="button" disabled={busy||!count||!(top||bottom)} onClick={apply} className="rounded-full p-2" style={{background:"var(--sun)",color:"var(--ink)"}}>{busy?"Guardando…":"Aplicar recorte a seleccionadas"}</button>
+        <button type="button" disabled={busy} onClick={()=>setSelected({})}>Limpiar selección</button>
+        {status&&<p role="status" className="text-xs">{status} Publica los borradores para aplicar los cambios.</p>}
+      </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {filtered.slice(current*pageSize,(current+1)*pageSize).map(p=><div key={p.id} className="rounded-xl p-2" style={{border:"1px solid var(--line)"}}>
           <p className="text-xs font-semibold break-words">{p.name}</p>
-          <div className="grid grid-cols-2 gap-1 my-2">{photos(p).slice(0,4).map((src,i)=><img key={i} src={src} loading="lazy" alt={"Foto "+(i+1)} className="w-full aspect-square object-contain" />)}</div>
+          <div className="grid grid-cols-2 gap-1 my-2">{photos(p).map((src,i)=><label key={i} className="flex flex-col gap-1"><img src={src} loading="lazy" alt={"Foto "+(i+1)} className="w-full" style={{clipPath:selected[p.id]?.includes(src)?`inset(${top}% 0 ${bottom}% 0)`:undefined}}/><span className="text-xs"><input type="checkbox" disabled={busy} checked={!!selected[p.id]?.includes(src)} onChange={()=>toggle(p.id,src)}/> Foto {i+1}</span></label>)}</div>
           <p className="text-xs">{photos(p).length} fotos</p>
           <button type="button" onClick={()=>onEdit(p)} className="kulto-btn text-xs rounded-full px-3 py-2 mt-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Editar fotografías</button>
         </div>)}
@@ -18334,7 +18381,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
               />
               <AdminProductForm categories={categories} groups={groups} onAddCategory={onAddCategory} onAddGroup={onAddGroup} savedColors={savedColors} onSaveColorToLibrary={onSaveColorToLibrary} onRemoveColorFromLibrary={onRemoveColorFromLibrary} onSave={async (p) => { const ok = await onSaveProduct(p); if (ok !== false) setEditingProduct(null); return ok; }} editing={editingProduct} onCancelEdit={() => setEditingProduct(null)} allProducts={sellableProducts} />
               <AdminGroupManager groups={groups} onRename={onRenameGroup} onDelete={onDeleteGroup} />
-              <AdminPhotoReview products={products} onEdit={p=>{setEditingProduct(p); window.scrollTo({top:0,behavior:"smooth"});}} />
+              <AdminPhotoReview products={products} onSave={onSaveProductVerbose} onEdit={p=>{setEditingProduct(p); window.scrollTo({top:0,behavior:"smooth"});}} />
               <AdminModelAvailability products={products} settings={settings} onSaveSettings={onSaveSettings} onSaveProductsBulk={onSaveProductsBulk} />
               <AdminCategoryManager categories={categories} onRename={onRenameCategory} onDelete={onDeleteCategory} onMergeAsType={onMergeCategoryAsType} />
             </div>
