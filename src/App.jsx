@@ -8835,6 +8835,19 @@ function AdminModelAvailability({products,settings,onSaveSettings,onSaveProducts
   const reference=ref.trim();
   const rules=Object.prototype.hasOwnProperty.call(allRules,reference)?allRules[reference]:{};
   const matching=products.filter(p=>category && p.category===category && (!subcategory || p.subcategory===subcategory));
+  const [selectedIds,setSelectedIds]=useState([]);
+  const candidates=matching.filter(p=>!p.rolyModelCode || p.rolyModelCode===reference);
+  const chosen=candidates.filter(p=>selectedIds.includes(p.id) && p.rolyModelCode!==reference);
+  const assign=async()=>{
+    if(!/^\d{3,8}$/.test(reference)||!chosen.length||!onSaveProductsBulk)return;
+    if(!window.confirm("Vincular "+chosen.length+" productos a Roly "+reference+"? Se conservan las excepciones individuales."))return;
+    setBusy(true);setMessage("");
+    try {
+      const result=await onSaveProductsBulk(chosen.map(p=>({...p,rolyModelCode:reference})));
+      setMessage((result?.ok??0)+" productos guardados como borrador; "+(result?.failed??0)+" errores. Publica los cambios para aplicarlos al catálogo.");
+      setSelectedIds([]);
+    } catch(e){setMessage(e.message||"Error al vincular.");} finally{setBusy(false);}
+  };
   const linked=products.filter(p=>reference && p.rolyModelCode===reference);
   const saveRule=async(remove=false)=>{
     if(!/^\d{3,8}$/.test(reference)||!sizeKey(ruleSize))return;
@@ -8858,7 +8871,13 @@ function AdminModelAvailability({products,settings,onSaveSettings,onSaveProducts
     <p className="text-xs">Una lista vacía bloquea todos los colores de esa talla.</p>
     <div className="flex gap-3 my-2"><button type="button" disabled={busy||!reference} onClick={()=>saveRule(false)}>Guardar regla</button><button type="button" disabled={busy||!reference} onClick={()=>saveRule(true)}>Quitar restricción</button></div>
     {Object.entries(rules).map(([k,v])=><button key={k} type="button" className="block text-xs" onClick={()=>{setRuleSize(k);setCodes(v.map(x=>x.replace(/^roly:/,"")).join(", "));}}>{k}: {v.join(", ")||"Ninguno"}</button>)}
-    <p className="text-xs mt-3">Para vincular productos existentes, introduce la misma referencia en su editor de disponibilidad. No se asignan referencias automáticamente por nombre, para evitar confundir modelos.</p>
+    <h4 className="text-sm font-semibold mt-3">Vincular productos existentes</h4>
+    <p className="text-xs">Selecciona solo productos del mismo modelo físico. Los que ya tienen otra referencia no se modifican.</p>
+    <select value={category} onChange={e=>{setCategory(e.target.value);setSubcategory("");setSelectedIds([]);}} className="rounded p-2 w-full" style={{background:"var(--ink-3)",color:"var(--bone)"}}><option value="">Selecciona categoría</option>{[...new Set(products.map(p=>p.category).filter(Boolean))].sort().map(c=><option key={c}>{c}</option>)}</select>
+    <select value={subcategory} onChange={e=>{setSubcategory(e.target.value);setSelectedIds([]);}} className="rounded p-2 w-full" style={{background:"var(--ink-3)",color:"var(--bone)"}}><option value="">Todos los tipos</option>{[...new Set(products.filter(p=>p.category===category).map(p=>p.subcategory).filter(Boolean))].sort().map(c=><option key={c}>{c}</option>)}</select>
+    <div className="flex gap-3 text-xs my-2"><button type="button" onClick={()=>setSelectedIds(candidates.filter(p=>!p.rolyModelCode).map(p=>p.id))}>Seleccionar todos sin referencia</button><button type="button" onClick={()=>setSelectedIds([])}>Desmarcar</button></div>
+    <div className="max-h-64 overflow-auto">{candidates.map(p=><label key={p.id} className="flex items-center gap-2 text-xs py-1"><input type="checkbox" disabled={!!p.rolyModelCode||busy} checked={p.rolyModelCode===reference&&!!reference||selectedIds.includes(p.id)} onChange={e=>setSelectedIds(ids=>e.target.checked?[...ids,p.id]:ids.filter(id=>id!==p.id))}/>{p.name} · {p.subcategory||"Sin tipo"} {p.rolyModelCode?"(vinculado)":""}</label>)}</div>
+    <button type="button" disabled={busy||!chosen.length||!/^\d{3,8}$/.test(reference)} onClick={assign} className="rounded-full p-2 my-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Vincular {chosen.length} productos</button>
     {message&&<p role="status" className="text-xs">{message}</p>}
   </details>;
 }
@@ -18284,7 +18303,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
               />
               <AdminProductForm categories={categories} groups={groups} onAddCategory={onAddCategory} onAddGroup={onAddGroup} savedColors={savedColors} onSaveColorToLibrary={onSaveColorToLibrary} onRemoveColorFromLibrary={onRemoveColorFromLibrary} onSave={async (p) => { const ok = await onSaveProduct(p); if (ok !== false) setEditingProduct(null); return ok; }} editing={editingProduct} onCancelEdit={() => setEditingProduct(null)} allProducts={sellableProducts} />
               <AdminGroupManager groups={groups} onRename={onRenameGroup} onDelete={onDeleteGroup} />
-              <AdminModelAvailability products={products} settings={settings} onSaveSettings={onSaveSettings} />
+              <AdminModelAvailability products={products} settings={settings} onSaveSettings={onSaveSettings} onSaveProductsBulk={onSaveProductsBulk} />
               <AdminCategoryManager categories={categories} onRename={onRenameCategory} onDelete={onDeleteCategory} onMergeAsType={onMergeCategoryAsType} />
             </div>
             <div className="flex flex-col gap-3">
