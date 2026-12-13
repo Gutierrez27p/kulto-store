@@ -2492,6 +2492,10 @@ function rolyColorCode(name) {
 // "1" o "001" matchean el mismo color). Devuelve los que encontró (en el
 // orden pedido, sin repetidos) y los números que no existen en el catálogo,
 // para poder avisarle cuáles revisar.
+const ROLY_COMBINATION_CODES = new Set([6002,5758,4858,1001,501,5558,2001,5658,5802]);
+function isRolyCombination(c) {
+  return c?.combined === true || ROLY_COMBINATION_CODES.has(rolyColorCode(c?.name || ""));
+}
 function lookupRolyColorsByNumbers(input, savedColors = []) {
   const codes = (input.match(/\d+/g) || []).map((n) => parseInt(n, 10));
   const byCode = new Map();
@@ -9594,6 +9598,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
     // foto todavía se ve marcado como "Sin foto" en la lista de abajo.
     setColorError("");
     let source = colorDraft;
+    if (isRolyCombination(colorDraft) && !colorDraft.frontImage && !(colorDraft.images || []).length) { setColorError("Este color combinado necesita una fotografía real del modelo y color. No se recolorea automáticamente."); return; }
     // Si no le subiste fotos propias a este color pero hay una foto base
     // cargada arriba y el modo automático está activado, se la generamos
     // sola antes de agregarlo — misma técnica que Personalizar.
@@ -10799,6 +10804,7 @@ function AdminTemplateForm({ categories, savedColors = [], templateProducts = []
   // de Roly, sin tener que subirles la foto uno por uno.
   const generateAllQueuedFromBase = async () => {
     if (!hasBaseImages || rolyQueue.length === 0) return;
+    if (rolyQueue.some(isRolyCombination)) { setSaveError("Los colores combinados necesitan sus fotos oficiales. Retíralos de la cola automática y añádelos con sus vistas reales."); return; }
     setAutoGenerating(true);
     setAutoGenProgress({ done: 0, total: rolyQueue.length });
     setSaveError("");
@@ -10907,6 +10913,7 @@ function AdminTemplateForm({ categories, savedColors = [], templateProducts = []
     // cargada y el modo automático está activado, las generamos solas antes
     // de guardar — así no hace falta fotografiar cada color por separado.
     let source = colorDraft;
+    if (isRolyCombination(colorDraft) && !colorDraft.frontImage && !(colorDraft.images || []).length) { setColorError("Este color combinado necesita una fotografía real del modelo y color. No se recolorea automáticamente."); return; }
     if (!colorHasAnyPhoto(colorDraft) && autoFromBase && hasBaseImages) {
       setAutoGenerating(true);
       const { images: zones } = await generateColorFromBase(colorDraft.hex);
@@ -16473,6 +16480,7 @@ function AdminBulkColorsBySubcategory({ savedColors = [], templateProducts = [],
       try {
         const newColors = [];
         for (const c of toAdd) {
+          if (isRolyCombination(c)) throw Error("El color "+c.name+" requiere fotografías reales del modelo.");
           const { images: zones } = await generateColorFromBaseImages(product.baseImages, c.hex);
           newColors.push({
             name: c.name,
