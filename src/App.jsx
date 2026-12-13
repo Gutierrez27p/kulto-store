@@ -18142,6 +18142,8 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                 products={sellableProducts}
                 categories={categories}
                 groups={groups}
+                settings={settings}
+                onSaveSettings={onSaveSettings}
                 onAddGroup={onAddGroup}
                 onSaveBulk={onSaveProductsBulk}
                 onSaveOne={onSaveProduct}
@@ -21324,7 +21326,8 @@ export default function App() {
   };
 
   const handleSaveSettings = async (partial) => {
-    if (Object.prototype.hasOwnProperty.call(partial, "storefrontPromotion")
+    if (Object.prototype.hasOwnProperty.call(partial, "garmentGeneratorModels")
+      || Object.prototype.hasOwnProperty.call(partial, "storefrontPromotion")
       || Object.prototype.hasOwnProperty.call(partial, "megaMenuTileMedia")
       || Object.prototype.hasOwnProperty.call(partial, "megaMenuCardWidth")
       || Object.prototype.hasOwnProperty.call(partial, "megaMenuCardRatio")
