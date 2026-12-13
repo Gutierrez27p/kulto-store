@@ -2492,8 +2492,9 @@ function rolyColorCode(name) {
 // "1" o "001" matchean el mismo color). Devuelve los que encontró (en el
 // orden pedido, sin repetidos) y los números que no existen en el catálogo,
 // para poder avisarle cuáles revisar.
-const ROLY_COMBINATION_CODES = new Set([155,258,501,1001,2001,4858,5558,5658,5758,5802,6002]);
+const ROLY_COMBINATION_CODES = new Set([155,258,501,1001,2001,4858,5558,5658,5758,5802,6002,7871]);
 const ROLY_URBAN_COMBINATIONS = [
+  { name: "7871 Rosetón / Púrpura", hex: "#ca3c72", secondaryHex: "#702571", combined: true },
   {
     "name": "0155 Blanco / Marino",
     "hex": "#ffffff",
@@ -8990,6 +8991,7 @@ function AdminRolyPhotoLibrary({settings,onSaveSettings}) {
   const [hex,setHex]=useState("#222222");
   const [front,setFront]=useState("");
   const [back,setBack]=useState("");
+  const [importText,setImportText]=useState("");
   const [busy,setBusy]=useState(false);
   const [msg,setMsg]=useState("");
   const library=settings?.rolyCombinedPhotos || {};
@@ -9003,12 +9005,33 @@ function AdminRolyPhotoLibrary({settings,onSaveSettings}) {
       setMsg("Configuración enviada a guardar.");
     }catch(e){setMsg(e.message||"Error");}finally{setBusy(false);}
   };
+  const importViews=async()=>{
+    setBusy(true);setMsg("");
+    try {
+      const rows=JSON.parse(importText);
+      if(!Array.isArray(rows)||!rows.length||rows.length>500)throw Error("Introduce una lista JSON de 1 a 500 vistas.");
+      const next={...library}, seen=new Set();
+      for(const row of rows){
+        const model=String(row.model||"").trim(), color=String(row.code||"").trim(), label=String(row.name||"").trim();
+        const f=String(row.frontImage||"").trim(), b=String(row.backImage||"").trim();
+        if(!/^\d{3,8}$/.test(model)||!/^\d{1,8}$/.test(color)||!label||!/^https:\/\//i.test(f)||(b&&!/^https:\/\//i.test(b))||!/^#[0-9a-f]{6}$/i.test(row.hex||""))throw Error("Fila inválida: "+model+" / "+color);
+        const key=model+":"+String(Number(color));
+        if(seen.has(key)||Object.prototype.hasOwnProperty.call(library,key))throw Error("Referencia y color ya registrados: "+key+". Edita esa vista individualmente.");
+        seen.add(key);
+        next[key]={name:color+" "+label,hex:row.hex,combined:true,frontImage:f,backImage:b||null,images:[f,b].filter(Boolean)};
+      }
+      if(await onSaveSettings({rolyCombinedPhotos:next})===false)throw Error("No se pudo guardar");
+      setImportText("");setMsg("Importación guardada: "+rows.length+" vistas.");
+    }catch(e){setMsg(e.message||"Error de importación");}finally{setBusy(false);}
+  };
   return <details className="rounded-2xl p-4 flex flex-col gap-2" style={{background:"var(--ink-2)",border:"1px solid var(--line)",color:"var(--bone)"}}>
     <summary className="cursor-pointer font-semibold">Fotografías Roly de colores combinados</summary>
     <p className="text-xs my-2">Registra las vistas reales autorizadas por referencia de prenda y código de color. No se recolorean.</p>
     {[["Referencia",ref,setRef],["Código de color",code,setCode],["Nombre del color",name,setName],["URL frontal HTTPS",front,setFront],["URL trasera HTTPS (opcional)",back,setBack]].map(([label,value,set])=><label key={label} className="block text-xs my-2">{label}<input className="block w-full rounded p-2" style={{background:"var(--ink-3)",color:"var(--bone)"}} value={value} onChange={e=>set(e.target.value)}/></label>)}
     <label className="text-xs">Tono de muestra <input type="color" value={hex} onChange={e=>setHex(e.target.value)}/></label>
     <button type="button" disabled={busy} onClick={save} className="block rounded-full p-2 my-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Guardar vistas</button>
+    <label className="block text-xs my-2">Importar vistas autorizadas en lote (JSON)<textarea value={importText} onChange={e=>setImportText(e.target.value)} rows={5} className="block w-full rounded p-2" style={{background:"var(--ink-3)",color:"var(--bone)"}} placeholder='[{"model":"1067","code":"0155","name":"Blanco / Marino","hex":"#ffffff","frontImage":"https://…"}]' /></label>
+    <button type="button" disabled={busy||!importText.trim()} onClick={importViews} className="rounded-full p-2 my-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Importar fotografías</button>
     {msg&&<p role="status" className="text-xs">{msg}</p>}
     <div className="max-h-64 overflow-auto">{Object.entries(library).map(([k,v])=><div key={k} className="flex items-center gap-2 text-xs py-1"><img src={v.frontImage} loading="lazy" alt="" className="w-12 h-12 object-contain"/>{k} · {v.name}</div>)}</div>
   </details>;
