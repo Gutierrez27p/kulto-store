@@ -2493,6 +2493,10 @@ function rolyColorCode(name) {
 // orden pedido, sin repetidos) y los números que no existen en el catálogo,
 // para poder avisarle cuáles revisar.
 const ROLY_COMBINATION_CODES = new Set([155,258,501,1001,2001,4858,5558,5658,5758,5802,6002]);
+// Model-specific manufacturer references; no automatic activation of stock.
+// Source: https://roly.eu/es/model_su1067
+const ROLY_URBAN_1067_KIDS = "01,08,229,60,120,78,48,71,711,05,12,55,430,275,58,231,02,0155,5802,6002,4858,0501,1001,5558,2001,0258";
+
 function isRolyCombination(c) {
   return c?.combined === true || ROLY_COMBINATION_CODES.has(rolyColorCode(c?.name || ""));
 }
@@ -8986,6 +8990,7 @@ function AdminModelAvailability({products,settings,onSaveSettings,onSaveProducts
     <label className="block text-xs">Talla o grupo (ej. 5XL, Niño 8, niños)<input className="block rounded p-2 w-full" style={{background:"var(--ink-3)"}} value={ruleSize} onChange={e=>setRuleSize(e.target.value)}/></label>
     <label className="block text-xs mt-2">Códigos permitidos<input className="block rounded p-2 w-full" style={{background:"var(--ink-3)"}} value={codes} onChange={e=>setCodes(e.target.value)} placeholder="01, 55, 02, 58"/></label>
     <p className="text-xs">Una lista vacía bloquea todos los colores de esa talla.</p>
+    {reference==="1067" && <button type="button" className="text-xs underline my-2" onClick={()=>{setRuleSize("niños");setCodes(ROLY_URBAN_1067_KIDS);}}>Cargar propuesta KIDS de la ficha oficial URBAN 1067 (revisar antes de guardar)</button>}
     <div className="flex gap-3 my-2"><button type="button" disabled={busy||!reference} onClick={()=>saveRule(false)}>Guardar regla</button><button type="button" disabled={busy||!reference} onClick={()=>saveRule(true)}>Quitar restricción</button></div>
     {Object.entries(rules).map(([k,v])=><button key={k} type="button" className="block text-xs" onClick={()=>{setRuleSize(k);setCodes(v.map(x=>x.replace(/^roly:/,"")).join(", "));}}>{k}: {v.join(", ")||"Ninguno"}</button>)}
     <h4 className="text-sm font-semibold mt-3">Vincular productos existentes</h4>
