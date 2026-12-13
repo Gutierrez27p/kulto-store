@@ -9730,7 +9730,7 @@ function AdminProductForm({ settings, categories, groups, onAddCategory, onAddGr
     // foto todavía se ve marcado como "Sin foto" en la lista de abajo.
     setColorError("");
     let source = colorDraft;
-    if (isRolyCombination(colorDraft) && !colorDraft.frontImage && !(colorDraft.images || []).length) { setColorError("Este color combinado necesita una fotografía real del modelo y color. No se recolorea automáticamente."); return; }
+    if (isRolyCombination(colorDraft) && !colorDraft.frontImage) { setColorError("Este color combinado necesita una fotografía real del modelo y color. No se recolorea automáticamente."); return; }
     // Si no le subiste fotos propias a este color pero hay una foto base
     // cargada arriba y el modo automático está activado, se la generamos
     // sola antes de agregarlo — misma técnica que Personalizar.
@@ -9753,7 +9753,7 @@ function AdminProductForm({ settings, categories, groups, onAddCategory, onAddGr
     onSaveColorToLibrary?.({ name: finalColor.name, hex: finalColor.hex });
     setColorDraft({ name: "", hex: "#E8452C", images: [], frontImage: null, backImage: null, sleeveLeftImage: null, sleeveRightImage: null });
   };
-  const pickSavedColor = (c) => setColorDraft((d) => ({ ...d, name: c.name, hex: c.hex, ...(c.combined && c.frontImage ? {combined:true,frontImage:c.frontImage,backImage:c.backImage||null,images:c.images||[c.frontImage]} : {}) }));
+  const pickSavedColor = (c) => setColorDraft((d) => ({ ...d, name: c.name, hex: c.hex, combined: isRolyCombination(c), secondaryHex: c.secondaryHex || null, frontImage: c.combined && c.frontImage ? c.frontImage : null, backImage: c.combined && c.frontImage ? c.backImage || null : null, images: c.combined && c.frontImage ? [c.frontImage,c.backImage].filter(Boolean) : [], sleeveLeftImage:null, sleeveRightImage:null }));
   const addRolyToQueue = () => {
     if (!rolyInput.trim()) return;
     const { found, notFound } = lookupRolyColorsByNumbers(rolyInput, rolyColorsForModel(savedColors, settings, draft.rolyModelCode));
@@ -10936,8 +10936,8 @@ function AdminTemplateForm({ settings, categories, savedColors = [], templatePro
   // Genera y agrega de una todos los colores que estén esperando en la cola
   // de Roly, sin tener que subirles la foto uno por uno.
   const generateAllQueuedFromBase = async () => {
-    if (!hasBaseImages || rolyQueue.length === 0) return;
-    if (rolyQueue.some(isRolyCombination)) { setSaveError("Los colores combinados necesitan sus fotos oficiales. Retíralos de la cola automática y añádelos con sus vistas reales."); return; }
+    if (!rolyQueue.length) return;
+    if (rolyQueue.some(c=>isRolyCombination(c) ? !c.frontImage : !hasBaseImages)) { setSaveError("Faltan fotos reales para algún color combinado o una base para los colores lisos."); return; }
     setAutoGenerating(true);
     setAutoGenProgress({ done: 0, total: rolyQueue.length });
     setSaveError("");
@@ -10946,6 +10946,11 @@ function AdminTemplateForm({ settings, categories, savedColors = [], templatePro
     let fallbackCount = 0;
     for (let i = 0; i < queue.length; i++) {
       const c = queue[i];
+      if (isRolyCombination(c)) {
+        newColors.push({...c, combined:true, images:[c.frontImage,c.backImage].filter(Boolean)});
+        setAutoGenProgress({done:i+1,total:queue.length});
+        continue;
+      }
       const { images: zones, usedFallback } = await generateColorFromBase(c.hex);
       if (usedFallback) fallbackCount += 1;
       newColors.push({
@@ -11046,7 +11051,7 @@ function AdminTemplateForm({ settings, categories, savedColors = [], templatePro
     // cargada y el modo automático está activado, las generamos solas antes
     // de guardar — así no hace falta fotografiar cada color por separado.
     let source = colorDraft;
-    if (isRolyCombination(colorDraft) && !colorDraft.frontImage && !(colorDraft.images || []).length) { setColorError("Este color combinado necesita una fotografía real del modelo y color. No se recolorea automáticamente."); return; }
+    if (isRolyCombination(colorDraft) && !colorDraft.frontImage) { setColorError("Este color combinado necesita una fotografía real del modelo y color. No se recolorea automáticamente."); return; }
     if (!colorHasAnyPhoto(colorDraft) && autoFromBase && hasBaseImages) {
       setAutoGenerating(true);
       const { images: zones } = await generateColorFromBase(colorDraft.hex);
@@ -11085,7 +11090,7 @@ function AdminTemplateForm({ settings, categories, savedColors = [], templatePro
   const useQueuedRolyColor = (i) => {
     const c = rolyQueue[i];
     if (!c) return;
-    setColorDraft((d) => ({ ...d, name: c.name, hex: c.hex, ...(c.combined && c.frontImage ? {combined:true,frontImage:c.frontImage,backImage:c.backImage||null,images:c.images||[c.frontImage]} : {}) }));
+    setColorDraft((d) => ({ ...d, name: c.name, hex: c.hex, combined: isRolyCombination(c), secondaryHex: c.secondaryHex || null, frontImage: c.combined && c.frontImage ? c.frontImage : null, backImage: c.combined && c.frontImage ? c.backImage || null : null, images: c.combined && c.frontImage ? [c.frontImage,c.backImage].filter(Boolean) : [], sleeveLeftImage:null, sleeveRightImage:null }));
     setRolyQueue((q) => q.filter((_, idx) => idx !== i));
   };
   // La foto que se ve en la tarjeta de esta prenda en el paso 1 de
@@ -11149,6 +11154,8 @@ function AdminTemplateForm({ settings, categories, savedColors = [], templatePro
       colors: draft.colors.map((c) => ({
         name: c.name.trim() || "Único",
         hex: c.hex,
+        combined: isRolyCombination(c),
+        secondaryHex: c.secondaryHex || null,
         images: [c.frontImage, c.backImage, c.sleeveLeftImage, c.sleeveRightImage].filter(Boolean),
         frontImage: c.frontImage,
         backImage: c.backImage,
