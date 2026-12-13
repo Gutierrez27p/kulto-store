@@ -9189,7 +9189,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
   useEffect(() => {
     if (editing) {
       const migratedColors = (editing.colors || []).map((c) => ({
-        name: c.name, hex: c.hex, images: c.images || (c.image ? [c.image] : []),
+        ...c, images: c.images || (c.image ? [c.image] : []),
       }));
       setDraft({
         ...emptyDraft,
@@ -9231,7 +9231,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
       setDraft((d) => ({
         ...d,
         photoPool: d.photoPool.map((p) => (p === recropTarget ? croppedBase64 : p)),
-        colors: d.colors.map((c) => ({ ...c, images: c.images.map((i) => (i === recropTarget ? croppedBase64 : i)) })),
+        colors: d.colors.map((c) => ({ ...c, images: (c.images || []).map((i) => (i === recropTarget ? croppedBase64 : i)), ...Object.fromEntries(["image","frontImage","backImage","sleeveLeftImage","sleeveRightImage"].filter(k => c[k] === recropTarget).map(k => [k, croppedBase64])) })),
       }));
       setColorDraft((c) => ({ ...c, images: c.images.map((i) => (i === recropTarget ? croppedBase64 : i)) }));
       setRecropTarget(null);
