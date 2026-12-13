@@ -8916,6 +8916,29 @@ function AdminPhotoReview({products,onEdit,onSave}) {
   const [bottom,setBottom]=useState(0);
   const [busy,setBusy]=useState(false);
   const [status,setStatus]=useState("");
+  const [eraseTarget,setEraseTarget]=useState(null);
+  const [eraseRegions,setEraseRegions]=useState([]);
+  const [eraseStart,setEraseStart]=useState(null);
+  const [erasePreview,setErasePreview]=useState(null);
+  const [erasePermission,setErasePermission]=useState(false);
+  const erasePoint=e=>{const r=e.currentTarget.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};};
+  const openErase=(p,src)=>{setEraseTarget({id:p.id,src});setEraseRegions([]);setEraseStart(null);setErasePreview(null);setErasePermission(false);setStatus("");};
+  const saveErase=async()=>{
+    if(busy||!erasePermission||!eraseTarget||!eraseRegions.length||!onSave)return;
+    const p=products.find(x=>x.id===eraseTarget.id);if(!p||!photos(p).includes(eraseTarget.src)){setStatus("La foto cambió. Vuelve a abrir el editor.");return;}
+    setBusy(true);setStatus("");
+    try{
+      const img=await loadImageEl(eraseTarget.src),w=img.naturalWidth,h=img.naturalHeight;
+      if(!w||!h)throw Error("Imagen inválida");
+      const canvas=document.createElement("canvas");canvas.width=w;canvas.height=h;const ctx=canvas.getContext("2d");ctx.drawImage(img,0,0);
+      for(const q of eraseRegions)ctx.clearRect(Math.floor(q.x*w),Math.floor(q.y*h),Math.ceil(q.w*w),Math.ceil(q.h*h));
+      const corrected=await uploadDataUrlToStorage(canvas.toDataURL("image/png"));if(!corrected)throw Error("No se pudo subir la imagen");
+      const original=eraseTarget.src,replace=v=>v===original?corrected:v;
+      const colors=(p.colors||[]).map(c=>({...c,images:(c.images||[]).map(replace),...Object.fromEntries(["image","frontImage","backImage","sleeveLeftImage","sleeveRightImage"].filter(k=>c[k]===original).map(k=>[k,corrected]))}));
+      const result=await onSave({...p,colors,photoPool:(p.photoPool||[]).map(replace),cardImage:replace(p.cardImage),photoCorrectionHistory:[...(p.photoCorrectionHistory||[]),{original,corrected,operation:"transparent-erase"}]});
+      if(!result?.ok)throw Error("No se guardó el producto");setEraseTarget(null);setStatus("Foto corregida guardada como borrador. Original conservado.");
+    }catch(e){setStatus(e?.message||"Error al corregir la foto");}finally{setBusy(false);}
+  };
   const filtered=products.filter(p=>!p.tags?.template&&(!category||p.category===category)&&(!query||String(p.name||"").toLowerCase().includes(query.toLowerCase())));
   const pageSize=24;
   const last=Math.max(0,Math.ceil(filtered.length/pageSize)-1);
@@ -8972,10 +8995,20 @@ function AdminPhotoReview({products,onEdit,onSave}) {
         <button type="button" disabled={busy} onClick={()=>setSelected({})}>Limpiar selección</button>
         {status&&<p role="status" className="text-xs">{status} Publica los borradores para aplicar los cambios.</p>}
       </div>
+      {eraseTarget&&<div className="rounded-xl p-3 flex flex-col gap-2" style={{border:"1px solid var(--line)"}}>
+        <h4 className="text-sm font-semibold">Borrador selectivo transparente</h4>
+        <p className="text-xs">Arrastra sobre las zonas que quieras convertir en transparencia. No reconstruye la tela. Conserva los estampados y las atribuciones obligatorias.</p>
+        <div className="relative self-start select-none" style={{touchAction:"none",background:"#b8b8b8",maxWidth:"100%"}} onPointerDown={e=>{if(busy)return;e.currentTarget.setPointerCapture(e.pointerId);const q=erasePoint(e);setEraseStart(q);setErasePreview({x:q.x,y:q.y,w:0,h:0});}} onPointerMove={e=>{if(!eraseStart||busy)return;const q=erasePoint(e);setErasePreview({x:Math.min(q.x,eraseStart.x),y:Math.min(q.y,eraseStart.y),w:Math.abs(q.x-eraseStart.x),h:Math.abs(q.y-eraseStart.y)});}} onPointerUp={e=>{if(!eraseStart)return;const q=erasePoint(e);const region={x:Math.min(q.x,eraseStart.x),y:Math.min(q.y,eraseStart.y),w:Math.abs(q.x-eraseStart.x),h:Math.abs(q.y-eraseStart.y)};if(region.w>0.005&&region.h>0.005)setEraseRegions(prev=>[...prev,region]);setEraseStart(null);setErasePreview(null);}} onPointerCancel={()=>{setEraseStart(null);setErasePreview(null);}}>
+          <img src={eraseTarget.src} alt="Fotografía a corregir" draggable={false} style={{display:"block",maxWidth:"100%",maxHeight:480,width:"auto",height:"auto",pointerEvents:"none"}}/>
+          {[...eraseRegions,...(erasePreview?[erasePreview]:[])].map((q,i)=><div key={i} style={{position:"absolute",left:q.x*100+"%",top:q.y*100+"%",width:q.w*100+"%",height:q.h*100+"%",background:"rgba(220,70,70,.4)",border:"1px dashed white",pointerEvents:"none"}}/>)}
+        </div>
+        <label className="text-xs"><input type="checkbox" checked={erasePermission} disabled={busy} onChange={e=>setErasePermission(e.target.checked)}/> Tengo autorización para modificar esta foto y no elimino atribuciones obligatorias.</label>
+        <div className="flex flex-wrap gap-3 text-xs"><button type="button" disabled={busy||!eraseRegions.length} onClick={()=>setEraseRegions(prev=>prev.slice(0,-1))}>Deshacer última zona</button><button type="button" disabled={busy} onClick={()=>setEraseRegions([])}>Limpiar zonas</button><button type="button" disabled={busy} onClick={()=>setEraseTarget(null)}>Cancelar</button><button type="button" disabled={busy||!erasePermission||!eraseRegions.length} onClick={saveErase} className="rounded-full px-3 py-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Guardar corrección</button></div>
+      </div>}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {filtered.slice(current*pageSize,(current+1)*pageSize).map(p=><div key={p.id} className="rounded-xl p-2" style={{border:"1px solid var(--line)"}}>
           <p className="text-xs font-semibold break-words">{p.name}</p>
-          <div className="grid grid-cols-2 gap-1 my-2">{photos(p).map((src,i)=><label key={i} className="flex flex-col gap-1"><img src={src} loading="lazy" alt={"Foto "+(i+1)} className="w-full" style={{clipPath:selected[p.id]?.includes(src)?`inset(${top}% 0 ${bottom}% 0)`:undefined}}/><span className="text-xs"><input type="checkbox" disabled={busy} checked={!!selected[p.id]?.includes(src)} onChange={()=>toggle(p.id,src)}/> Foto {i+1}</span></label>)}</div>
+          <div className="grid grid-cols-2 gap-1 my-2">{photos(p).map((src,i)=><div key={i} className="flex flex-col gap-1"><img src={src} loading="lazy" alt={"Foto "+(i+1)} className="w-full" style={{clipPath:selected[p.id]?.includes(src)?`inset(${top}% 0 ${bottom}% 0)`:undefined}}/><span className="text-xs"><input type="checkbox" disabled={busy} checked={!!selected[p.id]?.includes(src)} onChange={()=>toggle(p.id,src)}/> Foto {i+1}</span><button type="button" disabled={busy} className="text-xs underline" onClick={()=>openErase(p,src)}>Borrador selectivo</button></div>)}</div>
           <p className="text-xs">{photos(p).length} fotos</p>
           <button type="button" onClick={()=>onEdit(p)} className="kulto-btn text-xs rounded-full px-3 py-2 mt-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Editar fotografías</button>
         </div>)}
