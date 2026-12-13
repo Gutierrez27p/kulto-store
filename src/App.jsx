@@ -2492,7 +2492,7 @@ function rolyColorCode(name) {
 // "1" o "001" matchean el mismo color). Devuelve los que encontró (en el
 // orden pedido, sin repetidos) y los números que no existen en el catálogo,
 // para poder avisarle cuáles revisar.
-const ROLY_COMBINATION_CODES = new Set([6002,5758,4858,1001,501,5558,2001,5658,5802]);
+const ROLY_COMBINATION_CODES = new Set([155,258,501,1001,2001,4858,5558,5658,5758,5802,6002]);
 function isRolyCombination(c) {
   return c?.combined === true || ROLY_COMBINATION_CODES.has(rolyColorCode(c?.name || ""));
 }
