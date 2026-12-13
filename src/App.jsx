@@ -18131,8 +18131,9 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
   const [bulkModelCats, setBulkModelCats] = useState([]);
   const [bulkModelConfig, setBulkModelConfig] = useState({});
   const [bulkModelError, setBulkModelError] = useState("");
-  const bulkModelsReady = bulkModelCats.length > 0 && bulkModelCats.every(cat => Number.isFinite(Number(bulkModelConfig[cat]?.price)) && Number(bulkModelConfig[cat]?.price) > 0 && (!garmentTypesOf(cat).length || garmentTypesOf(cat).includes(bulkModelConfig[cat]?.type)));
-  const setBulkModelField = (cat, field, value) => setBulkModelConfig(prev => ({...prev, [cat]: {...prev[cat], [field]: value}}));
+  const bulkModelTargets = bulkModelCats.flatMap(cat => (garmentTypesOf(cat).length ? garmentTypesOf(cat) : [""]).filter(type => bulkModelConfig[JSON.stringify([cat,type])]?.selected).map(type => ({cat,type,price:Number(bulkModelConfig[JSON.stringify([cat,type])]?.price)})));
+  const bulkModelsReady = bulkModelTargets.length > 0 && bulkModelTargets.every(t => Number.isFinite(t.price) && t.price > 0);
+  const setBulkModelField = (cat, type, field, value) => { const key = JSON.stringify([cat,type]); setBulkModelConfig(prev => ({...prev, [key]: {...prev[key], [field]: value}})); };
   const [applyingBulkModels, setApplyingBulkModels] = useState(false);
   const toggleBulkModelCat = (cat) => setBulkModelCats((prev) => (prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]));
   const applyBulkModels = async () => {
@@ -18144,11 +18145,11 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
     for (const id of selectedProductIds) {
       const p = knownProducts.find((x) => x.id === id);
       if (!p) continue;
-      const existingCats = new Set(knownProducts.filter((x) => x.id === p.id || (p.designGroup && x.designGroup === p.designGroup)).map((x) => x.category));
+      const existingVariants = knownProducts.filter(x => x.id === p.id || (p.designGroup && x.designGroup === p.designGroup));
       let group = p.designGroup;
       let base = p;
-      for (const cat of bulkModelCats) {
-        if (existingCats.has(cat)) continue;
+      for (const {cat,type,price} of bulkModelTargets) {
+        if (existingVariants.some(x => x.category === cat && (!type || (x.garmentTypes || []).includes(type) || x.subcategory === type))) continue;
         if (!group) {
           group = `${p.name} (${genId("dg").slice(-5)})`;
           base = { ...p, designGroup: group };
@@ -18158,10 +18159,10 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
         // Que un diseño esté disponible en otra prenda no significa que
         // también sea "más vendido", "oferta" o "tendencia" — cada modelo
         // arranca sin esas etiquetas, aunque el original ya las tuviera.
-        const copy = { ...base, id: genId("p"), category: cat, subcategory: bulkModelConfig[cat].type || "", price: Number(bulkModelConfig[cat].price), hidden: true, stock: 0, rolyModelCode: "", generatorModelId: null, sizeColorAvailability: {}, sizes: [], colors: [], kidColors: [], womanColors: [], garmentTypes: bulkModelConfig[cat].type ? [bulkModelConfig[cat].type] : [], extraCategories: [], baseImages: null, mockup: null, photoPool: [], cardImage: null, sizeGuide: [], sizeGuideImage: null, salePrice: null, designGroup: group, sku: generateSku(base.name, knownProducts), tags: { ...base.tags, bestseller: false, oferta: false, tendencia: false }, createdAt: Date.now(), salesCount: 0, viewsCount: 0 };
+        const copy = { ...base, id: genId("p"), category: cat, subcategory: type, price, hidden: true, stock: 0, rolyModelCode: "", generatorModelId: null, sizeColorAvailability: {}, sizes: [], colors: [], kidColors: [], womanColors: [], garmentTypes: type ? [type] : [], extraCategories: [], baseImages: null, mockup: null, photoPool: [], cardImage: null, sizeGuide: [], sizeGuideImage: null, salePrice: null, designGroup: group, sku: generateSku(base.name, knownProducts), tags: { ...base.tags, bestseller: false, oferta: false, tendencia: false }, createdAt: Date.now(), salesCount: 0, viewsCount: 0 };
         if (await onSaveProduct(copy) === false) throw Error("No se pudo crear "+p.name+" en "+cat);
         knownProducts = [...knownProducts, copy];
-        existingCats.add(cat);
+        existingVariants.push(copy);
       }
     }
     setBulkModelsOpen(false);
@@ -18638,10 +18639,15 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                     ))}
                   </div>
                   {bulkModelCats.map(cat => (
-                    <div key={cat} className="flex flex-wrap gap-2 items-center text-xs">
+                    <div key={cat} className="flex flex-col gap-2 text-xs">
                       <span className="font-semibold">{cat}</span>
-                      {garmentTypesOf(cat).length > 0 && <select aria-label={"Modelo de "+cat} value={bulkModelConfig[cat]?.type || ""} onChange={e=>setBulkModelField(cat,"type",e.target.value)} disabled={applyingBulkModels} className="rounded p-2" style={{background:"var(--ink)",color:"var(--bone)"}}><option value="">Elegir modelo</option>{garmentTypesOf(cat).map(t=><option key={t} value={t}>{t}</option>)}</select>}
-                      <input aria-label={"Precio de "+cat} type="number" min="0.01" step="0.01" placeholder="Precio (€)" value={bulkModelConfig[cat]?.price || ""} onChange={e=>setBulkModelField(cat,"price",e.target.value)} disabled={applyingBulkModels} className="rounded p-2 w-28" style={{background:"var(--ink)",color:"var(--bone)"}} />
+                      {(garmentTypesOf(cat).length ? garmentTypesOf(cat) : [""]).map(type => {
+                        const cfg = bulkModelConfig[JSON.stringify([cat,type])] || {};
+                        return <div key={type || "__general__"} className="flex flex-wrap gap-2 items-center">
+                          <label className="flex items-center gap-2"><input type="checkbox" checked={!!cfg.selected} disabled={applyingBulkModels} onChange={e=>setBulkModelField(cat,type,"selected",e.target.checked)} />{type || "Modelo general"}</label>
+                          {cfg.selected && <input aria-label={"Precio de "+cat+" "+type} type="number" min="0.01" step="0.01" placeholder="Precio (€)" value={cfg.price || ""} onChange={e=>setBulkModelField(cat,type,"price",e.target.value)} disabled={applyingBulkModels} className="rounded p-2 w-28" style={{background:"var(--ink)",color:"var(--bone)"}} />}
+                        </div>;
+                      })}
                     </div>
                   ))}
                   {bulkModelError && <p role="alert" className="text-xs" style={{color:"var(--bone)"}}>{bulkModelError}</p>}
@@ -18650,7 +18656,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                     disabled={!bulkModelsReady || applyingBulkModels}
                     onClick={applyBulkModels}
                     className="kulto-btn text-xs font-semibold px-3 py-2 rounded-full self-start flex items-center gap-1"
-                    style={{ background: "var(--signal)", color: "var(--bone)", opacity: !bulkModelCats.length || applyingBulkModels ? 0.5 : 1 }}
+                    style={{ background: "var(--signal)", color: "var(--bone)", opacity: !bulkModelsReady || applyingBulkModels ? 0.5 : 1 }}
                   >
                     {applyingBulkModels ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
                     {applyingBulkModels ? "Creando…" : `Aplicar a ${selectedProductIds.length} seleccionado${selectedProductIds.length === 1 ? "" : "s"}`}
