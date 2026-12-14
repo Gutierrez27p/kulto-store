@@ -9093,6 +9093,45 @@ function AdminRolyPhotoLibrary({settings,onSaveSettings}) {
   const [busy,setBusy]=useState(false);
   const [msg,setMsg]=useState("");
   const library=settings?.rolyCombinedPhotos || {};
+  const [files,setFiles]=useState([]);
+  const uploadOriginals=async()=>{
+    setBusy(true);setMsg("");
+    try {
+      const groups=new Map();
+      for(const file of files){
+        const m=/^p_(1067)_(\d{4})_([1278])_1\.webp$/i.exec(file.name);
+        if(!m || file.size<12 || file.size>10*1024*1024)throw Error("Archivo no válido: "+file.name);
+        const [,model,code,view]=m;
+        const key=model+":"+String(Number(code));
+        const color=ROLY_URBAN_COMBINATIONS.find(c=>rolyColorCode(c.name)===Number(code));
+        if(!color)throw Error("Código desconocido: "+code);
+        const group=groups.get(key)||{model,code,color,views:{}};
+        if(group.views[view])throw Error("Vista duplicada: "+file.name);
+        const bytes=new Uint8Array(await file.slice(0,12).arrayBuffer());
+        if(String.fromCharCode(...bytes.slice(0,4))!=="RIFF"||String.fromCharCode(...bytes.slice(8,12))!=="WEBP")throw Error("No es WEBP: "+file.name);
+        group.views[view]=file;groups.set(key,group);
+      }
+      if(!groups.size)throw Error("Selecciona las fotografías.");
+      for(const group of groups.values())if(["1","2","7","8"].some(v=>!group.views[v]))throw Error("Faltan vistas del código "+group.code);
+      const next={...library};let done=0;
+      for(const [key,group] of groups){
+        const urls={};
+        for(const view of ["1","2","7","8"]){
+          const file=group.views[view];
+          const path="roly-"+group.model+"-"+group.code+"-"+view+"-"+genId("img")+".webp";
+          const {error}=await supabase.storage.from(STORAGE_BUCKET).upload(path,file,{contentType:"image/webp",upsert:false,cacheControl:"31536000"});
+          if(error)throw Error(file.name+": "+error.message);
+          const {data}=supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path);
+          if(!data?.publicUrl)throw Error("No se obtuvo URL: "+file.name);
+          urls[view]=data.publicUrl;
+          setMsg("Subidas "+(++done)+"/"+files.length+" fotografías.");
+        }
+        next[key]={...group.color,rolyCode:group.code,combined:true,frontImage:urls["1"],backImage:urls["2"],sleeveLeftImage:urls["7"],sleeveRightImage:urls["8"],images:[urls["1"],urls["2"],urls["7"],urls["8"]]};
+      }
+      if(await onSaveSettings({rolyCombinedPhotos:next})===false)throw Error("No se pudo guardar la biblioteca");
+      setFiles([]);setMsg("Importación guardada: "+groups.size+" colores, "+done+" fotografías.");
+    }catch(e){setMsg(e.message||"Error de importación");}finally{setBusy(false);}
+  };
   const save=async()=>{
     if(!/^\d{3,8}$/.test(ref.trim())||!/^\d{1,8}$/.test(code.trim())||!name.trim()||!/^https:\/\//i.test(front)|| [back,left,right].some(v=>v&&!/^https:\/\//i.test(v.trim()))) {setMsg("Completa referencia, código, nombre y URL HTTPS frontal válida.");return;}
     setBusy(true);setMsg("");
@@ -9126,6 +9165,8 @@ function AdminRolyPhotoLibrary({settings,onSaveSettings}) {
     <summary className="cursor-pointer font-semibold">Fotografías Roly de colores combinados</summary>
     <p className="text-xs my-2">Registra las vistas reales autorizadas por referencia de prenda y código de color. No se recolorean.</p>
     {[["Referencia",ref,setRef],["Código de color",code,setCode],["Nombre del color",name,setName],["URL frontal HTTPS",front,setFront],["URL trasera HTTPS (opcional)",back,setBack],["URL lateral izquierdo HTTPS (opcional)",left,setLeft],["URL lateral derecho HTTPS (opcional)",right,setRight]].map(([label,value,set])=><label key={label} className="block text-xs my-2">{label}<input className="block w-full rounded p-2" style={{background:"var(--ink-3)",color:"var(--bone)"}} value={value} onChange={e=>set(e.target.value)}/></label>)}
+    <label className="block text-xs my-2">Importar originales URBAN 1067 (selecciona los WEBP extraídos del ZIP)<input type="file" multiple accept=".webp,image/webp" disabled={busy} onChange={e=>setFiles(Array.from(e.target.files||[]))}/></label>
+    <button type="button" disabled={busy||!files.length} onClick={uploadOriginals} className="rounded-full p-2 my-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Subir originales ({files.length})</button>
     <label className="text-xs">Tono de muestra <input type="color" value={hex} onChange={e=>setHex(e.target.value)}/></label>
     <button type="button" disabled={busy} onClick={save} className="block rounded-full p-2 my-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Guardar vistas</button>
     <label className="block text-xs my-2">Importar vistas autorizadas en lote (JSON)<textarea value={importText} onChange={e=>setImportText(e.target.value)} rows={5} className="block w-full rounded p-2" style={{background:"var(--ink-3)",color:"var(--bone)"}} placeholder='[{"model":"1067","code":"0155","name":"Blanco / Marino","hex":"#ffffff","frontImage":"https://…"}]' /></label>
