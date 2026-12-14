@@ -48,3 +48,19 @@ test("unknown preset designs, uploaded images and templates remain blocked",()=>
   assert.throws(()=>validate([{...line,designName:"Dragón",designImage:"data:image/png;base64,abc"}],p),/Personalización requiere validación específica/);
   assert.throws(()=>validate([line],{...p,tags:{template:true}}),/Personalización requiere validación específica/);
 });
+
+test("design service uses trusted template price and fee",()=>{
+  const label="Personalizado (diseño a cargo de Kulto — a coordinar por WhatsApp)";
+  const p={...product,tags:{template:true},subcategory:"Clásica"};
+  const item={...line,designName:label,unitPrice:27};
+  const config={...settings,designServiceFee:2,personalizeSubcategoryPrices:{"Clásica":20},personalizedBasePrice:15};
+  const run=(i,pr=p,c=config)=>validateOrderLines([i],[pr],c);
+  assert.equal(run(item).subtotalCents,2700);
+  assert.equal(run(item).lines[0].designName,label);
+  assert.throws(()=>run({...item,unitPrice:25}),/precio ha cambiado/);
+  assert.equal(run({...item,unitPrice:22},{...p,price:null}).subtotalCents,2200);
+  assert.equal(run({...item,unitPrice:17},{...p,price:null},{...config,personalizeSubcategoryPrices:{}}).subtotalCents,1700);
+  assert.throws(()=>run(item,p,{...config,designServiceFee:-2}),/Precio inválido/);
+  assert.throws(()=>run(item,{...p,tags:{}}),/Diseño no disponible/);
+  assert.throws(()=>run({...item,designImage:"data:image/png;base64,abc"}),/Personalización requiere validación específica/);
+});
