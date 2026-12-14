@@ -18,6 +18,29 @@ function secret() {
 function sign(email, code, exp) {
   return crypto.createHmac("sha256", secret()).update(`${email}|${code}|${exp}`).digest("hex");
 }
+// Separate signing domain from OTP challenges. Never accept a missing key.
+const CHECKOUT_PROOF_TTL = 15 * 60 * 1000;
+function checkoutProofSignature(email, exp, nonce, key) {
+  return crypto.createHmac("sha256", key).update(JSON.stringify(["kulto-checkout-v1",email,exp,nonce])).digest("hex");
+}
+export function issueCheckoutProof(email, now = Date.now()) {
+  const key = process.env.VERIFY_SECRET || process.env.RESEND_API_KEY;
+  if (!key) throw Error("Verification secret unavailable");
+  email = String(email).trim().toLowerCase();
+  const exp = now + CHECKOUT_PROOF_TTL;
+  const nonce = crypto.randomBytes(16).toString("hex");
+  return `${exp}.${nonce}.${checkoutProofSignature(email,exp,nonce,key)}`;
+}
+export function verifyCheckoutProof(email, proof, now = Date.now()) {
+  const key = process.env.VERIFY_SECRET || process.env.RESEND_API_KEY;
+  if (!key || typeof proof !== "string" || proof.length > 128 || typeof email !== "string") return false;
+  const match = /^(\d{13})\.([a-f0-9]{32})\.([a-f0-9]{64})$/.exec(proof);
+  if (!match) return false;
+  const exp = Number(match[1]);
+  if (exp <= now || exp > now + CHECKOUT_PROOF_TTL) return false;
+  const expected = checkoutProofSignature(email.trim().toLowerCase(),exp,match[2],key);
+  return crypto.timingSafeEqual(Buffer.from(expected,"hex"),Buffer.from(match[3],"hex"));
+}
 function esc(s) {
   return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
@@ -100,7 +123,7 @@ export default async function handler(req, res) {
       const a = Buffer.from(expected);
       const b = Buffer.from(sig);
       const ok = a.length === b.length && crypto.timingSafeEqual(a, b);
-      res.status(200).json(ok ? { ok: true } : { ok: false, error: "El código no es correcto." });
+      res.status(200).json(ok ? { ok: true, checkoutProof: issueCheckoutProof(email) } : { ok: false, error: "El código no es correcto." });
       return;
     }
 
