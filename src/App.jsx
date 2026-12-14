@@ -8633,6 +8633,7 @@ function AccountPage({ registerIntent, customer, onClaimInstagram, onRegister, o
   return (
     <div className="max-w-md mx-auto px-4 md:px-6 py-10">
       <SectionTitle eyebrow="Tu cuenta" title={mode === "login" ? "Iniciar sesión" : "Crear cuenta"} />
+      <p role="status" className="text-sm rounded-xl p-3 mt-3" style={{background:"var(--ink-2)",color:"var(--bone)",border:"1px solid var(--line)"}}>El registro, acceso y recuperación de cuentas de clientes están temporalmente en mantenimiento por seguridad. Puedes comprar sin crear cuenta. El propietario puede iniciar sesión con su cuenta verificada.</p>
       <div className="flex gap-2 mb-5 mt-4">
         <button onClick={() => { setMode("login"); setError(""); }} className="kulto-btn flex-1 text-sm font-semibold py-2 rounded-full" style={{ background: mode === "login" ? "var(--signal)" : "var(--ink-2)", color: "var(--bone)" }}>Ingresar</button>
         <button onClick={() => { setMode("register"); setError(""); }} className="kulto-btn flex-1 text-sm font-semibold py-2 rounded-full" style={{ background: mode === "register" ? "var(--signal)" : "var(--ink-2)", color: "var(--bone)" }}>Registrarme</button>
@@ -21519,7 +21520,7 @@ export default function App() {
       </main>
 
       <Footer settings={settings} />
-      <SignupPromoPopup settings={settings} customer={customer} page={page} themeMode={themeMode} onSignup={openSignup} />
+      {/* Signup promo is paused until secure customer account registration is available. */}
       {!(page === "cuenta" && effectiveAdminView) && (
         <RewardsWidget
           settings={settings}
