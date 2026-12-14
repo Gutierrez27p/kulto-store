@@ -3709,7 +3709,7 @@ function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCar
       points: product.points ?? null,
       previewImage: cardImage || null,
     };
-    onAddToCart(item);
+    if (onAddToCart(item) === false) return;
     setQuickJustAdded(true);
     setTimeout(() => { setQuickJustAdded(false); setQuickOpen(false); }, 1100);
   };
@@ -4199,7 +4199,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
       points: product.points ?? null,
       previewImage: activeImage || null,
     };
-    onAddToCart(item);
+    if (onAddToCart(item) === false) return;
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 2200);
   };
@@ -7063,7 +7063,7 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
       unitPrice: unitPrice + designServiceFee,
       points: prod.points ?? null,
     };
-    onAddToCart(item);
+    if (onAddToCart(item) === false) return;
     setJustAdded(true);
     // Dejamos ver el "¡Agregado!" un momento y despues volvemos al inicio —
     // antes se quedaba trabado en esta pantalla sin avisar que ya terminó.
@@ -20788,17 +20788,20 @@ export default function App() {
 
   const invalidCartVariant = (item) => {
     const p = products.find(p=>p.id === item.productId);
-    if (!p) return false;
+    if (!p || p.hidden) return true;
     const rules = effectiveAvailability(settings?.sizeColorByModel?.[p.rolyModelCode || p.generatorModelId || ""], p.sizeColorAvailability);
-    if (!Object.keys(rules).length) return false;
-    const c = (p.colors || []).find(c=>c.name === item.colorName);
-    if (!item.size || !c || !(p.sizes || []).includes(item.size)) return true;
-    return !isSizeColorAvailable(item.size,c,rules) || !colorOkForAud(p,c,audOf(item.size));
+    const sizes = p.sizes || [], colors = p.colors || [];
+    const c = colors.find(c=>c.name === item.colorName);
+    if (sizes.length ? !sizes.includes(item.size) : !!item.size) return true;
+    if (colors.length ? !c : item.colorName !== "Único") return true;
+    if (Object.keys(rules).length && (!item.size || !c)) return true;
+    return !!(c && item.size && (!isSizeColorAvailable(item.size,c,rules) || !colorOkForAud(p,c,audOf(item.size))));
   };
   const handleAddToCart = useCallback((item) => {
-    if (invalidCartVariant(item)) { window.alert("Esta talla no está disponible en el color seleccionado."); return; }
+    if (invalidCartVariant(item)) { window.alert("Este producto o combinación de talla y color ya no está disponible."); return false; }
     trackStoreEvent("add_to_cart", { currency: "EUR", value: (Number(item.unitPrice) || 0) * (Number(item.qty) || 1), items: [ga4Item(item)] });
     setCart((prev) => [...prev, item]);
+    return true;
   }, [products, settings]);
 
   const handleUpdateQty = (cartId, qty) => setCart((prev) => prev.map((it) => (it.cartId === cartId ? { ...it, qty } : it)));
