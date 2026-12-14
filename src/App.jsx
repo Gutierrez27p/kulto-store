@@ -9114,6 +9114,7 @@ function AdminRolyPhotoLibrary({settings,onSaveSettings}) {
       if(!groups.size)throw Error("Selecciona las fotografías.");
       for(const group of groups.values())if(["1","2","7","8"].some(v=>!group.views[v]))throw Error("Faltan vistas del código "+group.code);
       const next={...library};let done=0;
+      for(const [key,group] of groups)if(Object.prototype.hasOwnProperty.call(library,key))throw Error("El código "+group.code+" ya tiene fotografías registradas. Edítalo individualmente para no sobrescribirlas.");
       for(const [key,group] of groups){
         const urls={};
         for(const view of ["1","2","7","8"]){
@@ -9139,7 +9140,7 @@ function AdminRolyPhotoLibrary({settings,onSaveSettings}) {
       const key=ref.trim()+":"+String(Number(code));
       const result=await onSaveSettings({rolyCombinedPhotos:{...library,[key]:{name:code.trim()+" "+name.trim(),hex,combined:true,frontImage:front.trim(),backImage:back.trim()||null,sleeveLeftImage:left.trim()||null,sleeveRightImage:right.trim()||null,images:[front.trim(),back.trim(),left.trim(),right.trim()].filter(Boolean)}}});
       if(result===false)throw Error("No se pudo guardar");
-      setMsg("Configuración enviada a guardar.");
+      setMsg("Configuración guardada.");
     }catch(e){setMsg(e.message||"Error");}finally{setBusy(false);}
   };
   const importViews=async()=>{
@@ -9165,7 +9166,7 @@ function AdminRolyPhotoLibrary({settings,onSaveSettings}) {
     <summary className="cursor-pointer font-semibold">Fotografías Roly de colores combinados</summary>
     <p className="text-xs my-2">Registra las vistas reales autorizadas por referencia de prenda y código de color. No se recolorean.</p>
     {[["Referencia",ref,setRef],["Código de color",code,setCode],["Nombre del color",name,setName],["URL frontal HTTPS",front,setFront],["URL trasera HTTPS (opcional)",back,setBack],["URL lateral izquierdo HTTPS (opcional)",left,setLeft],["URL lateral derecho HTTPS (opcional)",right,setRight]].map(([label,value,set])=><label key={label} className="block text-xs my-2">{label}<input className="block w-full rounded p-2" style={{background:"var(--ink-3)",color:"var(--bone)"}} value={value} onChange={e=>set(e.target.value)}/></label>)}
-    <label className="block text-xs my-2">Importar originales URBAN 1067 (selecciona los WEBP extraídos del ZIP)<input type="file" multiple accept=".webp,image/webp" disabled={busy} onChange={e=>setFiles(Array.from(e.target.files||[]))}/></label>
+    <label className="block text-xs my-2">Importar originales URBAN 1067 (selecciona los WEBP extraídos del ZIP)<input type="file" multiple accept=".webp,image/webp" disabled={busy} onChange={e=>{setFiles(Array.from(e.target.files||[]));e.target.value="";}}/></label>
     <button type="button" disabled={busy||!files.length} onClick={uploadOriginals} className="rounded-full p-2 my-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Subir originales ({files.length})</button>
     <label className="text-xs">Tono de muestra <input type="color" value={hex} onChange={e=>setHex(e.target.value)}/></label>
     <button type="button" disabled={busy} onClick={save} className="block rounded-full p-2 my-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Guardar vistas</button>
@@ -21895,7 +21896,8 @@ export default function App() {
   };
 
   const handleSaveSettings = async (partial) => {
-    if (Object.prototype.hasOwnProperty.call(partial, "garmentGeneratorModels")
+    if (Object.prototype.hasOwnProperty.call(partial, "rolyCombinedPhotos")
+      || Object.prototype.hasOwnProperty.call(partial, "garmentGeneratorModels")
       || Object.prototype.hasOwnProperty.call(partial, "storefrontPromotion")
       || Object.prototype.hasOwnProperty.call(partial, "megaMenuTileMedia")
       || Object.prototype.hasOwnProperty.call(partial, "megaMenuCardWidth")
