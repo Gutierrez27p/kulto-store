@@ -8927,12 +8927,35 @@ function AdminPhotoReview({products,onEdit,onSave}) {
     if(!eraseTarget||busy||detectingText)return;
     setDetectingText(true);setStatus("");setTextRegions([]);
     try{
-      if(typeof window.TextDetector!=="function")throw Error("Este navegador no dispone de detección de texto integrada. Puedes usar el selector manual.");
+      
       const img=await loadImageEl(eraseTarget.src);
       const w=img.naturalWidth,h=img.naturalHeight;
       if(!w||!h)throw Error("Imagen inválida");
-      const detector=new window.TextDetector();
-      const found=await detector.detect(img);
+      let found=null;
+      if(typeof window.TextDetector==="function"){
+        try { found=await new window.TextDetector().detect(img); } catch { /* use local OCR */ }
+      }
+      if(!found || !found.length){
+        setStatus("Cargando motor OCR local (español e inglés)…");
+        if(!window.Tesseract){
+          await new Promise((resolve,reject)=>{
+            const script=document.createElement("script");
+            script.src="https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js";
+            script.onload=resolve;script.onerror=()=>{script.remove();reject(Error("No se pudo cargar OCR. Usa el selector manual."));};
+            document.head.appendChild(script);
+          });
+        }
+        if(!window.Tesseract?.createWorker)throw Error("OCR no disponible");
+        const scale=Math.min(1,1600/Math.max(w,h));
+        const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+        const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+        let worker;
+        try{
+          worker=await window.Tesseract.createWorker(["spa","eng"],1,{logger:m=>{if(m.status==="recognizing text")setStatus("Reconociendo textos: "+Math.round(m.progress*100)+"%");}});
+          const {data}=await worker.recognize(canvas,{}, {blocks:true});
+          found=(data.blocks||[]).flatMap(b=>b.paragraphs||[]).flatMap(p=>p.lines||[]).filter(l=>l.bbox&&l.text?.trim()).map(l=>({rawValue:l.text.trim(),boundingBox:{x:l.bbox.x0*w/canvas.width,y:l.bbox.y0*h/canvas.height,width:(l.bbox.x1-l.bbox.x0)*w/canvas.width,height:(l.bbox.y1-l.bbox.y0)*h/canvas.height}}));
+        }finally{if(worker)await worker.terminate();}
+      }
       const regions=found.flatMap(item=>{
         const q=item.boundingBox;
         if(!q||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isFinite(q.width)||!Number.isFinite(q.height))return [];
