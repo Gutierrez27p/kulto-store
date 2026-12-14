@@ -8921,10 +8921,33 @@ function AdminPhotoReview({products,onEdit,onSave}) {
   const [eraseStart,setEraseStart]=useState(null);
   const [erasePreview,setErasePreview]=useState(null);
   const [erasePermission,setErasePermission]=useState(false);
+  const [textRegions,setTextRegions]=useState([]);
+  const [detectingText,setDetectingText]=useState(false);
+  const detectPhotoText=async()=>{
+    if(!eraseTarget||busy||detectingText)return;
+    setDetectingText(true);setStatus("");setTextRegions([]);
+    try{
+      if(typeof window.TextDetector!=="function")throw Error("Este navegador no dispone de detección de texto integrada. Puedes usar el selector manual.");
+      const img=await loadImageEl(eraseTarget.src);
+      const w=img.naturalWidth,h=img.naturalHeight;
+      if(!w||!h)throw Error("Imagen inválida");
+      const detector=new window.TextDetector();
+      const found=await detector.detect(img);
+      const regions=found.flatMap(item=>{
+        const q=item.boundingBox;
+        if(!q||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isFinite(q.width)||!Number.isFinite(q.height))return [];
+        const x=Math.max(0,Math.min(1,q.x/w)),y=Math.max(0,Math.min(1,q.y/h));
+        const right=Math.max(x,Math.min(1,(q.x+q.width)/w)),bottom=Math.max(y,Math.min(1,(q.y+q.height)/h));
+        return right>x&&bottom>y?[{x,y,w:right-x,h:bottom-y,text:String(item.rawValue||"Texto detectado")}]:[];
+      });
+      setTextRegions(regions);
+      setStatus(regions.length?regions.length+" zonas de texto detectadas. Revisa cada una; no se ha modificado la fotografía.":"No se detectó texto. Puedes revisar manualmente la imagen.");
+    }catch(e){setStatus(e?.message||"No se pudo detectar el texto.");}finally{setDetectingText(false);}
+  };
   const erasePoint=e=>{const r=e.currentTarget.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};};
-  const openErase=(p,src)=>{setEraseTarget({id:p.id,src});setEraseRegions([]);setEraseStart(null);setErasePreview(null);setErasePermission(false);setStatus("");};
+  const openErase=(p,src)=>{setEraseTarget({id:p.id,src});setEraseRegions([]);setEraseStart(null);setErasePreview(null);setErasePermission(false);setTextRegions([]);setStatus("");};
   const saveErase=async()=>{
-    if(busy||!erasePermission||!eraseTarget||!eraseRegions.length||!onSave)return;
+    if(busy||detectingText||!erasePermission||!eraseTarget||!eraseRegions.length||!onSave)return;
     const p=products.find(x=>x.id===eraseTarget.id);if(!p||!photos(p).includes(eraseTarget.src)){setStatus("La foto cambió. Vuelve a abrir el editor.");return;}
     setBusy(true);setStatus("");
     try{
@@ -8997,18 +9020,21 @@ function AdminPhotoReview({products,onEdit,onSave}) {
       </div>
       {eraseTarget&&<div className="rounded-xl p-3 flex flex-col gap-2" style={{border:"1px solid var(--line)"}}>
         <h4 className="text-sm font-semibold">Borrador selectivo transparente</h4>
+        <button type="button" disabled={busy||detectingText} onClick={detectPhotoText} className="rounded-full px-3 py-2 self-start text-xs" style={{background:"var(--ink-3)",color:"var(--bone)"}}>{detectingText?"Detectando…":"Detectar textos en esta foto"}</button>
+        {textRegions.length>0&&<div className="flex flex-col gap-1 text-xs"><p>Textos detectados (solo sugerencias; conserva diseños y atribuciones):</p>{textRegions.map((q,i)=><div key={i} className="flex gap-2 items-center"><span>{i+1}. {q.text}</span><button type="button" disabled={busy||detectingText||eraseRegions.some(r=>r.x===q.x&&r.y===q.y&&r.w===q.w&&r.h===q.h)} onClick={()=>setEraseRegions(prev=>[...prev,{x:q.x,y:q.y,w:q.w,h:q.h}])} className="underline">Marcar zona</button></div>)}</div>}
         <p className="text-xs">Arrastra sobre las zonas que quieras convertir en transparencia. No reconstruye la tela. Conserva los estampados y las atribuciones obligatorias.</p>
         <div className="relative self-start select-none" style={{touchAction:"none",background:"#b8b8b8",maxWidth:"100%"}} onPointerDown={e=>{if(busy)return;e.currentTarget.setPointerCapture(e.pointerId);const q=erasePoint(e);setEraseStart(q);setErasePreview({x:q.x,y:q.y,w:0,h:0});}} onPointerMove={e=>{if(!eraseStart||busy)return;const q=erasePoint(e);setErasePreview({x:Math.min(q.x,eraseStart.x),y:Math.min(q.y,eraseStart.y),w:Math.abs(q.x-eraseStart.x),h:Math.abs(q.y-eraseStart.y)});}} onPointerUp={e=>{if(!eraseStart)return;const q=erasePoint(e);const region={x:Math.min(q.x,eraseStart.x),y:Math.min(q.y,eraseStart.y),w:Math.abs(q.x-eraseStart.x),h:Math.abs(q.y-eraseStart.y)};if(region.w>0.005&&region.h>0.005)setEraseRegions(prev=>[...prev,region]);setEraseStart(null);setErasePreview(null);}} onPointerCancel={()=>{setEraseStart(null);setErasePreview(null);}}>
           <img src={eraseTarget.src} alt="Fotografía a corregir" draggable={false} style={{display:"block",maxWidth:"100%",maxHeight:480,width:"auto",height:"auto",pointerEvents:"none"}}/>
+          {textRegions.map((q,i)=><div key={"text-"+i} style={{position:"absolute",left:q.x*100+"%",top:q.y*100+"%",width:q.w*100+"%",height:q.h*100+"%",border:"2px solid #e8b500",pointerEvents:"none"}}><span style={{background:"#e8b500",color:"#222",fontSize:10}}>{i+1}</span></div>)}
           {[...eraseRegions,...(erasePreview?[erasePreview]:[])].map((q,i)=><div key={i} style={{position:"absolute",left:q.x*100+"%",top:q.y*100+"%",width:q.w*100+"%",height:q.h*100+"%",background:"rgba(220,70,70,.4)",border:"1px dashed white",pointerEvents:"none"}}/>)}
         </div>
         <label className="text-xs"><input type="checkbox" checked={erasePermission} disabled={busy} onChange={e=>setErasePermission(e.target.checked)}/> Tengo autorización para modificar esta foto y no elimino atribuciones obligatorias.</label>
-        <div className="flex flex-wrap gap-3 text-xs"><button type="button" disabled={busy||!eraseRegions.length} onClick={()=>setEraseRegions(prev=>prev.slice(0,-1))}>Deshacer última zona</button><button type="button" disabled={busy} onClick={()=>setEraseRegions([])}>Limpiar zonas</button><button type="button" disabled={busy} onClick={()=>setEraseTarget(null)}>Cancelar</button><button type="button" disabled={busy||!erasePermission||!eraseRegions.length} onClick={saveErase} className="rounded-full px-3 py-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Guardar corrección</button></div>
+        <div className="flex flex-wrap gap-3 text-xs"><button type="button" disabled={busy||!eraseRegions.length} onClick={()=>setEraseRegions(prev=>prev.slice(0,-1))}>Deshacer última zona</button><button type="button" disabled={busy} onClick={()=>setEraseRegions([])}>Limpiar zonas</button><button type="button" disabled={busy||detectingText} onClick={()=>setEraseTarget(null)}>Cancelar</button><button type="button" disabled={busy||detectingText||!erasePermission||!eraseRegions.length} onClick={saveErase} className="rounded-full px-3 py-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Guardar corrección</button></div>
       </div>}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {filtered.slice(current*pageSize,(current+1)*pageSize).map(p=><div key={p.id} className="rounded-xl p-2" style={{border:"1px solid var(--line)"}}>
           <p className="text-xs font-semibold break-words">{p.name}</p>
-          <div className="grid grid-cols-2 gap-1 my-2">{photos(p).map((src,i)=><div key={i} className="flex flex-col gap-1"><img src={src} loading="lazy" alt={"Foto "+(i+1)} className="w-full" style={{clipPath:selected[p.id]?.includes(src)?`inset(${top}% 0 ${bottom}% 0)`:undefined}}/><span className="text-xs"><input type="checkbox" disabled={busy} checked={!!selected[p.id]?.includes(src)} onChange={()=>toggle(p.id,src)}/> Foto {i+1}</span><button type="button" disabled={busy} className="text-xs underline" onClick={()=>openErase(p,src)}>Borrador selectivo</button></div>)}</div>
+          <div className="grid grid-cols-2 gap-1 my-2">{photos(p).map((src,i)=><div key={i} className="flex flex-col gap-1"><img src={src} loading="lazy" alt={"Foto "+(i+1)} className="w-full" style={{clipPath:selected[p.id]?.includes(src)?`inset(${top}% 0 ${bottom}% 0)`:undefined}}/><span className="text-xs"><input type="checkbox" disabled={busy} checked={!!selected[p.id]?.includes(src)} onChange={()=>toggle(p.id,src)}/> Foto {i+1}</span><button type="button" disabled={busy||detectingText} className="text-xs underline" onClick={()=>openErase(p,src)}>Borrador selectivo</button></div>)}</div>
           <p className="text-xs">{photos(p).length} fotos</p>
           <button type="button" onClick={()=>onEdit(p)} className="kulto-btn text-xs rounded-full px-3 py-2 mt-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Editar fotografías</button>
         </div>)}
