@@ -1,0 +1,44 @@
+// Disabled until production checkout, payment and customer artwork are fully
+// migrated and the private RLS rules have been verified. Server credentials
+// must be configured outside Vite and never returned to the browser.
+import {createClient} from "@supabase/supabase-js";
+import {verifyCheckoutProof} from "./verify-email.js";
+import {preparePrivateGuestOrder,checkoutProofHash} from "../src/server-private-order.js";
+
+export default async function handler(req,res) {
+  res.setHeader("Cache-Control","no-store, max-age=0");
+  if(req.method!=="POST"){res.status(405).json({error:"Método no permitido"});return;}
+  const url=process.env.SUPABASE_URL||process.env.VITE_SUPABASE_URL;
+  const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if(process.env.KULTO_PRIVATE_CHECKOUT_ENABLED!=="true"||!url||!key){
+    res.status(503).json({error:"El sistema privado de pedidos no está habilitado."});return;
+  }
+  const body=req.body;
+  if(!body||typeof body!=="object"||Array.isArray(body)||JSON.stringify(body).length>100000){
+    res.status(400).json({error:"Pedido inválido"});return;
+  }
+  if(!verifyCheckoutProof(body.customerEmail,body.checkoutProof)){
+    res.status(401).json({error:"Confirma tu correo para realizar el pedido."});return;
+  }
+  const ids=Array.isArray(body.items)?[...new Set(body.items.map(i=>i?.productId))]:[];
+  if(!ids.length||ids.length>100||ids.some(id=>typeof id!=="string"||!id||id.length>120)){
+    res.status(400).json({error:"Carrito inválido"});return;
+  }
+  try{
+    const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+    const {data,error}=await db.from("kulto_kv").select("key,value").in("key",["kulto:settings",...ids.map(id=>"kulto:product:"+id)]);
+    if(error||!data)throw Error("Catalog unavailable");
+    const rows=new Map(data.map(row=>[row.key,JSON.parse(row.value)]));
+    const settings=rows.get("kulto:settings");
+    const products=ids.map(id=>rows.get("kulto:product:"+id));
+    if(!settings||products.some((p,i)=>!p||p.id!==ids[i])){res.status(409).json({error:"El catálogo ha cambiado. Revisa tu carrito."});return;}
+    let prepared;
+    try{prepared=preparePrivateGuestOrder(body,products,settings);}
+    catch(e){res.status(422).json({error:e.message});return;}
+    const result=await db.rpc("kulto_create_private_guest_order",{p_order:prepared.order,p_proof_hash:checkoutProofHash(body.checkoutProof),p_request_hash:prepared.requestHash});
+    if(result.error||typeof result.data!=="string"){res.status(409).json({error:"No se pudo confirmar el pedido. Conserva el carrito y contacta con KULTO antes de pagar."});return;}
+    res.status(200).json({ok:true,id:result.data,total:prepared.order.total});
+  }catch{
+    res.status(503).json({error:"No se pudo confirmar el pedido. Inténtalo más tarde."});
+  }
+}
