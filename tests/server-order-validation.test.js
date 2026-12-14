@@ -35,3 +35,16 @@ test("reject changed price, hidden products and invalid quantities",()=>{
   assert.throws(()=>validate([line],{...product,hidden:true}),/Producto no disponible/);
   for(const qty of [0,-1,1.5,101]) assert.throws(()=>validate([{...line,qty}]),/Cantidad inválida/);
 });
+
+test("catalog preset designs are accepted and preserved",()=>{
+  const p={...product,designs:[{name:"Dragón"}]};
+  const result=validate([{...line,designName:"Dragón"}],p);
+  assert.equal(result.lines[0].designName,"Dragón");
+  assert.equal(result.subtotalCents,2500);
+});
+test("unknown preset designs, uploaded images and templates remain blocked",()=>{
+  const p={...product,designs:[{name:"Dragón"}]};
+  assert.throws(()=>validate([{...line,designName:"Inventado"}],p),/Diseño no disponible/);
+  assert.throws(()=>validate([{...line,designName:"Dragón",designImage:"data:image/png;base64,abc"}],p),/Personalización requiere validación específica/);
+  assert.throws(()=>validate([line],{...p,tags:{template:true}}),/Personalización requiere validación específica/);
+});
