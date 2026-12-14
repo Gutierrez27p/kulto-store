@@ -20,14 +20,18 @@ export function validateOrderLines(items, products, settings = {}) {
     if (color && item.size && !isSizeColorAvailable(item.size, color, rules)) throw Error("Combinación no disponible");
     const restricted = /^niñ[oa]\s/i.test(item.size || "") ? p.kidColors : /^mujer\s/i.test(item.size || "") ? p.womanColors : [];
     if (color && Array.isArray(restricted) && restricted.length && !restricted.includes(color.name)) throw Error("Color no disponible para esta talla");
-    // Templates and custom pricing require a separate server-side policy.
-    if (p.tags?.template || item.designImage) throw Error("Personalización requiere validación específica");
-    // Only catalog-owned preset names are accepted here. Custom uploads and
-    // service fees remain blocked until their own trusted policy is integrated.
-    const preset = item.designName == null ? null : (Array.isArray(p.designs) ? p.designs.find(d => typeof d?.name === "string" && d.name === item.designName) : null);
-    if (item.designName != null && !preset) throw Error("Diseño no disponible");
-    const price = Number(p.tags?.oferta && p.salePrice ? p.salePrice : p.price);
-    if (!Number.isFinite(price) || price < 0 || p.price == null) throw Error("Precio inválido");
+    // Service requests use a fixed, explicit label from the existing checkout.
+    // Uploaded artwork still needs a separate bounded storage/validation flow.
+    const serviceLabel = "Personalizado (diseño a cargo de Kulto — a coordinar por WhatsApp)";
+    const service = p.tags?.template === true && item.designName === serviceLabel;
+    if (item.designImage || (p.tags?.template && !service)) throw Error("Personalización requiere validación específica");
+    const preset = item.designName == null || service ? null : (Array.isArray(p.designs) ? p.designs.find(d => typeof d?.name === "string" && d.name === item.designName) : null);
+    if (item.designName != null && !preset && !service) throw Error("Diseño no disponible");
+    const base = service ? (p.price ?? settings.personalizeSubcategoryPrices?.[p.subcategory || p.name] ?? settings.personalizedBasePrice) : (p.tags?.oferta && p.salePrice ? p.salePrice : p.price);
+    const fee = service ? (settings.designServiceFee ?? 0) : 0;
+    const validMoney = v => (typeof v === "number" || (typeof v === "string" && v.trim() !== "")) && Number.isFinite(Number(v)) && Number(v) >= 0;
+    if (!validMoney(base) || !validMoney(fee)) throw Error("Precio inválido");
+    const price = Number(base) + Number(fee);
     const cents = Math.round(price * 100);
     if (!Number.isSafeInteger(cents)) throw Error("Precio inválido");
     if (typeof item.unitPrice !== "number" || !Number.isFinite(item.unitPrice) || Math.round(item.unitPrice * 100) !== cents) throw Error("El precio ha cambiado");
@@ -36,7 +40,7 @@ export function validateOrderLines(items, products, settings = {}) {
     if (!Number.isFinite(Number(p.stock)) || qty > Number(p.stock)) throw Error("Stock insuficiente");
     subtotalCents += cents * item.qty;
     if (!Number.isSafeInteger(subtotalCents)) throw Error("Importe inválido");
-    return { productId:p.id, name:p.name, size:item.size || null, colorName:color?.name || "Único", qty:item.qty, designName:preset?.name || null, unitPrice:cents/100 };
+    return { productId:p.id, name:p.name, size:item.size || null, colorName:color?.name || "Único", qty:item.qty, designName:service ? serviceLabel : preset?.name || null, unitPrice:cents/100 };
   });
   return { lines, subtotalCents };
 }
