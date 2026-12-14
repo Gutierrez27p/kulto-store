@@ -1,3 +1,5 @@
+import { planUrbanPhotoImport } from "./roly-photo-import.js";
+import { effectiveAvailability, isSizeColorAvailable, colorKey, sizeKey, parseRolyCodes } from "./size-color-availability.js";
 import { GARMENT_FAMILIES, GARMENT_MODEL_TYPES, garmentFamilyOf, garmentFitOf, modelMatchesProduct } from "./garment-families.js";
 import { seasonalPricing, isOversizeGarment, discountableSubtotal } from "./promotion-pricing.js";
 import { backgroundSilhouette } from "./garment-mask.js";
@@ -2491,10 +2493,93 @@ function rolyColorCode(name) {
 // "1" o "001" matchean el mismo color). Devuelve los que encontró (en el
 // orden pedido, sin repetidos) y los números que no existen en el catálogo,
 // para poder avisarle cuáles revisar.
-function lookupRolyColorsByNumbers(input) {
+const ROLY_COMBINATION_CODES = new Set([155,258,501,1001,2001,4858,5558,5658,5758,5802,6002,7871]);
+const ROLY_URBAN_COMBINATIONS = [
+  { name: "7871 Rosetón / Púrpura", hex: "#ca3c72", secondaryHex: "#702571", combined: true },
+  {
+    "name": "0155 Blanco / Marino",
+    "hex": "#ffffff",
+    "secondaryHex": "#103753",
+    "combined": true
+  },
+  {
+    "name": "0258 Negro / Gris vigoré",
+    "hex": "#221f1f",
+    "secondaryHex": "#a2a4aa",
+    "combined": true
+  },
+  {
+    "name": "0501 Royal / Blanco",
+    "hex": "#02518a",
+    "secondaryHex": "#ffffff",
+    "combined": true
+  },
+  {
+    "name": "1001 Celeste / Blanco",
+    "hex": "#8bc1e8",
+    "secondaryHex": "#ffffff",
+    "combined": true
+  },
+  {
+    "name": "2001 Verde Kelly / Blanco",
+    "hex": "#0d7c4d",
+    "secondaryHex": "#ffffff",
+    "combined": true
+  },
+  {
+    "name": "4858 Rosa claro / Gris vigoré",
+    "hex": "#f7c1d8",
+    "secondaryHex": "#a2a4aa",
+    "combined": true
+  },
+  {
+    "name": "5558 Marino / Gris vigoré",
+    "hex": "#103753",
+    "secondaryHex": "#a2a4aa",
+    "combined": true
+  },
+  {
+    "name": "5658 Verde botella / Gris vigoré",
+    "hex": "#044f3a",
+    "secondaryHex": "#a2a4aa",
+    "combined": true
+  },
+  {
+    "name": "5758 Granate / Gris vigoré",
+    "hex": "#83203a",
+    "secondaryHex": "#a2a4aa",
+    "combined": true
+  },
+  {
+    "name": "5802 Gris vigoré / Negro",
+    "hex": "#a2a4aa",
+    "secondaryHex": "#221f1f",
+    "combined": true
+  },
+  {
+    "name": "6002 Rojo / Negro",
+    "hex": "#c52027",
+    "secondaryHex": "#221f1f",
+    "combined": true
+  }
+];
+
+// Model-specific manufacturer references; no automatic activation of stock.
+// Source: https://roly.eu/es/model_su1067
+const ROLY_URBAN_1067_KIDS = "01,08,229,60,120,78,48,71,711,05,12,55,430,275,58,231,02,0155,5802,6002,4858,0501,1001,5558,2001,0258";
+
+function isRolyCombination(c) {
+  return c?.combined === true || ROLY_COMBINATION_CODES.has(rolyColorCode(c?.name || ""));
+}
+function rolyColorsForModel(savedColors, settings, model) {
+  const prefix=String(model || "")+":";
+  const entries=Object.entries(settings?.rolyCombinedPhotos || {}).filter(([key])=>model && key.startsWith(prefix)).map(([,value])=>value);
+  return [...entries,...(savedColors||[])];
+}
+function lookupRolyColorsByNumbers(input, savedColors = []) {
   const codes = (input.match(/\d+/g) || []).map((n) => parseInt(n, 10));
   const byCode = new Map();
-  ROLY_2026_COLORS.forEach((c) => {
+  [...savedColors, ...ROLY_URBAN_COMBINATIONS, ...ROLY_2026_COLORS].forEach((c) => {
     const code = rolyColorCode(c.name);
     if (code !== null && !byCode.has(code)) byCode.set(code, c);
   });
@@ -2979,11 +3064,17 @@ async function loadOrders() {
 }
 
 async function persistOrder(order) {
-  await storageSet(`kulto:order:${order.id}`, JSON.stringify(order), true);
-  const idxRaw = await storageGet("kulto:order-index", true);
-  let ids = idxRaw ? JSON.parse(idxRaw) : [];
-  ids.unshift(order.id);
-  await storageSet("kulto:order-index", JSON.stringify(ids), true);
+  const saved = await storageSetVerbose(`kulto:order:${order.id}`, JSON.stringify(order), true);
+  if (!saved.ok) throw Error("No se pudo guardar el pedido.");
+  // A failed read must never be treated as an empty index.
+  const {data,error} = await queueKvRead(() => supabase.from(KV_TABLE).select("value").eq("key","kulto:order-index").maybeSingle());
+  if (error) throw Error("No se pudo leer el índice de pedidos.");
+  const ids = data ? JSON.parse(data.value) : [];
+  if (!Array.isArray(ids)) throw Error("Índice de pedidos inválido.");
+  if (!ids.includes(order.id)) {
+    const indexed = await storageSetVerbose("kulto:order-index", JSON.stringify([order.id,...ids]), true);
+    if (!indexed.ok) throw Error("No se pudo registrar el pedido en el índice.");
+  }
 }
 
 async function updateOrder(order) {
@@ -3625,7 +3716,7 @@ function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCar
       points: product.points ?? null,
       previewImage: cardImage || null,
     };
-    onAddToCart(item);
+    if (onAddToCart(item) === false) return;
     setQuickJustAdded(true);
     setTimeout(() => { setQuickJustAdded(false); setQuickOpen(false); }, 1100);
   };
@@ -4046,6 +4137,14 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
   const previewBg = product.imageBackground || "var(--ink-3)";
   const hasSizes = product.sizes && product.sizes.length > 0;
   const size = hasSizes ? product.sizes[sizeIdx] : null;
+  const rules = effectiveAvailability(settings?.sizeColorByModel?.[product.rolyModelCode || product.generatorModelId || ""], product.sizeColorAvailability);
+  const compatible = (s,c) => (!s || !c || isSizeColorAvailable(s,c,rules)) && (!c || colorOkForAud(product,c,s ? audOf(s) : aud));
+  const invalidCombination = (hasSizes && !size) || ((product.colors || []).length > 0 && !color) || !compatible(size,color);
+  useEffect(() => {
+    if (!invalidCombination || !hasSizes) return;
+    const next = product.sizes.findIndex(s => audOf(s) === aud && compatible(s,color));
+    if(next >= 0 && next !== sizeIdx) setSizeIdx(next);
+  }, [product, aud, colorIdx, sizeIdx, settings]);
   const design = product.designs && product.designs[designIdx];
   const hasPresetDesigns = product.designs && product.designs.length > 0;
   const allowCustomDesign = product.tags?.customDesign === true;
@@ -4080,6 +4179,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
   };
 
   const handleAdd = () => {
+    if (invalidCombination || outOfStock) return;
     const feedbackNote = feedbackSelected.length ? `Pidió cambios: ${feedbackSelected.join(", ")}.` : "";
     const combinedNote = [customNote, feedbackNote].filter(Boolean).join(" ");
     const item = {
@@ -4106,7 +4206,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
       points: product.points ?? null,
       previewImage: activeImage || null,
     };
-    onAddToCart(item);
+    if (onAddToCart(item) === false) return;
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 2200);
   };
@@ -4268,7 +4368,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
               {product.colors.map((c, i) => !colorOkForAud(product, c, aud) ? null : (
                 <ColorSwatch key={i} hex={c.hex} title={c.name} selected={i === colorIdx} onClick={() => {
                     setColorIdx(i);setImgIdx(0);setShowEntryCover(false);
-                    if(product.sizes && !sizeOkForColor(product,product.sizes[sizeIdx],product.colors[i]))setSizeIdx(firstOkSizeIdx(product,product.colors[i]));
+                    if (product.sizes && !compatible(product.sizes[sizeIdx],product.colors[i])) { const next = product.sizes.findIndex(s => audOf(s) === aud && compatible(s,product.colors[i])); setSizeIdx(next); }
                   }} />
               ))}
             </div>
@@ -4283,7 +4383,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
             <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>2. Elige el talle</p>
             <div className="flex flex-wrap gap-2">
               {product.sizes.map((s, i) => {
-                const ok = true; if (audsOf(product).length > 1 && audOf(s) !== aud) return null;
+                const ok = compatible(s,color); if (audsOf(product).length > 1 && audOf(s) !== aud) return null;
                 return (
                 <button
                   key={s}
@@ -4513,7 +4613,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
 
         <button
           onClick={handleAdd}
-          disabled={outOfStock}
+          disabled={outOfStock || invalidCombination}
           className="kulto-btn w-full rounded-full py-3 font-semibold flex items-center justify-center gap-2"
           style={{
             background: outOfStock ? "var(--ink-3)" : justAdded ? "var(--sun)" : "var(--signal)",
@@ -4521,7 +4621,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
             cursor: outOfStock ? "default" : "pointer",
           }}
         >
-          {outOfStock ? "Sin stock por ahora" : justAdded ? (<><Check size={18} /> Añadido al carrito</>) : (<><ShoppingBag size={18} /> Añadir al carrito</>)}
+          {outOfStock ? "Sin stock por ahora" : invalidCombination ? "Combinación no disponible" : justAdded ? (<><Check size={18} /> Añadido al carrito</>) : (<><ShoppingBag size={18} /> Añadir al carrito</>)}
         </button>
         {outOfStock && <RestockNotifyForm product={product} />}
       </div>
@@ -6970,7 +7070,7 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
       unitPrice: unitPrice + designServiceFee,
       points: prod.points ?? null,
     };
-    onAddToCart(item);
+    if (onAddToCart(item) === false) return;
     setJustAdded(true);
     // Dejamos ver el "¡Agregado!" un momento y despues volvemos al inicio —
     // antes se quedaba trabado en esta pantalla sin avisar que ya terminó.
@@ -7497,11 +7597,19 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
 // falsos o mal escritos. El código lo genera y lo comprueba el servidor
 // (api/verify-email.js): nunca viaja al navegador.
 const VERIFIED_EMAIL_KEY = "kulto:checkout-verified-email";
-function getVerifiedCheckoutEmail() {
-  try { return sessionStorage.getItem(VERIFIED_EMAIL_KEY) || ""; } catch { return ""; }
+let checkoutProofMemory = null;
+function getCheckoutProof(email) {
+  let record = checkoutProofMemory;
+  if (!record) {
+    try { record = JSON.parse(sessionStorage.getItem(VERIFIED_EMAIL_KEY) || "null"); } catch { return ""; }
+  }
+  if (!record || record.email !== normalizeEmail(email) || typeof record.proof !== "string") return "";
+  const exp = Number(record.proof.split(".")[0]);
+  return Number.isSafeInteger(exp) && exp > Date.now() ? record.proof : "";
 }
-function setVerifiedCheckoutEmail(email) {
-  try { sessionStorage.setItem(VERIFIED_EMAIL_KEY, normalizeEmail(email)); } catch { /* sin storage: se pedirá de nuevo */ }
+function setVerifiedCheckoutEmail(email, proof) {
+  checkoutProofMemory = {email:normalizeEmail(email),proof};
+  try { sessionStorage.setItem(VERIFIED_EMAIL_KEY, JSON.stringify(checkoutProofMemory)); } catch { /* memory fallback */ }
 }
 // Un cliente con cuenta ya confirmada que compra con ese mismo mail no tiene
 // que volver a verificarlo.
@@ -7509,7 +7617,7 @@ function isCheckoutEmailVerified(email, customer) {
   const e = normalizeEmail(email);
   if (!e) return false;
   if (customer && customer.emailVerified !== false && normalizeEmail(customer.email) === e) return true;
-  return getVerifiedCheckoutEmail() === e;
+  return !!getCheckoutProof(e);
 }
 async function requestCheckoutCode(email, name, storeName) {
   try {
@@ -7533,7 +7641,7 @@ async function checkCheckoutCode(email, code, token) {
       body: JSON.stringify({ action: "check", email, code, token }),
     });
     const data = await res.json().catch(() => ({}));
-    return data.ok ? { ok: true } : { ok: false, error: data.error || "El código no es correcto." };
+    return data.ok && typeof data.checkoutProof === "string" ? { ok: true, checkoutProof: data.checkoutProof } : { ok: false, error: data.error || "No se pudo confirmar el correo. Solicita un código nuevo." };
   } catch {
     return { ok: false, error: "No se pudo conectar con el servidor." };
   }
@@ -7591,7 +7699,7 @@ function CartDrawer({ themeMode, cart, products, onClose, onUpdateQty, onRemove,
     setVerify((v) => ({ ...v, busy: true, error: "" }));
     const r = await checkCheckoutCode(normalizeEmail(customerEmail), verify.code.trim(), verify.token);
     if (!r.ok) { setVerify((v) => ({ ...v, busy: false, error: r.error })); return; }
-    setVerifiedCheckoutEmail(customerEmail);
+    setVerifiedCheckoutEmail(customerEmail, r.checkoutProof);
     const args = verify.args;
     setVerify(null);
     onCheckout(args);
@@ -8813,6 +8921,352 @@ const sortSizes = (arr) => {
   const kids = arr.filter(isKidSize).sort(num);
   return [...adults, ...women, ...kids];
 };
+function AdminPhotoReview({products,onEdit,onSave}) {
+  const [category,setCategory]=useState("");
+  const [query,setQuery]=useState("");
+  const [page,setPage]=useState(0);
+  const [expanded,setExpanded]=useState(false);
+  const [selected,setSelected]=useState({});
+  const [top,setTop]=useState(0);
+  const [bottom,setBottom]=useState(0);
+  const [busy,setBusy]=useState(false);
+  const [status,setStatus]=useState("");
+  const [eraseTarget,setEraseTarget]=useState(null);
+  const [eraseRegions,setEraseRegions]=useState([]);
+  const [eraseStart,setEraseStart]=useState(null);
+  const [erasePreview,setErasePreview]=useState(null);
+  const [erasePermission,setErasePermission]=useState(false);
+  const [textRegions,setTextRegions]=useState([]);
+  const [detectingText,setDetectingText]=useState(false);
+  const detectPhotoText=async()=>{
+    if(!eraseTarget||busy||detectingText)return;
+    setDetectingText(true);setStatus("");setTextRegions([]);
+    try{
+      
+      const img=await loadImageEl(eraseTarget.src);
+      const w=img.naturalWidth,h=img.naturalHeight;
+      if(!w||!h)throw Error("Imagen inválida");
+      let found=null;
+      if(typeof window.TextDetector==="function"){
+        try { found=await new window.TextDetector().detect(img); } catch { /* use local OCR */ }
+      }
+      if(!found || !found.length){
+        setStatus("Cargando motor OCR local (español e inglés)…");
+        if(!window.Tesseract){
+          await new Promise((resolve,reject)=>{
+            const script=document.createElement("script");
+            script.src="https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js";
+            script.onload=resolve;script.onerror=()=>{script.remove();reject(Error("No se pudo cargar OCR. Usa el selector manual."));};
+            document.head.appendChild(script);
+          });
+        }
+        if(!window.Tesseract?.createWorker)throw Error("OCR no disponible");
+        const scale=Math.min(1,1600/Math.max(w,h));
+        const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+        const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+        let worker;
+        try{
+          worker=await window.Tesseract.createWorker(["spa","eng"],1,{logger:m=>{if(m.status==="recognizing text")setStatus("Reconociendo textos: "+Math.round(m.progress*100)+"%");}});
+          const {data}=await worker.recognize(canvas,{}, {blocks:true});
+          found=(data.blocks||[]).flatMap(b=>b.paragraphs||[]).flatMap(p=>p.lines||[]).filter(l=>l.bbox&&l.text?.trim()).map(l=>({rawValue:l.text.trim(),boundingBox:{x:l.bbox.x0*w/canvas.width,y:l.bbox.y0*h/canvas.height,width:(l.bbox.x1-l.bbox.x0)*w/canvas.width,height:(l.bbox.y1-l.bbox.y0)*h/canvas.height}}));
+        }finally{if(worker)await worker.terminate();}
+      }
+      const regions=found.flatMap(item=>{
+        const q=item.boundingBox;
+        if(!q||!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isFinite(q.width)||!Number.isFinite(q.height))return [];
+        const x=Math.max(0,Math.min(1,q.x/w)),y=Math.max(0,Math.min(1,q.y/h));
+        const right=Math.max(x,Math.min(1,(q.x+q.width)/w)),bottom=Math.max(y,Math.min(1,(q.y+q.height)/h));
+        return right>x&&bottom>y?[{x,y,w:right-x,h:bottom-y,text:String(item.rawValue||"Texto detectado")}]:[];
+      });
+      setTextRegions(regions);
+      setStatus(regions.length?regions.length+" zonas de texto detectadas. Revisa cada una; no se ha modificado la fotografía.":"No se detectó texto. Puedes revisar manualmente la imagen.");
+    }catch(e){setStatus(e?.message||"No se pudo detectar el texto.");}finally{setDetectingText(false);}
+  };
+  const erasePoint=e=>{const r=e.currentTarget.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};};
+  const openErase=(p,src)=>{setEraseTarget({id:p.id,src});setEraseRegions([]);setEraseStart(null);setErasePreview(null);setErasePermission(false);setTextRegions([]);setStatus("");};
+  const saveErase=async()=>{
+    if(busy||detectingText||!erasePermission||!eraseTarget||!eraseRegions.length||!onSave)return;
+    const p=products.find(x=>x.id===eraseTarget.id);if(!p||!photos(p).includes(eraseTarget.src)){setStatus("La foto cambió. Vuelve a abrir el editor.");return;}
+    setBusy(true);setStatus("");
+    try{
+      const img=await loadImageEl(eraseTarget.src),w=img.naturalWidth,h=img.naturalHeight;
+      if(!w||!h)throw Error("Imagen inválida");
+      const canvas=document.createElement("canvas");canvas.width=w;canvas.height=h;const ctx=canvas.getContext("2d");ctx.drawImage(img,0,0);
+      for(const q of eraseRegions)ctx.clearRect(Math.floor(q.x*w),Math.floor(q.y*h),Math.ceil(q.w*w),Math.ceil(q.h*h));
+      const corrected=await uploadDataUrlToStorage(canvas.toDataURL("image/png"));if(!corrected)throw Error("No se pudo subir la imagen");
+      const original=eraseTarget.src,replace=v=>v===original?corrected:v;
+      const colors=(p.colors||[]).map(c=>({...c,images:(c.images||[]).map(replace),...Object.fromEntries(["image","frontImage","backImage","sleeveLeftImage","sleeveRightImage"].filter(k=>c[k]===original).map(k=>[k,corrected]))}));
+      const result=await onSave({...p,colors,photoPool:(p.photoPool||[]).map(replace),cardImage:replace(p.cardImage),photoCorrectionHistory:[...(p.photoCorrectionHistory||[]),{original,corrected,operation:"transparent-erase"}]});
+      if(!result?.ok)throw Error("No se guardó el producto");setEraseTarget(null);setStatus("Foto corregida guardada como borrador. Original conservado.");
+    }catch(e){setStatus(e?.message||"Error al corregir la foto");}finally{setBusy(false);}
+  };
+  const filtered=products.filter(p=>!p.tags?.template&&(!category||p.category===category)&&(!query||String(p.name||"").toLowerCase().includes(query.toLowerCase())));
+  const pageSize=24;
+  const last=Math.max(0,Math.ceil(filtered.length/pageSize)-1);
+  const current=Math.min(page,last);
+  const photos=p=>[...new Set([...(p.photoPool||[]),...(p.colors||[]).flatMap(c=>getColorImages(c))].filter(Boolean))];
+  const jobs=products.filter(p=>selected[p.id]?.length).map(p=>({p,urls:photos(p).filter(src=>selected[p.id].includes(src))})).filter(j=>j.urls.length);
+  const count=jobs.reduce((n,j)=>n+j.urls.length,0);
+  const toggle=(id,src)=>setSelected(prev=>{const arr=prev[id]||[];return {...prev,[id]:arr.includes(src)?arr.filter(x=>x!==src):[...arr,src]};});
+  const apply=async()=>{
+    if(busy||!count||!(top||bottom)||!onSave)return;
+    if(!window.confirm("Recortar "+count+" fotos seleccionadas? Comprueba que los márgenes no contienen partes de la prenda ni atribuciones obligatorias. Se guardarán como borrador."))return;
+    setBusy(true);let ok=0,failed=0;const cache=new Map();
+    try {
+      for(const {p,urls} of jobs){
+        try {
+          const replacements=new Map();
+          for(const src of urls){
+            if(!cache.has(src)){
+              const img=await loadImageEl(src),w=img.naturalWidth,h=img.naturalHeight;
+              const y=Math.round(h*top/100),end=h-Math.round(h*bottom/100);
+              if(!w||end<=y||end-y===h)throw Error("Recorte inválido");
+              const canvas=document.createElement("canvas");canvas.width=w;canvas.height=end-y;
+              canvas.getContext("2d").drawImage(img,0,y,w,end-y,0,0,w,end-y);
+              const url=await uploadDataUrlToStorage(canvas.toDataURL("image/png"));
+              if(!url)throw Error("Error de almacenamiento");cache.set(src,url);
+            }
+            replacements.set(src,cache.get(src));
+          }
+          const replace=v=>replacements.get(v)||v;
+          const colors=(p.colors||[]).map(c=>({...c,images:(c.images||[]).map(replace),...Object.fromEntries(["image","frontImage","backImage","sleeveLeftImage","sleeveRightImage"].filter(k=>replacements.has(c[k])).map(k=>[k,replace(c[k])]))}));
+          const result=await onSave({...p,photoPool:(p.photoPool||[]).map(replace),cardImage:replace(p.cardImage),colors,photoCorrectionHistory:[...(p.photoCorrectionHistory||[]),...Array.from(replacements,([original,corrected])=>({original,corrected}))]});
+          if(!result?.ok)throw Error("No se guardó el producto");
+          ok++;setSelected(prev=>({...prev,[p.id]:[]}));
+        }catch(e){failed++;}
+        setStatus(ok+" productos guardados como borrador; "+failed+" con errores.");
+      }
+    }finally{setBusy(false);}
+  };
+  return <details onToggle={e=>setExpanded(e.currentTarget.open)} className="rounded-2xl p-4" style={{background:"var(--ink-2)",border:"1px solid var(--line)",color:"var(--bone)"}}>
+    <summary className="cursor-pointer font-semibold">Revisión de fotografías del catálogo</summary>
+    {expanded&&<>
+      <p className="text-xs my-2">Revisa visualmente las fotos existentes y abre el editor del producto para ajustar sus márgenes. No se modifican imágenes automáticamente.</p>
+      <div className="flex flex-wrap gap-2 my-3">
+        <select value={category} onChange={e=>{setCategory(e.target.value);setPage(0);}} className="rounded p-2" style={{background:"var(--ink-3)",color:"var(--bone)"}}><option value="">Todas las categorías</option>{[...new Set(products.map(p=>p.category).filter(Boolean))].sort().map(c=><option key={c}>{c}</option>)}</select>
+        <input value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}} placeholder="Buscar producto" className="rounded p-2" style={{background:"var(--ink-3)",color:"var(--bone)"}}/>
+      </div>
+      <p className="text-xs my-2">{filtered.length} productos encontrados</p>
+      <div className="rounded-xl p-3 flex flex-col gap-2" style={{border:"1px solid var(--line)"}}>
+        <p className="text-sm font-semibold">Recorte por lote — {count} fotos seleccionadas</p>
+        <p className="text-xs">Selecciona fotografías individuales y revisa el recorte de cada una. Solo se modifican las marcadas.</p>
+        <label className="text-xs">Margen superior {top}% <input className="w-full" type="range" min="0" max="25" disabled={busy} value={top} onChange={e=>setTop(Number(e.target.value))}/></label>
+        <label className="text-xs">Margen inferior {bottom}% <input className="w-full" type="range" min="0" max="25" disabled={busy} value={bottom} onChange={e=>setBottom(Number(e.target.value))}/></label>
+        <button type="button" disabled={busy||!count||!(top||bottom)} onClick={apply} className="rounded-full p-2" style={{background:"var(--sun)",color:"var(--ink)"}}>{busy?"Guardando…":"Aplicar recorte a seleccionadas"}</button>
+        <button type="button" disabled={busy} onClick={()=>setSelected({})}>Limpiar selección</button>
+        {status&&<p role="status" className="text-xs">{status} Publica los borradores para aplicar los cambios.</p>}
+      </div>
+      {eraseTarget&&<div className="rounded-xl p-3 flex flex-col gap-2" style={{border:"1px solid var(--line)"}}>
+        <h4 className="text-sm font-semibold">Borrador selectivo transparente</h4>
+        <button type="button" disabled={busy||detectingText} onClick={detectPhotoText} className="rounded-full px-3 py-2 self-start text-xs" style={{background:"var(--ink-3)",color:"var(--bone)"}}>{detectingText?"Detectando…":"Detectar textos en esta foto"}</button>
+        {textRegions.length>0&&<div className="flex flex-col gap-1 text-xs"><p>Textos detectados (solo sugerencias; conserva diseños y atribuciones):</p>{textRegions.map((q,i)=><div key={i} className="flex gap-2 items-center"><span>{i+1}. {q.text}</span><button type="button" disabled={busy||detectingText||eraseRegions.some(r=>r.x===q.x&&r.y===q.y&&r.w===q.w&&r.h===q.h)} onClick={()=>setEraseRegions(prev=>[...prev,{x:q.x,y:q.y,w:q.w,h:q.h}])} className="underline">Marcar zona</button></div>)}</div>}
+        <p className="text-xs">Arrastra sobre las zonas que quieras convertir en transparencia. No reconstruye la tela. Conserva los estampados y las atribuciones obligatorias.</p>
+        <div className="relative self-start select-none" style={{touchAction:"none",background:"#b8b8b8",maxWidth:"100%"}} onPointerDown={e=>{if(busy)return;e.currentTarget.setPointerCapture(e.pointerId);const q=erasePoint(e);setEraseStart(q);setErasePreview({x:q.x,y:q.y,w:0,h:0});}} onPointerMove={e=>{if(!eraseStart||busy)return;const q=erasePoint(e);setErasePreview({x:Math.min(q.x,eraseStart.x),y:Math.min(q.y,eraseStart.y),w:Math.abs(q.x-eraseStart.x),h:Math.abs(q.y-eraseStart.y)});}} onPointerUp={e=>{if(!eraseStart)return;const q=erasePoint(e);const region={x:Math.min(q.x,eraseStart.x),y:Math.min(q.y,eraseStart.y),w:Math.abs(q.x-eraseStart.x),h:Math.abs(q.y-eraseStart.y)};if(region.w>0.005&&region.h>0.005)setEraseRegions(prev=>[...prev,region]);setEraseStart(null);setErasePreview(null);}} onPointerCancel={()=>{setEraseStart(null);setErasePreview(null);}}>
+          <img src={eraseTarget.src} alt="Fotografía a corregir" draggable={false} style={{display:"block",maxWidth:"100%",maxHeight:480,width:"auto",height:"auto",pointerEvents:"none"}}/>
+          {textRegions.map((q,i)=><div key={"text-"+i} style={{position:"absolute",left:q.x*100+"%",top:q.y*100+"%",width:q.w*100+"%",height:q.h*100+"%",border:"2px solid #e8b500",pointerEvents:"none"}}><span style={{background:"#e8b500",color:"#222",fontSize:10}}>{i+1}</span></div>)}
+          {[...eraseRegions,...(erasePreview?[erasePreview]:[])].map((q,i)=><div key={i} style={{position:"absolute",left:q.x*100+"%",top:q.y*100+"%",width:q.w*100+"%",height:q.h*100+"%",background:"rgba(220,70,70,.4)",border:"1px dashed white",pointerEvents:"none"}}/>)}
+        </div>
+        <label className="text-xs"><input type="checkbox" checked={erasePermission} disabled={busy} onChange={e=>setErasePermission(e.target.checked)}/> Tengo autorización para modificar esta foto y no elimino atribuciones obligatorias.</label>
+        <div className="flex flex-wrap gap-3 text-xs"><button type="button" disabled={busy||!eraseRegions.length} onClick={()=>setEraseRegions(prev=>prev.slice(0,-1))}>Deshacer última zona</button><button type="button" disabled={busy} onClick={()=>setEraseRegions([])}>Limpiar zonas</button><button type="button" disabled={busy||detectingText} onClick={()=>setEraseTarget(null)}>Cancelar</button><button type="button" disabled={busy||detectingText||!erasePermission||!eraseRegions.length} onClick={saveErase} className="rounded-full px-3 py-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Guardar corrección</button></div>
+      </div>}
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        {filtered.slice(current*pageSize,(current+1)*pageSize).map(p=><div key={p.id} className="rounded-xl p-2" style={{border:"1px solid var(--line)"}}>
+          <p className="text-xs font-semibold break-words">{p.name}</p>
+          <div className="grid grid-cols-2 gap-1 my-2">{photos(p).map((src,i)=><div key={i} className="flex flex-col gap-1"><img src={src} loading="lazy" alt={"Foto "+(i+1)} className="w-full" style={{clipPath:selected[p.id]?.includes(src)?`inset(${top}% 0 ${bottom}% 0)`:undefined}}/><span className="text-xs"><input type="checkbox" disabled={busy} checked={!!selected[p.id]?.includes(src)} onChange={()=>toggle(p.id,src)}/> Foto {i+1}</span><button type="button" disabled={busy||detectingText} className="text-xs underline" onClick={()=>openErase(p,src)}>Borrador selectivo</button></div>)}</div>
+          <p className="text-xs">{photos(p).length} fotos</p>
+          <button type="button" onClick={()=>onEdit(p)} className="kulto-btn text-xs rounded-full px-3 py-2 mt-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Editar fotografías</button>
+        </div>)}
+      </div>
+      <div className="flex items-center justify-between my-3 text-xs"><button type="button" disabled={current===0} onClick={()=>setPage(current-1)}>Anterior</button><span>Página {current+1} de {last+1}</span><button type="button" disabled={current>=last} onClick={()=>setPage(current+1)}>Siguiente</button></div>
+    </>}
+  </details>;
+}
+function AdminRolyPhotoLibrary({settings,onSaveSettings,products=[],onSaveProductsBulk}) {
+  const [ref,setRef]=useState("");
+  const [code,setCode]=useState("");
+  const [name,setName]=useState("");
+  const [hex,setHex]=useState("#222222");
+  const [front,setFront]=useState("");
+  const [back,setBack]=useState("");
+  const [left,setLeft]=useState("");
+  const [right,setRight]=useState("");
+  const [importText,setImportText]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [msg,setMsg]=useState("");
+  const library=settings?.rolyCombinedPhotos || {};
+  const [files,setFiles]=useState([]);
+  const uploadOriginals=async()=>{
+    setBusy(true);setMsg("");
+    try {
+      const groups=await planUrbanPhotoImport(files,ROLY_URBAN_COMBINATIONS,library);
+      const next={...library};let done=0;
+      for(const [key,group] of groups){
+        const urls={};
+        for(const view of ["1","2","7","8"]){
+          const file=group.views[view];
+          const path="roly-"+group.model+"-"+group.code+"-"+view+"-"+genId("img")+".webp";
+          const {error}=await supabase.storage.from(STORAGE_BUCKET).upload(path,file,{contentType:"image/webp",upsert:false,cacheControl:"31536000"});
+          if(error)throw Error(file.name+": "+error.message);
+          const {data}=supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path);
+          if(!data?.publicUrl)throw Error("No se obtuvo URL: "+file.name);
+          urls[view]=data.publicUrl;
+          setMsg("Subidas "+(++done)+"/"+files.length+" fotografías.");
+        }
+        next[key]={...group.color,rolyCode:group.code,combined:true,frontImage:urls["1"],backImage:urls["2"],sleeveLeftImage:urls["7"],sleeveRightImage:urls["8"],images:[urls["1"],urls["2"],urls["7"],urls["8"]]};
+      }
+      if(await onSaveSettings({rolyCombinedPhotos:next})===false)throw Error("No se pudo guardar la biblioteca");
+      setFiles([]);setMsg("Importación guardada: "+groups.size+" colores, "+done+" fotografías.");
+    }catch(e){setMsg(e.message||"Error de importación");}finally{setBusy(false);}
+  };
+  const linkedTemplates=products.filter(p=>p.tags?.template===true && String(p.rolyModelCode||"")==="1067");
+  const templateUpdates=linkedTemplates.flatMap(p=>{
+    let changed=false;
+    const colors=(p.colors||[]).map(color=>{
+      const key="1067:"+String(rolyColorCode(color.name||""));
+      const entry=library[key];
+      if(!entry?.combined||!entry.frontImage||!entry.backImage||!entry.sleeveLeftImage||!entry.sleeveRightImage)return color;
+      const views=[entry.frontImage,entry.backImage,entry.sleeveLeftImage,entry.sleeveRightImage];
+      if(color.combined===true && color.frontImage===views[0] && color.backImage===views[1] && color.sleeveLeftImage===views[2] && color.sleeveRightImage===views[3] && JSON.stringify(color.images||[])===JSON.stringify(views))return color;
+      changed=true;
+      return {...color,combined:true,frontImage:views[0],backImage:views[1],sleeveLeftImage:views[2],sleeveRightImage:views[3],images:views};
+    });
+    return changed?[{...p,colors}]:[];
+  });
+  const applyTemplates=async()=>{
+    if(!onSaveProductsBulk||!templateUpdates.length)return;
+    if(!window.confirm("Actualizar las vistas de colores combinados en "+templateUpdates.length+" prendas base URBAN vinculadas? No se cambian tallas, precios ni stock."))return;
+    setBusy(true);setMsg("");
+    try{
+      const result=await onSaveProductsBulk(templateUpdates);
+      if(!result || typeof result.ok!=="number")throw Error("No se pudo confirmar el guardado de prendas");
+      setMsg(result.ok+" prendas base guardadas como borrador; "+(result.failed??0)+" errores. Publica el borrador para aplicar las vistas.");
+    }catch(e){setMsg(e.message||"Error al aplicar fotografías");}finally{setBusy(false);}
+  };
+  const save=async()=>{
+    if(!/^\d{3,8}$/.test(ref.trim())||!/^\d{1,8}$/.test(code.trim())||!name.trim()||!/^https:\/\//i.test(front)|| [back,left,right].some(v=>v&&!/^https:\/\//i.test(v.trim()))) {setMsg("Completa referencia, código, nombre y URL HTTPS frontal válida.");return;}
+    setBusy(true);setMsg("");
+    try {
+      const key=ref.trim()+":"+String(Number(code));
+      const result=await onSaveSettings({rolyCombinedPhotos:{...library,[key]:{name:code.trim()+" "+name.trim(),hex,combined:true,frontImage:front.trim(),backImage:back.trim()||null,sleeveLeftImage:left.trim()||null,sleeveRightImage:right.trim()||null,images:[front.trim(),back.trim(),left.trim(),right.trim()].filter(Boolean)}}});
+      if(result===false)throw Error("No se pudo guardar");
+      setMsg("Configuración guardada.");
+    }catch(e){setMsg(e.message||"Error");}finally{setBusy(false);}
+  };
+  const importViews=async()=>{
+    setBusy(true);setMsg("");
+    try {
+      const rows=JSON.parse(importText);
+      if(!Array.isArray(rows)||!rows.length||rows.length>500)throw Error("Introduce una lista JSON de 1 a 500 vistas.");
+      const next={...library}, seen=new Set();
+      for(const row of rows){
+        const model=String(row.model||"").trim(), color=String(row.code||"").trim(), label=String(row.name||"").trim();
+        const f=String(row.frontImage||"").trim(), b=String(row.backImage||"").trim(), l=String(row.sleeveLeftImage||"").trim(), r=String(row.sleeveRightImage||"").trim();
+        if(!/^\d{3,8}$/.test(model)||!/^\d{1,8}$/.test(color)||!label||!/^https:\/\//i.test(f)||[b,l,r].some(v=>v&&!/^https:\/\//i.test(v))||!/^#[0-9a-f]{6}$/i.test(row.hex||""))throw Error("Fila inválida: "+model+" / "+color);
+        const key=model+":"+String(Number(color));
+        if(seen.has(key)||Object.prototype.hasOwnProperty.call(library,key))throw Error("Referencia y color ya registrados: "+key+". Edita esa vista individualmente.");
+        seen.add(key);
+        next[key]={name:color+" "+label,hex:row.hex,combined:true,frontImage:f,backImage:b||null,sleeveLeftImage:l||null,sleeveRightImage:r||null,images:[f,b,l,r].filter(Boolean)};
+      }
+      if(await onSaveSettings({rolyCombinedPhotos:next})===false)throw Error("No se pudo guardar");
+      setImportText("");setMsg("Importación guardada: "+rows.length+" vistas.");
+    }catch(e){setMsg(e.message||"Error de importación");}finally{setBusy(false);}
+  };
+  return <details className="rounded-2xl p-4 flex flex-col gap-2" style={{background:"var(--ink-2)",border:"1px solid var(--line)",color:"var(--bone)"}}>
+    <summary className="cursor-pointer font-semibold">Fotografías Roly de colores combinados</summary>
+    <p className="text-xs my-2">Registra las vistas reales autorizadas por referencia de prenda y código de color. No se recolorean.</p>
+    {[["Referencia",ref,setRef],["Código de color",code,setCode],["Nombre del color",name,setName],["URL frontal HTTPS",front,setFront],["URL trasera HTTPS (opcional)",back,setBack],["URL lateral izquierdo HTTPS (opcional)",left,setLeft],["URL lateral derecho HTTPS (opcional)",right,setRight]].map(([label,value,set])=><label key={label} className="block text-xs my-2">{label}<input className="block w-full rounded p-2" style={{background:"var(--ink-3)",color:"var(--bone)"}} value={value} onChange={e=>set(e.target.value)}/></label>)}
+    <label className="block text-xs my-2">Importar originales URBAN 1067 (selecciona los WEBP extraídos del ZIP)<input type="file" multiple accept=".webp,image/webp" disabled={busy} onChange={e=>{setFiles(Array.from(e.target.files||[]));e.target.value="";}}/></label>
+    <button type="button" disabled={busy||!files.length} onClick={uploadOriginals} className="rounded-full p-2 my-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Subir originales ({files.length})</button>
+    <label className="text-xs">Tono de muestra <input type="color" value={hex} onChange={e=>setHex(e.target.value)}/></label>
+    <button type="button" disabled={busy} onClick={save} className="block rounded-full p-2 my-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Guardar vistas</button>
+    <label className="block text-xs my-2">Importar vistas autorizadas en lote (JSON)<textarea value={importText} onChange={e=>setImportText(e.target.value)} rows={5} className="block w-full rounded p-2" style={{background:"var(--ink-3)",color:"var(--bone)"}} placeholder='[{"model":"1067","code":"0155","name":"Blanco / Marino","hex":"#ffffff","frontImage":"https://…"}]' /></label>
+    <button type="button" disabled={busy||!importText.trim()} onClick={importViews} className="rounded-full p-2 my-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Importar fotografías</button>
+    <p className="text-xs">URBAN 1067: {linkedTemplates.length} prendas base vinculadas; {templateUpdates.length} con vistas pendientes de actualizar. No se crean colores ni se cambian las fotos de productos con estampados.</p>
+    <button type="button" disabled={busy||!templateUpdates.length||!onSaveProductsBulk} onClick={applyTemplates} className="rounded-full p-2 my-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Aplicar vistas a prendas base vinculadas ({templateUpdates.length})</button>
+    {msg&&<p role="status" className="text-xs">{msg}</p>}
+    <div className="max-h-64 overflow-auto">{Object.entries(library).map(([k,v])=><div key={k} className="flex items-center gap-2 text-xs py-1"><img src={v.frontImage} loading="lazy" alt="" className="w-12 h-12 object-contain"/>{k} · {v.name}</div>)}</div>
+  </details>;
+}
+function AdminModelAvailability({products,settings,onSaveSettings,onSaveProductsBulk}) {
+  const [ref,setRef]=useState("");
+  const [category,setCategory]=useState("");
+  const [subcategory,setSubcategory]=useState("");
+  const [ruleSize,setRuleSize]=useState("5XL");
+  const [codes,setCodes]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState("");
+  const allRules=settings?.sizeColorByModel || {};
+  const reference=ref.trim();
+  const rules=Object.prototype.hasOwnProperty.call(allRules,reference)?allRules[reference]:{};
+  const matching=products.filter(p=>category && p.category===category && (!subcategory || p.subcategory===subcategory));
+  const [selectedIds,setSelectedIds]=useState([]);
+  const candidates=matching.filter(p=>!p.rolyModelCode || p.rolyModelCode===reference);
+  const chosen=candidates.filter(p=>selectedIds.includes(p.id) && p.rolyModelCode!==reference);
+  const assign=async()=>{
+    if(!/^\d{3,8}$/.test(reference)||!chosen.length||!onSaveProductsBulk)return;
+    if(!window.confirm("Vincular "+chosen.length+" productos a Roly "+reference+"? Se conservan las excepciones individuales."))return;
+    setBusy(true);setMessage("");
+    try {
+      const result=await onSaveProductsBulk(chosen.map(p=>({...p,rolyModelCode:reference})));
+      setMessage((result?.ok??0)+" productos guardados como borrador; "+(result?.failed??0)+" errores. Publica los cambios para aplicarlos al catálogo.");
+      setSelectedIds([]);
+    } catch(e){setMessage(e.message||"Error al vincular.");} finally{setBusy(false);}
+  };
+  const linked=products.filter(p=>reference && p.rolyModelCode===reference);
+  const saveRule=async(remove=false)=>{
+    if(!/^\d{3,8}$/.test(reference)||!sizeKey(ruleSize))return;
+    if(!remove && codes.trim() && !/^\d+(?:[\s,;]+\d+)*$/.test(codes.trim())) {setMessage("Introduce únicamente códigos numéricos separados por comas.");return;}
+    setBusy(true);setMessage("");
+    try {
+      const next={...rules};if(remove)delete next[sizeKey(ruleSize)];else next[sizeKey(ruleSize)]=parseRolyCodes(codes);
+      const result=await onSaveSettings({sizeColorByModel:{...allRules,[reference]:next}});
+      if(result===false)throw Error("No se pudo guardar.");
+      setMessage("Configuración enviada a guardar.");
+    }catch(e){setMessage(e.message||"Error al guardar.");}finally{setBusy(false);}
+  };
+  return <details className="rounded-2xl p-4" style={{background:"var(--ink-2)",border:"1px solid var(--line)",color:"var(--bone)"}}>
+    <summary className="cursor-pointer font-semibold">Disponibilidad general por modelo Roly</summary>
+    <p className="text-xs my-2">Configura colores por talla una sola vez. Los productos vinculados heredan las reglas, salvo sus excepciones individuales.</p>
+    <label className="block text-xs">Referencia Roly<input className="block rounded p-2 w-full" style={{background:"var(--ink-3)"}} value={ref} onChange={e=>{setRef(e.target.value);setMessage("");}} placeholder="1070"/></label>
+    <p className="text-xs my-2">{linked.length} productos vinculados</p>
+    <div className="flex flex-wrap gap-2 my-2">{Object.keys(allRules).map(k=><button type="button" key={k} onClick={()=>setRef(k)}>{k}</button>)}</div>
+    <label className="block text-xs">Talla o grupo (ej. 5XL, Niño 8, niños)<input className="block rounded p-2 w-full" style={{background:"var(--ink-3)"}} value={ruleSize} onChange={e=>setRuleSize(e.target.value)}/></label>
+    <label className="block text-xs mt-2">Códigos permitidos<input className="block rounded p-2 w-full" style={{background:"var(--ink-3)"}} value={codes} onChange={e=>setCodes(e.target.value)} placeholder="01, 55, 02, 58"/></label>
+    <p className="text-xs">Una lista vacía bloquea todos los colores de esa talla.</p>
+    {reference==="1067" && <button type="button" className="text-xs underline my-2" onClick={()=>{setRuleSize("niños");setCodes(ROLY_URBAN_1067_KIDS);}}>Cargar propuesta KIDS de la ficha oficial URBAN 1067 (revisar antes de guardar)</button>}
+    <div className="flex gap-3 my-2"><button type="button" disabled={busy||!reference} onClick={()=>saveRule(false)}>Guardar regla</button><button type="button" disabled={busy||!reference} onClick={()=>saveRule(true)}>Quitar restricción</button></div>
+    {Object.entries(rules).map(([k,v])=><button key={k} type="button" className="block text-xs" onClick={()=>{setRuleSize(k);setCodes(v.map(x=>x.replace(/^roly:/,"")).join(", "));}}>{k}: {v.join(", ")||"Ninguno"}</button>)}
+    <h4 className="text-sm font-semibold mt-3">Vincular productos existentes</h4>
+    <p className="text-xs">Selecciona solo productos del mismo modelo físico. Los que ya tienen otra referencia no se modifican.</p>
+    <select value={category} onChange={e=>{setCategory(e.target.value);setSubcategory("");setSelectedIds([]);}} className="rounded p-2 w-full" style={{background:"var(--ink-3)",color:"var(--bone)"}}><option value="">Selecciona categoría</option>{[...new Set(products.map(p=>p.category).filter(Boolean))].sort().map(c=><option key={c}>{c}</option>)}</select>
+    <select value={subcategory} onChange={e=>{setSubcategory(e.target.value);setSelectedIds([]);}} className="rounded p-2 w-full" style={{background:"var(--ink-3)",color:"var(--bone)"}}><option value="">Todos los tipos</option>{[...new Set(products.filter(p=>p.category===category).map(p=>p.subcategory).filter(Boolean))].sort().map(c=><option key={c}>{c}</option>)}</select>
+    <div className="flex gap-3 text-xs my-2"><button type="button" onClick={()=>setSelectedIds(candidates.filter(p=>!p.rolyModelCode).map(p=>p.id))}>Seleccionar todos sin referencia</button><button type="button" onClick={()=>setSelectedIds([])}>Desmarcar</button></div>
+    <div className="max-h-64 overflow-auto">{candidates.map(p=><label key={p.id} className="flex items-center gap-2 text-xs py-1"><input type="checkbox" disabled={!!p.rolyModelCode||busy} checked={p.rolyModelCode===reference&&!!reference||selectedIds.includes(p.id)} onChange={e=>setSelectedIds(ids=>e.target.checked?[...ids,p.id]:ids.filter(id=>id!==p.id))}/>{p.name} · {p.subcategory||"Sin tipo"} {p.rolyModelCode?"(vinculado)":""}</label>)}</div>
+    <button type="button" disabled={busy||!chosen.length||!/^\d{3,8}$/.test(reference)} onClick={assign} className="rounded-full p-2 my-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Vincular {chosen.length} productos</button>
+    {message&&<p role="status" className="text-xs">{message}</p>}
+  </details>;
+}
+function SizeColorRulesEditor({ draft, setDraft }) {
+  const rules = draft.sizeColorAvailability || {};
+  const colors = draft.colors || [];
+  const sizes = [...new Set([...(draft.sizes || []).map(sizeKey), ...((draft.sizes || []).some(isKidSize) ? ["niños"] : [])])];
+  return <details className="rounded-xl p-3" style={{border:"1px solid var(--line)"}}>
+    <summary className="cursor-pointer font-semibold text-sm">Disponibilidad de colores por talla</summary>
+    <p className="text-xs my-2" style={{color:"var(--slate)"}}>Sin restricción se conserva la disponibilidad habitual. Activa una regla y marca los colores permitidos. Una regla vacía bloquea todos.</p>
+    <label className="text-xs block">Referencia de modelo Roly
+      <input className="block rounded p-2 w-full" style={{background:"var(--ink-3)",color:"var(--bone)"}} value={draft.rolyModelCode || ""} onChange={e=>setDraft(d=>({...d,rolyModelCode:e.target.value.trim()}))} placeholder="Ej. 1070"/>
+    </label>
+    {sizes.map(size=>{
+      const active=Object.prototype.hasOwnProperty.call(rules,size);
+      const selected=rules[size] || [];
+      const write=(value)=>setDraft(d=>{const next={...(d.sizeColorAvailability||{})}; if(value===null) delete next[size]; else next[size]=value; return {...d,sizeColorAvailability:next};});
+      return <div key={size} className="py-2" style={{borderBottom:"1px solid var(--line)"}}>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active} onChange={e=>write(e.target.checked?colors.map(colorKey):null)}/>{size} — {active?selected.length+" colores":"Sin restricción propia"}</label>
+        {active && <><div className="flex gap-3 text-xs my-2"><button type="button" onClick={()=>write(colors.map(colorKey))}>Todos</button><button type="button" onClick={()=>write([])}>Ninguno</button></div><div className="flex flex-wrap gap-2">{colors.map((c,i)=><label key={i} className="flex items-center gap-1 text-xs"><input type="checkbox" checked={selected.includes(colorKey(c))} onChange={e=>write(e.target.checked?[...new Set([...selected,colorKey(c)])]:selected.filter(k=>k!==colorKey(c)))}/><span style={{background:c.hex,width:12,height:12,border:"1px solid #888",borderRadius:"50%"}}/>{c.name}</label>)}</div></>}
+      </div>;
+    })}
+  </details>;
+}
 function KidSizesPicker({ sizes, onChange, inputStyle, colors = [], kidColors = [], onChangeKidColors }) {
   const kids = sizes.filter(isKidSize);
   const [open, setOpen] = useState(kids.length > 0);
@@ -9152,7 +9606,7 @@ const emptyDraft = {
   garmentMockupId: null,
 };
 
-function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, savedColors, onSaveColorToLibrary, onRemoveColorFromLibrary, onSave, editing, onCancelEdit, defaultTemplate = false, allProducts = [] }) {
+function AdminProductForm({ settings, categories, groups, onAddCategory, onAddGroup, savedColors, onSaveColorToLibrary, onRemoveColorFromLibrary, onSave, editing, onCancelEdit, defaultTemplate = false, allProducts = [] }) {
   const [draft, setDraft] = useState(emptyDraft);
   const [newCat, setNewCat] = useState("");
   const [newGroup, setNewGroup] = useState("");
@@ -9189,7 +9643,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
   useEffect(() => {
     if (editing) {
       const migratedColors = (editing.colors || []).map((c) => ({
-        name: c.name, hex: c.hex, images: c.images || (c.image ? [c.image] : []),
+        ...c, images: c.images || (c.image ? [c.image] : []),
       }));
       setDraft({
         ...emptyDraft,
@@ -9219,6 +9673,40 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
   const [cropQueue, setCropQueue] = useState([]); // File objects waiting to be cropped
   const [cropSource, setCropSource] = useState(null); // currently open: File or existing base64 string (re-crop)
   const [recropTarget, setRecropTarget] = useState(null); // existing base64 being replaced, if re-cropping
+  const [marginPhoto, setMarginPhoto] = useState(null);
+  const [marginTop, setMarginTop] = useState(0);
+  const [marginBottom, setMarginBottom] = useState(0);
+  const [marginBusy, setMarginBusy] = useState(false);
+  const [marginError, setMarginError] = useState("");
+  const openMarginEditor = (img) => { setMarginPhoto(img); setMarginTop(0); setMarginBottom(0); setMarginError(""); };
+  const applyMarginCrop = async () => {
+    setMarginBusy(true); setMarginError("");
+    try {
+      const image = await loadImageEl(marginPhoto);
+      const w = image.naturalWidth, h = image.naturalHeight;
+      const top = Math.round(h * marginTop / 100), bottom = Math.round(h * marginBottom / 100);
+      if (!w || h - top - bottom < 1 || top + bottom === 0) throw Error("Selecciona un margen válido.");
+      const canvas = document.createElement("canvas");
+      canvas.width = w; canvas.height = h - top - bottom;
+      canvas.getContext("2d").drawImage(image, 0, top, w, canvas.height, 0, 0, w, canvas.height);
+      const next = await uploadDataUrlToStorage(canvas.toDataURL("image/png"));
+      if (!next) throw Error("No se pudo guardar la nueva imagen.");
+      const replace = v => v === marginPhoto ? next : v;
+      const replaceColor = c => ({ ...c, images: (c.images || []).map(replace), ...Object.fromEntries(["image","frontImage","backImage","sleeveLeftImage","sleeveRightImage"].filter(k => c[k] === marginPhoto).map(k => [k,next])) });
+      setDraft(d => ({...d, photoPool: (d.photoPool || []).map(replace), cardImage:replace(d.cardImage), colors: (d.colors || []).map(replaceColor), photoCorrectionHistory: [...(d.photoCorrectionHistory || []), {original: marginPhoto, corrected: next}]}));
+      setColorDraft(replaceColor);
+      setMarginPhoto(null);
+    } catch (e) { setMarginError(e.message || "No se pudo editar la foto."); }
+    finally { setMarginBusy(false); }
+  };
+  const restoreMarginCrop = (entry) => {
+    if (!window.confirm("¿Restaurar esta versión anterior de la fotografía? Guarda el producto para conservar el cambio.")) return;
+    const replace = v => v === entry.corrected ? entry.original : v;
+    const replaceColor = c => ({...c, images: (c.images || []).map(replace), ...Object.fromEntries(["image","frontImage","backImage","sleeveLeftImage","sleeveRightImage"].filter(k => c[k] === entry.corrected).map(k => [k,entry.original]))});
+    setDraft(d => ({...d, photoPool: (d.photoPool || []).map(replace), cardImage:replace(d.cardImage), colors: (d.colors || []).map(replaceColor), photoCorrectionHistory: (d.photoCorrectionHistory || []).filter(x => x.corrected !== entry.corrected)}));
+    setColorDraft(replaceColor);
+  };
+
 
   const addPhotosToPool = (files) => {
     const list = Array.from(files);
@@ -9231,7 +9719,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
       setDraft((d) => ({
         ...d,
         photoPool: d.photoPool.map((p) => (p === recropTarget ? croppedBase64 : p)),
-        colors: d.colors.map((c) => ({ ...c, images: c.images.map((i) => (i === recropTarget ? croppedBase64 : i)) })),
+        colors: d.colors.map((c) => ({ ...c, images: (c.images || []).map((i) => (i === recropTarget ? croppedBase64 : i)), ...Object.fromEntries(["image","frontImage","backImage","sleeveLeftImage","sleeveRightImage"].filter(k => c[k] === recropTarget).map(k => [k, croppedBase64])) })),
       }));
       setColorDraft((c) => ({ ...c, images: c.images.map((i) => (i === recropTarget ? croppedBase64 : i)) }));
       setRecropTarget(null);
@@ -9394,6 +9882,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
     // foto todavía se ve marcado como "Sin foto" en la lista de abajo.
     setColorError("");
     let source = colorDraft;
+    if (isRolyCombination(colorDraft) && !colorDraft.frontImage) { setColorError("Este color combinado necesita una fotografía real del modelo y color. No se recolorea automáticamente."); return; }
     // Si no le subiste fotos propias a este color pero hay una foto base
     // cargada arriba y el modo automático está activado, se la generamos
     // sola antes de agregarlo — misma técnica que Personalizar.
@@ -9416,10 +9905,10 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
     onSaveColorToLibrary?.({ name: finalColor.name, hex: finalColor.hex });
     setColorDraft({ name: "", hex: "#E8452C", images: [], frontImage: null, backImage: null, sleeveLeftImage: null, sleeveRightImage: null });
   };
-  const pickSavedColor = (c) => setColorDraft((d) => ({ ...d, name: c.name, hex: c.hex }));
+  const pickSavedColor = (c) => setColorDraft((d) => ({ ...d, name: c.name, hex: c.hex, combined: isRolyCombination(c), secondaryHex: c.secondaryHex || null, frontImage: c.combined && c.frontImage ? c.frontImage : null, backImage: c.combined && c.frontImage ? c.backImage || null : null, images: c.combined && c.frontImage ? [c.frontImage,c.backImage,c.sleeveLeftImage,c.sleeveRightImage].filter(Boolean) : [], sleeveLeftImage:c.combined ? c.sleeveLeftImage || null : null, sleeveRightImage:c.combined ? c.sleeveRightImage || null : null }));
   const addRolyToQueue = () => {
     if (!rolyInput.trim()) return;
-    const { found, notFound } = lookupRolyColorsByNumbers(rolyInput);
+    const { found, notFound } = lookupRolyColorsByNumbers(rolyInput, rolyColorsForModel(savedColors, settings, draft.rolyModelCode));
     setRolyQueue((q) => {
       const already = new Set(q.map((c) => c.name));
       return [...q, ...found.filter((c) => !already.has(c.name))];
@@ -9536,6 +10025,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
       const copy = buildProductObject({
         id: genId("p"),
         category: cat,
+        hidden: true, stock: 0, rolyModelCode: "", generatorModelId: null, sizeColorAvailability: {}, sizes: [], colors: [], kidColors: [], womanColors: [], garmentTypes: [], extraCategories: [], baseImages: null, mockup: null, photoPool: [], cardImage: null, sizeGuide: [], sizeGuideImage: null,
         designGroup: group,
         sku: "",
         price: Number(dupCfg[cat]?.price) > 0 ? Number(dupCfg[cat].price) : Number(draft.price),
@@ -9616,6 +10106,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
                 >
                   <Pencil size={10} />
                 </button>
+                <button type="button" onClick={() => openMarginEditor(img)} className="kulto-btn absolute top-0.5 left-7 px-1 rounded" style={{background:"rgba(21,19,26,0.85)",color:"white",fontSize:10}} title="Ajustar márgenes">Bordes</button>
                 <button
                   onClick={() => removeFromPool(img)}
                   className="kulto-btn absolute top-0.5 right-0.5 w-5 h-5 rounded-full flex items-center justify-center"
@@ -10018,6 +10509,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
             </div>
             <WomanSizesPicker sizes={draft.sizes} onChange={(next) => setDraft((d) => ({ ...d, sizes: next }))} inputStyle={inputStyle} colors={draft.colors || []} womanColors={draft.womanColors || []} onChangeWomanColors={(kc) => setDraft((d) => ({ ...d, womanColors: kc }))} />
             <KidSizesPicker sizes={draft.sizes} onChange={(next) => setDraft((d) => ({ ...d, sizes: next }))} inputStyle={inputStyle} colors={draft.colors || []} kidColors={draft.kidColors || []} onChangeKidColors={(kc) => setDraft((d) => ({ ...d, kidColors: kc }))} />
+            <SizeColorRulesEditor draft={draft} setDraft={setDraft} />
           </div>
 
           {/* Size guide */}
@@ -10467,6 +10959,20 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
       </div>
       )}
 
+
+      {(draft.photoCorrectionHistory || []).slice().reverse().filter(entry => [draft.cardImage,...(draft.photoPool || []),...(draft.colors || []).flatMap(c=>[c.image,c.frontImage,c.backImage,c.sleeveLeftImage,c.sleeveRightImage,...(c.images || [])])].includes(entry.corrected)).map((entry,i) => <div key={i} className="flex items-center gap-2"><img src={entry.original} alt="Versión anterior" className="w-12 h-12 object-contain"/><button type="button" onClick={() => restoreMarginCrop(entry)} className="kulto-btn text-xs" style={{color:"var(--sun)"}}>Restaurar versión anterior {i+1}</button></div>)}
+      {marginPhoto && <div role="dialog" aria-modal="true" className="fixed inset-0 z-[9999] flex items-center justify-center p-4" style={{background:"rgba(0,0,0,.8)"}}>
+        <div className="rounded-2xl p-4 w-full max-w-lg flex flex-col gap-3 max-h-[90vh] overflow-auto" style={{background:"var(--ink-2)",color:"var(--bone)"}}>
+          <h3 className="font-semibold">Ajustar márgenes de fotografía</h3>
+          <p className="text-xs">Recorta únicamente los márgenes que no formen parte de la prenda. Conserva las atribuciones obligatorias.</p>
+          <img src={marginPhoto} alt="Vista previa del recorte" style={{width:"100%",maxHeight:"45vh",objectFit:"contain",clipPath:`inset(${marginTop}% 0 ${marginBottom}% 0)`}}/>
+          <label>Superior: {marginTop}%<input className="w-full" type="range" min="0" max="25" value={marginTop} onChange={e=>setMarginTop(Number(e.target.value))}/></label>
+          <label>Inferior: {marginBottom}%<input className="w-full" type="range" min="0" max="25" value={marginBottom} onChange={e=>setMarginBottom(Number(e.target.value))}/></label>
+          {marginError && <p role="alert">{marginError}</p>}
+          <button type="button" disabled={marginBusy || !(marginTop || marginBottom)} onClick={applyMarginCrop} className="kulto-btn rounded-full p-2" style={{background:"var(--sun)",color:"var(--ink)"}}>{marginBusy?"Guardando…":"Aplicar recorte"}</button>
+          <button type="button" disabled={marginBusy} onClick={()=>setMarginPhoto(null)}>Cancelar</button>
+        </div>
+      </div>}
       {cropSource && (
         <CropModal source={cropSource} onConfirm={handleCropConfirm} onCancel={handleCropCancel} />
       )}
@@ -10521,7 +11027,7 @@ const emptyTemplateColorDraft = { name: "", hex: "#E8452C", frontImage: null, ba
 // pedido, y cada color solo pide sus 4 fotos con nombre de zona (Frontal /
 // Espalda / Manga izquierda / Manga derecha) — nada del formulario largo de
 // "Productos" (que además maneja ofertas, fotos genéricas, etc.).
-function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, onSave, editing, onCancelEdit }) {
+function AdminTemplateForm({ settings, categories, savedColors = [], templateProducts = [], onAddCategory, onSave, editing, onCancelEdit }) {
   const [draft, setDraft] = useState(emptyTemplateDraft);
   const [cardCropSource, setCardCropSource] = useState(null);
   const [newCat, setNewCat] = useState("");
@@ -10582,7 +11088,8 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
   // Genera y agrega de una todos los colores que estén esperando en la cola
   // de Roly, sin tener que subirles la foto uno por uno.
   const generateAllQueuedFromBase = async () => {
-    if (!hasBaseImages || rolyQueue.length === 0) return;
+    if (!rolyQueue.length) return;
+    if (rolyQueue.some(c=>isRolyCombination(c) ? !c.frontImage : !hasBaseImages)) { setSaveError("Faltan fotos reales para algún color combinado o una base para los colores lisos."); return; }
     setAutoGenerating(true);
     setAutoGenProgress({ done: 0, total: rolyQueue.length });
     setSaveError("");
@@ -10591,6 +11098,11 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
     let fallbackCount = 0;
     for (let i = 0; i < queue.length; i++) {
       const c = queue[i];
+      if (isRolyCombination(c)) {
+        newColors.push({...c, combined:true, images:[c.frontImage,c.backImage,c.sleeveLeftImage,c.sleeveRightImage].filter(Boolean)});
+        setAutoGenProgress({done:i+1,total:queue.length});
+        continue;
+      }
       const { images: zones, usedFallback } = await generateColorFromBase(c.hex);
       if (usedFallback) fallbackCount += 1;
       newColors.push({
@@ -10691,6 +11203,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
     // cargada y el modo automático está activado, las generamos solas antes
     // de guardar — así no hace falta fotografiar cada color por separado.
     let source = colorDraft;
+    if (isRolyCombination(colorDraft) && !colorDraft.frontImage) { setColorError("Este color combinado necesita una fotografía real del modelo y color. No se recolorea automáticamente."); return; }
     if (!colorHasAnyPhoto(colorDraft) && autoFromBase && hasBaseImages) {
       setAutoGenerating(true);
       const { images: zones } = await generateColorFromBase(colorDraft.hex);
@@ -10718,7 +11231,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
   };
   const addRolyToQueue = () => {
     if (!rolyInput.trim()) return;
-    const { found, notFound } = lookupRolyColorsByNumbers(rolyInput);
+    const { found, notFound } = lookupRolyColorsByNumbers(rolyInput, rolyColorsForModel(savedColors, settings, draft.rolyModelCode));
     setRolyQueue((q) => {
       const already = new Set(q.map((c) => c.name));
       return [...q, ...found.filter((c) => !already.has(c.name))];
@@ -10729,7 +11242,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
   const useQueuedRolyColor = (i) => {
     const c = rolyQueue[i];
     if (!c) return;
-    setColorDraft((d) => ({ ...d, name: c.name, hex: c.hex }));
+    setColorDraft((d) => ({ ...d, name: c.name, hex: c.hex, combined: isRolyCombination(c), secondaryHex: c.secondaryHex || null, frontImage: c.combined && c.frontImage ? c.frontImage : null, backImage: c.combined && c.frontImage ? c.backImage || null : null, images: c.combined && c.frontImage ? [c.frontImage,c.backImage,c.sleeveLeftImage,c.sleeveRightImage].filter(Boolean) : [], sleeveLeftImage:c.combined ? c.sleeveLeftImage || null : null, sleeveRightImage:c.combined ? c.sleeveRightImage || null : null }));
     setRolyQueue((q) => q.filter((_, idx) => idx !== i));
   };
   // La foto que se ve en la tarjeta de esta prenda en el paso 1 de
@@ -10793,6 +11306,8 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
       colors: draft.colors.map((c) => ({
         name: c.name.trim() || "Único",
         hex: c.hex,
+        combined: isRolyCombination(c),
+        secondaryHex: c.secondaryHex || null,
         images: [c.frontImage, c.backImage, c.sleeveLeftImage, c.sleeveRightImage].filter(Boolean),
         frontImage: c.frontImage,
         backImage: c.backImage,
@@ -10801,6 +11316,8 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
       })),
       designs: [],
       sizes: draft.sizes,
+      rolyModelCode: draft.rolyModelCode || "",
+      sizeColorAvailability: draft.sizeColorAvailability || {},
       kidColors: (draft.sizes || []).some(isKidSize) ? (draft.kidColors || []).filter((n) => draft.colors.some((c) => ((c.name || "").trim() || "Único") === n)) : [],
       womanColors: (draft.sizes || []).some(isWomanSize) ? (draft.womanColors || []).filter((n) => draft.colors.some((c) => ((c.name || "").trim() || "Único") === n)) : [],
       photoPool: [],
@@ -11262,6 +11779,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
         </div>
         <WomanSizesPicker sizes={draft.sizes} onChange={(next) => setDraft((d) => ({ ...d, sizes: next }))} inputStyle={inputStyle} colors={draft.colors || []} womanColors={draft.womanColors || []} onChangeWomanColors={(kc) => setDraft((d) => ({ ...d, womanColors: kc }))} />
             <KidSizesPicker sizes={draft.sizes} onChange={(next) => setDraft((d) => ({ ...d, sizes: next }))} inputStyle={inputStyle} colors={draft.colors || []} kidColors={draft.kidColors || []} onChangeKidColors={(kc) => setDraft((d) => ({ ...d, kidColors: kc }))} />
+            <SizeColorRulesEditor draft={draft} setDraft={setDraft} />
       </div>
 
       {draft.sizes.length > 0 && (
@@ -16202,7 +16720,7 @@ function AdminContactMessages({ messages, onUpdate, onDelete, onReply }) {
 // Cada prenda se pinta a partir de SU PROPIA foto base (no se mezclan fotos
 // entre prendas), así que las que todavía no tengan una quedan afuera y se
 // avisan para subirla aparte.
-function AdminBulkColorsBySubcategory({ templateProducts = [], onSaveVerbose }) {
+function AdminBulkColorsBySubcategory({ savedColors = [], templateProducts = [], onSaveVerbose }) {
   const [category, setCategory] = useState("");
   const [subcategory, setSubcategory] = useState("");
   const [rolyInput, setRolyInput] = useState("");
@@ -16225,7 +16743,7 @@ function AdminBulkColorsBySubcategory({ templateProducts = [], onSaveVerbose }) 
 
   const addToQueue = () => {
     if (!rolyInput.trim()) return;
-    const { found, notFound: nf } = lookupRolyColorsByNumbers(rolyInput);
+    const { found, notFound: nf } = lookupRolyColorsByNumbers(rolyInput, savedColors);
     setQueue((q) => {
       const already = new Set(q.map((c) => c.name));
       return [...q, ...found.filter((c) => !already.has(c.name))];
@@ -16254,6 +16772,7 @@ function AdminBulkColorsBySubcategory({ templateProducts = [], onSaveVerbose }) 
       try {
         const newColors = [];
         for (const c of toAdd) {
+          if (isRolyCombination(c)) throw Error("El color "+c.name+" requiere fotografías reales del modelo.");
           const { images: zones } = await generateColorFromBaseImages(product.baseImages, c.hex);
           newColors.push({
             name: c.name,
@@ -17750,7 +18269,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
           await onSaveProduct(base);
         }
         const price = Number(cfg.price) > 0 ? Number(cfg.price) : p.price;
-        const copy = { ...base, id: genId("p"), category: cat, subcategory: (cfg.sub || "").trim(), price, salePrice: null, designGroup: group, sku: generateSku(base.name, sellableProducts), tags: { ...base.tags, bestseller: false, oferta: false, tendencia: false }, createdAt: Date.now(), salesCount: 0, viewsCount: 0 };
+        const copy = { ...base, id: genId("p"), category: cat, hidden: true, stock: 0, rolyModelCode: "", generatorModelId: null, sizeColorAvailability: {}, sizes: [], colors: [], kidColors: [], womanColors: [], garmentTypes: [], extraCategories: [], baseImages: null, mockup: null, photoPool: [], cardImage: null, sizeGuide: [], sizeGuideImage: null, salePrice: null, subcategory: (cfg.sub || "").trim(), price, salePrice: null, designGroup: group, sku: generateSku(base.name, sellableProducts), tags: { ...base.tags, bestseller: false, oferta: false, tendencia: false }, createdAt: Date.now(), salesCount: 0, viewsCount: 0 };
         await onSaveProduct(copy);
       }
       setModelCfg((prev) => { const n = { ...prev }; delete n[key]; return n; });
@@ -17779,7 +18298,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
         // Que un diseño esté disponible en otra prenda no significa que
         // también sea "más vendido", "oferta" o "tendencia" — cada modelo
         // arranca sin esas etiquetas, aunque el original ya las tuviera.
-        const copy = { ...base, id: genId("p"), category: cat, designGroup: group, sku: generateSku(base.name, sellableProducts), tags: { ...base.tags, bestseller: false, oferta: false, tendencia: false }, createdAt: Date.now(), salesCount: 0, viewsCount: 0 };
+        const copy = { ...base, id: genId("p"), category: cat, hidden: true, stock: 0, rolyModelCode: "", generatorModelId: null, sizeColorAvailability: {}, sizes: [], colors: [], kidColors: [], womanColors: [], garmentTypes: [], extraCategories: [], baseImages: null, mockup: null, photoPool: [], cardImage: null, sizeGuide: [], sizeGuideImage: null, salePrice: null, designGroup: group, sku: generateSku(base.name, sellableProducts), tags: { ...base.tags, bestseller: false, oferta: false, tendencia: false }, createdAt: Date.now(), salesCount: 0, viewsCount: 0 };
         await onSaveProduct(copy);
       }
     } finally {
@@ -17792,39 +18311,48 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
   // de prenda, cada copia va a la que corresponde.
   const [bulkModelsOpen, setBulkModelsOpen] = useState(false);
   const [bulkModelCats, setBulkModelCats] = useState([]);
+  const [bulkModelConfig, setBulkModelConfig] = useState({});
+  const [bulkModelError, setBulkModelError] = useState("");
+  const bulkModelTargets = bulkModelCats.flatMap(cat => (garmentTypesOf(cat).length ? garmentTypesOf(cat) : [""]).filter(type => bulkModelConfig[JSON.stringify([cat,type])]?.selected).map(type => ({cat,type,price:Number(bulkModelConfig[JSON.stringify([cat,type])]?.price)})));
+  const bulkModelsReady = bulkModelTargets.length > 0 && bulkModelTargets.every(t => Number.isFinite(t.price) && t.price > 0);
+  const setBulkModelField = (cat, type, field, value) => { const key = JSON.stringify([cat,type]); setBulkModelConfig(prev => ({...prev, [key]: {...prev[key], [field]: value}})); };
   const [applyingBulkModels, setApplyingBulkModels] = useState(false);
   const toggleBulkModelCat = (cat) => setBulkModelCats((prev) => (prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]));
   const applyBulkModels = async () => {
-    if (!selectedProductIds.length || !bulkModelCats.length) return;
+    if (!selectedProductIds.length || !bulkModelsReady || applyingBulkModels) return;
+    setBulkModelError("");
     setApplyingBulkModels(true);
+    try {
     let knownProducts = sellableProducts;
     for (const id of selectedProductIds) {
       const p = knownProducts.find((x) => x.id === id);
       if (!p) continue;
-      const existingCats = new Set(knownProducts.filter((x) => x.id === p.id || (p.designGroup && x.designGroup === p.designGroup)).map((x) => x.category));
+      const existingVariants = knownProducts.filter(x => x.id === p.id || (p.designGroup && x.designGroup === p.designGroup));
       let group = p.designGroup;
       let base = p;
-      for (const cat of bulkModelCats) {
-        if (existingCats.has(cat)) continue;
+      for (const {cat,type,price} of bulkModelTargets) {
+        if (existingVariants.some(x => x.category === cat && (!type || (x.garmentTypes || []).includes(type) || x.subcategory === type))) continue;
         if (!group) {
           group = `${p.name} (${genId("dg").slice(-5)})`;
           base = { ...p, designGroup: group };
-          await onSaveProduct(base);
+          if (await onSaveProduct(base) === false) throw Error("No se pudo vincular "+p.name);
           knownProducts = knownProducts.map((x) => (x.id === base.id ? base : x));
         }
         // Que un diseño esté disponible en otra prenda no significa que
         // también sea "más vendido", "oferta" o "tendencia" — cada modelo
         // arranca sin esas etiquetas, aunque el original ya las tuviera.
-        const copy = { ...base, id: genId("p"), category: cat, designGroup: group, sku: generateSku(base.name, knownProducts), tags: { ...base.tags, bestseller: false, oferta: false, tendencia: false }, createdAt: Date.now(), salesCount: 0, viewsCount: 0 };
-        await onSaveProduct(copy);
+        const copy = { ...base, id: genId("p"), category: cat, subcategory: type, price, hidden: true, stock: 0, rolyModelCode: "", generatorModelId: null, sizeColorAvailability: {}, sizes: [], colors: [], kidColors: [], womanColors: [], garmentTypes: type ? [type] : [], extraCategories: [], baseImages: null, mockup: null, photoPool: [], cardImage: null, sizeGuide: [], sizeGuideImage: null, salePrice: null, designGroup: group, sku: generateSku(base.name, knownProducts), tags: { ...base.tags, bestseller: false, oferta: false, tendencia: false }, createdAt: Date.now(), salesCount: 0, viewsCount: 0 };
+        if (await onSaveProduct(copy) === false) throw Error("No se pudo crear "+p.name+" en "+cat);
         knownProducts = [...knownProducts, copy];
-        existingCats.add(cat);
+        existingVariants.push(copy);
       }
     }
-    setApplyingBulkModels(false);
     setBulkModelsOpen(false);
     setBulkModelCats([]);
+    setBulkModelConfig({});
     setSelectedProductIds([]);
+    } catch (e) { setBulkModelError((e?.message || "Error al guardar") + ". Las copias ya guardadas se conservan; revisá la lista antes de reintentar."); }
+    finally { setApplyingBulkModels(false); }
   };
   // Para cambiar precio, stock y/o talles de varios productos seleccionados
   // de una sola vez (además de poder seguir editando cada uno individual
@@ -17848,7 +18376,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
   const toggleBulkColor = (c) => setBulkColors((prev) => (prev.some((x) => sameColor(x, c)) ? prev.filter((x) => !sameColor(x, c)) : [...prev, { name: c.name, hex: c.hex }]));
   const addBulkRoly = () => {
     if (!bulkRolyInput.trim()) return;
-    const { found, notFound } = lookupRolyColorsByNumbers(bulkRolyInput);
+    const { found, notFound } = lookupRolyColorsByNumbers(bulkRolyInput, savedColors);
     setBulkColors((prev) => [...prev, ...found.filter((c) => !prev.some((x) => sameColor(x, c))).map((c) => ({ name: c.name, hex: c.hex }))]);
     setBulkRolyMissing(notFound || []);
     setBulkRolyInput("");
@@ -18160,8 +18688,11 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                   return url;
                 }}
               />
-              <AdminProductForm categories={categories} groups={groups} onAddCategory={onAddCategory} onAddGroup={onAddGroup} savedColors={savedColors} onSaveColorToLibrary={onSaveColorToLibrary} onRemoveColorFromLibrary={onRemoveColorFromLibrary} onSave={async (p) => { const ok = await onSaveProduct(p); if (ok !== false) setEditingProduct(null); return ok; }} editing={editingProduct} onCancelEdit={() => setEditingProduct(null)} allProducts={sellableProducts} />
+              <AdminProductForm settings={settings} categories={categories} groups={groups} onAddCategory={onAddCategory} onAddGroup={onAddGroup} savedColors={savedColors} onSaveColorToLibrary={onSaveColorToLibrary} onRemoveColorFromLibrary={onRemoveColorFromLibrary} onSave={async (p) => { const ok = await onSaveProduct(p); if (ok !== false) setEditingProduct(null); return ok; }} editing={editingProduct} onCancelEdit={() => setEditingProduct(null)} allProducts={sellableProducts} />
               <AdminGroupManager groups={groups} onRename={onRenameGroup} onDelete={onDeleteGroup} />
+              <AdminPhotoReview products={products} onSave={onSaveProductVerbose} onEdit={p=>{setEditingProduct(p); window.scrollTo({top:0,behavior:"smooth"});}} />
+              <AdminRolyPhotoLibrary settings={settings} onSaveSettings={onSaveSettings} products={products} onSaveProductsBulk={onSaveProductsBulk} />
+              <AdminModelAvailability products={products} settings={settings} onSaveSettings={onSaveSettings} onSaveProductsBulk={onSaveProductsBulk} />
               <AdminCategoryManager categories={categories} onRename={onRenameCategory} onDelete={onDeleteCategory} onMergeAsType={onMergeCategoryAsType} />
             </div>
             <div className="flex flex-col gap-3">
@@ -18274,7 +18805,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
               {selectedProductIds.length > 0 && bulkModelsOpen && (
                 <div className="rounded-xl p-3 flex flex-col gap-2 -mt-1" style={{ background: "var(--ink-3)", border: "1px solid var(--line)" }}>
                   <p className="text-[11px]" style={{ color: "var(--slate)" }}>
-                    Tildá en qué otras prendas tienen que estar disponibles los {selectedProductIds.length} diseños seleccionados. Cada uno se crea en su propia categoría — no quedan todos amontonados en una sola.
+                    Tildá las categorías para los {selectedProductIds.length} diseños seleccionados. Las nuevas copias quedan ocultas y sin stock hasta configurar sus propios talles, colores, fotos y precio.
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {categories.map((cat) => (
@@ -18289,12 +18820,25 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                       </button>
                     ))}
                   </div>
+                  {bulkModelCats.map(cat => (
+                    <div key={cat} className="flex flex-col gap-2 text-xs">
+                      <span className="font-semibold">{cat}</span>
+                      {(garmentTypesOf(cat).length ? garmentTypesOf(cat) : [""]).map(type => {
+                        const cfg = bulkModelConfig[JSON.stringify([cat,type])] || {};
+                        return <div key={type || "__general__"} className="flex flex-wrap gap-2 items-center">
+                          <label className="flex items-center gap-2"><input type="checkbox" checked={!!cfg.selected} disabled={applyingBulkModels} onChange={e=>setBulkModelField(cat,type,"selected",e.target.checked)} />{type || "Modelo general"}</label>
+                          {cfg.selected && <input aria-label={"Precio de "+cat+" "+type} type="number" min="0.01" step="0.01" placeholder="Precio (€)" value={cfg.price || ""} onChange={e=>setBulkModelField(cat,type,"price",e.target.value)} disabled={applyingBulkModels} className="rounded p-2 w-28" style={{background:"var(--ink)",color:"var(--bone)"}} />}
+                        </div>;
+                      })}
+                    </div>
+                  ))}
+                  {bulkModelError && <p role="alert" className="text-xs" style={{color:"var(--bone)"}}>{bulkModelError}</p>}
                   <button
                     type="button"
-                    disabled={!bulkModelCats.length || applyingBulkModels}
+                    disabled={!bulkModelsReady || applyingBulkModels}
                     onClick={applyBulkModels}
                     className="kulto-btn text-xs font-semibold px-3 py-2 rounded-full self-start flex items-center gap-1"
-                    style={{ background: "var(--signal)", color: "var(--bone)", opacity: !bulkModelCats.length || applyingBulkModels ? 0.5 : 1 }}
+                    style={{ background: "var(--signal)", color: "var(--bone)", opacity: !bulkModelsReady || applyingBulkModels ? 0.5 : 1 }}
                   >
                     {applyingBulkModels ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
                     {applyingBulkModels ? "Creando…" : `Aplicar a ${selectedProductIds.length} seleccionado${selectedProductIds.length === 1 ? "" : "s"}`}
@@ -18734,6 +19278,8 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                 Acá cargás y editás únicamente las prendas base que se usan en "Personalizar" — no se mezclan con el catálogo de venta normal.
               </div>
               <AdminTemplateForm
+                settings={settings}
+                savedColors={savedColors}
                 categories={categories}
                 templateProducts={templateProducts}
                 onAddCategory={onAddCategory}
@@ -18783,7 +19329,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
               ))}
             </div>
           </div>
-          <AdminBulkColorsBySubcategory templateProducts={templateProducts} onSaveVerbose={onSaveProductVerbose} />
+          <AdminBulkColorsBySubcategory savedColors={savedColors} templateProducts={templateProducts} onSaveVerbose={onSaveProductVerbose} />
           <AdminPersonalizeGroupImages templateProducts={templateProducts} settings={settings} onSave={onSaveSettings} onSaveProducts={onSaveProductsBulk} />
           <AdminPersonalizeCardColors templateProducts={templateProducts} settings={settings} onSave={onSaveSettings} />
           <AdminPersonalizeSubcategoryPrices templateProducts={templateProducts} settings={settings} onSave={onSaveSettings} />
@@ -19984,6 +20530,8 @@ export default function App() {
   const [deliveryMethod, setDeliveryMethod] = useState("recogida");
   const [address, setAddress] = useState(EMPTY_ADDRESS);
   const [sending, setSending] = useState(false);
+  const checkoutLock = useRef(false);
+  const pendingOrderRef = useRef(null);
   const [confirmedOrderId, setConfirmedOrderId] = useState(null);
   const [confirmedHasCustom, setConfirmedHasCustom] = useState(false);
   const [confirmedIsLocal, setConfirmedIsLocal] = useState(false);
@@ -19996,11 +20544,36 @@ export default function App() {
   const [customersList, setCustomersList] = useState([]); // para el panel admin — todas las cuentas registradas
   // Si el mail de la cuenta logueada es el de ADMIN_EMAIL, "Mi cuenta" muestra
   // el panel de administrador en vez de la cuenta de cliente normal.
-  const isAdminAccount = !!customer && normalizeEmail(customer.email) === normalizeEmail(ADMIN_EMAIL);
+  const [verifiedOwner,setVerifiedOwner]=useState(false);
+  const isConfirmedOwner=(user)=>!!user?.id && !!user.email_confirmed_at && user.is_anonymous!==true && normalizeEmail(user.email)===normalizeEmail(ADMIN_EMAIL);
+  const isAdminAccount = verifiedOwner && !!customer && normalizeEmail(customer.email)===normalizeEmail(ADMIN_EMAIL);
+  // Never restore owner privileges from legacy browser sessions or KV metadata.
+  useEffect(()=>{
+    let active=true, generation=0, timer;
+    const sync=async()=>{
+      const current=++generation;
+      try{
+        const {data,error}=await supabase.auth.getUser();
+        if(!active||current!==generation)return;
+        const owner=!error&&isConfirmedOwner(data?.user);
+        setVerifiedOwner(owner);
+        if(owner)setCustomer(prev=>prev&&normalizeEmail(prev.email)===normalizeEmail(ADMIN_EMAIL)?prev:{email:data.user.email,name:"Administrador",emailVerified:true});
+        else setCustomer(prev=>prev&&normalizeEmail(prev.email)===normalizeEmail(ADMIN_EMAIL)?null:prev);
+      }catch{
+        if(active&&current===generation){setVerifiedOwner(false);setCustomer(prev=>prev&&normalizeEmail(prev.email)===normalizeEmail(ADMIN_EMAIL)?null:prev);}
+      }
+    };
+    void sync();
+    const {data}=supabase.auth.onAuthStateChange(()=>{
+      clearTimeout(timer);
+      timer=setTimeout(()=>{if(active)void sync();},0);
+    });
+    return()=>{active=false;clearTimeout(timer);data?.subscription?.unsubscribe();};
+  },[]);
   // Cuenta de cliente a la que el dueño le dio acceso limitado al panel (ver
   // AdminCustomers → "Permisos"). Nunca puede ser el propio ADMIN_EMAIL — ese
   // ya entra como dueño con todo el acceso más arriba.
-  const isSubAdminAccount = !!customer && !isAdminAccount && Array.isArray(customer.adminPermissions) && customer.adminPermissions.length > 0;
+  const isSubAdminAccount = false; // Legacy KV permissions are not trusted. Re-provision subadmins before enabling.
   const hasAdminAccess = isAdminAccount || isSubAdminAccount;
   const adminPermissionsForAccount = isAdminAccount ? ADMIN_TAB_KEYS : (customer?.adminPermissions || []);
   // Para no correr la migración de fotos viejas más de una vez por sesión
@@ -20091,8 +20664,8 @@ export default function App() {
           timeout,
         ]);
         if (cancelled) return;
-        if (customerSessionEmail) {
-          loadCustomer(customerSessionEmail).then((c) => { if (c) setCustomer(c); });
+        if (customerSessionEmail && normalizeEmail(customerSessionEmail)!==normalizeEmail(ADMIN_EMAIL)) {
+          loadCustomer(customerSessionEmail).then((c) => { if (c) setCustomer(prev=>prev&&normalizeEmail(prev.email)===normalizeEmail(ADMIN_EMAIL)?prev:c); });
         }
         setProducts(prods);
         setCategories(cats);
@@ -20309,18 +20882,35 @@ export default function App() {
     setPage("home");
   };
 
+  const invalidCartVariant = (item) => {
+    const p = products.find(p=>p.id === item.productId);
+    if (!p || p.hidden) return true;
+    const rules = effectiveAvailability(settings?.sizeColorByModel?.[p.rolyModelCode || p.generatorModelId || ""], p.sizeColorAvailability);
+    const sizes = p.sizes || [], colors = p.colors || [];
+    const c = colors.find(c=>c.name === item.colorName);
+    if (sizes.length ? !sizes.includes(item.size) : !!item.size) return true;
+    if (colors.length ? !c : item.colorName !== "Único") return true;
+    if (Object.keys(rules).length && (!item.size || !c)) return true;
+    return !!(c && item.size && (!isSizeColorAvailable(item.size,c,rules) || !colorOkForAud(p,c,audOf(item.size))));
+  };
   const handleAddToCart = useCallback((item) => {
+    if (invalidCartVariant(item)) { window.alert("Este producto o combinación de talla y color ya no está disponible."); return false; }
     trackStoreEvent("add_to_cart", { currency: "EUR", value: (Number(item.unitPrice) || 0) * (Number(item.qty) || 1), items: [ga4Item(item)] });
     setCart((prev) => [...prev, item]);
-  }, []);
+    return true;
+  }, [products, settings]);
 
   const handleUpdateQty = (cartId, qty) => setCart((prev) => prev.map((it) => (it.cartId === cartId ? { ...it, qty } : it)));
   const handleRemove = (cartId) => setCart((prev) => prev.filter((it) => it.cartId !== cartId));
 
   const handleCheckout = async ({ subtotal, shippingCost, total, discountAmount = 0, itemCount = 0, promo = null, seasonalPromotion = null }) => {
     if (cart.length === 0) return;
+    if (cart.some(invalidCartVariant)) { window.alert("Hay combinaciones de talla y color no disponibles. Revisa tu carrito antes de continuar."); return; }
     // Nunca se registra un pedido con un mail sin confirmar (ver CartDrawer).
-    if (!isCheckoutEmailVerified(customerEmail, customer)) return;
+    if (!isCheckoutEmailVerified(customerEmail, customer) || checkoutLock.current) return;
+    checkoutLock.current = true;
+    setSending(true);
+    try {
     // Revalidate ALL discounts against the current basket, not a snapshot
     // from before email verification or a cart update. Promotional items
     // can never receive a welcome or rewards/coupon discount.
@@ -20386,11 +20976,25 @@ export default function App() {
     // depender del navegador ni del celular de nadie. WhatsApp queda como una
     // opción más para el cliente (ver botón en la pantalla de confirmación),
     // nunca como un paso obligatorio para que el pedido quede registrado.
+    const fingerprint = JSON.stringify({items:order.items,customerEmail:order.customerEmail,customerName:order.customerName,customerPhone:order.customerPhone,comment:order.comment,deliveryMethod:order.deliveryMethod,address:order.address,total:order.total,promoCode:order.promoCode});
+    if (pendingOrderRef.current && pendingOrderRef.current.fingerprint !== fingerprint) {
+      window.alert("Hay un pedido anterior pendiente de verificar. Conserva los datos originales y vuelve a intentar, o contacta con KULTO indicando "+pendingOrderRef.current.order.id+".");
+      return;
+    }
+    if (pendingOrderRef.current) {
+      Object.assign(order,pendingOrderRef.current.order);
+    } else {
+      pendingOrderRef.current = {fingerprint,order:{...order}};
+    }
     try {
       await persistOrder(order);
     } catch {
-      try { await persistOrder(order); } catch { /* seguimos igual — el mail de aviso de abajo es el otro respaldo */ }
+      try { await persistOrder(order); } catch {
+        window.alert("No hemos podido confirmar el guardado del pedido "+order.id+". Tu carrito se conserva. Reintenta sin cambiar los datos; no realices ningún pago todavía.");
+        return;
+      }
     }
+    pendingOrderRef.current = null;
     sendEmail({
       to: ADMIN_EMAIL,
       subject: `Nuevo pedido ${order.id}`,
@@ -20448,6 +21052,8 @@ export default function App() {
     setConfirmedPayment(order.payment || null);
     setConfirmedOrderId(order.id);
     setConfirmedHasCustom(order.items.some((it) => it.designName?.startsWith("Personalizado")));
+    } catch (e) { window.alert("No se pudo completar la compra. Si tienes dudas, contacta con KULTO antes de realizar un pago."); }
+    finally { checkoutLock.current = false; setSending(false); }
   };
 
   const handleSaveProduct = async (product) => {
@@ -20896,6 +21502,20 @@ export default function App() {
 
   const handleLoginCustomer = async ({ email, password }) => {
     const norm = normalizeEmail(email);
+    if(norm===normalizeEmail(ADMIN_EMAIL)){
+      // The owner password is verified by Supabase Auth, not the public KV row.
+      const {error}=await supabase.auth.signInWithPassword({email:norm,password});
+      if(error)return {ok:false,error:"No se pudo iniciar sesión de propietario en Supabase Auth."};
+      const verified=await supabase.auth.getUser();
+      if(verified.error||!isConfirmedOwner(verified.data?.user)){
+        await supabase.auth.signOut();
+        return {ok:false,error:"La cuenta propietaria no está verificada."};
+      }
+      await storageDelete("kulto:customer-session",false);
+      setVerifiedOwner(true);
+      setCustomer({email:verified.data.user.email,name:"Administrador",emailVerified:true});
+      return {ok:true};
+    }
     const existing = await loadCustomer(norm);
     if (!existing) return { ok: false, error: "No encontramos una cuenta con ese email." };
     const passwordHash = await hashPassword(password);
@@ -20911,6 +21531,8 @@ export default function App() {
   };
 
   const handleLogoutCustomer = async () => {
+    setVerifiedOwner(false);
+    if(customer&&normalizeEmail(customer.email)===normalizeEmail(ADMIN_EMAIL)){try{await supabase.auth.signOut();}catch{/* local gate remains closed */}}
     await storageDelete("kulto:customer-session", false);
     setCustomer(null);
   };
@@ -21326,7 +21948,8 @@ export default function App() {
   };
 
   const handleSaveSettings = async (partial) => {
-    if (Object.prototype.hasOwnProperty.call(partial, "garmentGeneratorModels")
+    if (Object.prototype.hasOwnProperty.call(partial, "rolyCombinedPhotos")
+      || Object.prototype.hasOwnProperty.call(partial, "garmentGeneratorModels")
       || Object.prototype.hasOwnProperty.call(partial, "storefrontPromotion")
       || Object.prototype.hasOwnProperty.call(partial, "megaMenuTileMedia")
       || Object.prototype.hasOwnProperty.call(partial, "megaMenuCardWidth")

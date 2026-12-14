@@ -1,0 +1,97 @@
+name: PostgreSQL order transaction checks
+on:
+  pull_request:
+    paths:
+      - 'docs/sql/order-atomic-*.sql'
+      - '.github/workflows/order-atomic-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  transaction-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local_test_only
+          POSTGRES_DB: kulto_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: local_test_only
+      PGDATABASE: kulto_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare disposable roles
+        run: |
+          psql -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN;'
+      - name: Run transactional assertions
+        run: psql -v ON_ERROR_STOP=1 -f docs/sql/order-atomic-test.sql
+      - name: Exercise concurrent writers
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 <<'SQL' &
+          BEGIN;
+          SELECT public.kulto_persist_order_atomic('{"id":"KULTO-261214-C001","items":[{"qty":1}]}'::jsonb);
+          SELECT pg_sleep(3);
+          COMMIT;
+          SQL
+          first=$!
+          sleep 1
+          psql -v ON_ERROR_STOP=1 -c "SELECT public.kulto_persist_order_atomic('{\"id\":\"KULTO-261214-C002\",\"items\":[{\"qty\":2}]}'::jsonb);" &
+          second=$!
+          wait "$first"
+          wait "$second"
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE ids jsonb;
+          BEGIN
+            SELECT value::jsonb INTO ids FROM public.kulto_kv WHERE key='kulto:order-index';
+            IF ids IS NULL OR jsonb_array_length(ids) <> 2
+              OR NOT (ids ? 'KULTO-261214-C001' AND ids ? 'KULTO-261214-C002')
+              OR (SELECT count(*) FROM public.kulto_kv WHERE key IN ('kulto:order:KULTO-261214-C001','kulto:order:KULTO-261214-C002')) <> 2 THEN
+              RAISE EXCEPTION 'Concurrent orders lost or duplicated';
+            END IF;
+          END $$;
+          SQL
+      - name: Exercise concurrent deletion and checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 <<'SQL' &
+          BEGIN;
+          SELECT public.kulto_remove_order_atomic('KULTO-261214-C001');
+          SELECT pg_sleep(3);
+          COMMIT;
+          SQL
+          first=$!
+          sleep 1
+          psql -v ON_ERROR_STOP=1 <<'SQL' &
+          SELECT public.kulto_persist_order_atomic('{"id":"KULTO-261214-C003","items":[{"qty":3}]}'::jsonb);
+          SQL
+          second=$!
+          wait "$first"
+          wait "$second"
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE ids jsonb;
+          BEGIN
+            SELECT value::jsonb INTO ids FROM public.kulto_kv WHERE key='kulto:order-index';
+            IF ids IS NULL OR jsonb_array_length(ids) <> 2
+              OR NOT (ids ? 'KULTO-261214-C002' AND ids ? 'KULTO-261214-C003')
+              OR EXISTS(SELECT 1 FROM public.kulto_kv WHERE key='kulto:order:KULTO-261214-C001')
+              OR (SELECT count(*) FROM public.kulto_kv WHERE key IN ('kulto:order:KULTO-261214-C002','kulto:order:KULTO-261214-C003')) <> 2 THEN
+              RAISE EXCEPTION 'Concurrent checkout or deletion corrupted the index';
+            END IF;
+          END $$;
+          SQL
