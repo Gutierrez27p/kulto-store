@@ -9080,7 +9080,7 @@ function AdminPhotoReview({products,onEdit,onSave}) {
     </>}
   </details>;
 }
-function AdminRolyPhotoLibrary({settings,onSaveSettings}) {
+function AdminRolyPhotoLibrary({settings,onSaveSettings,products=[],onSaveProductsBulk}) {
   const [ref,setRef]=useState("");
   const [code,setCode]=useState("");
   const [name,setName]=useState("");
@@ -9133,6 +9133,30 @@ function AdminRolyPhotoLibrary({settings,onSaveSettings}) {
       setFiles([]);setMsg("Importación guardada: "+groups.size+" colores, "+done+" fotografías.");
     }catch(e){setMsg(e.message||"Error de importación");}finally{setBusy(false);}
   };
+  const linkedTemplates=products.filter(p=>p.tags?.template===true && String(p.rolyModelCode||"")==="1067");
+  const templateUpdates=linkedTemplates.flatMap(p=>{
+    let changed=false;
+    const colors=(p.colors||[]).map(color=>{
+      const key="1067:"+String(rolyColorCode(color.name||""));
+      const entry=library[key];
+      if(!entry?.combined||!entry.frontImage||!entry.backImage||!entry.sleeveLeftImage||!entry.sleeveRightImage)return color;
+      const views=[entry.frontImage,entry.backImage,entry.sleeveLeftImage,entry.sleeveRightImage];
+      if(color.combined===true && color.frontImage===views[0] && color.backImage===views[1] && color.sleeveLeftImage===views[2] && color.sleeveRightImage===views[3] && JSON.stringify(color.images||[])===JSON.stringify(views))return color;
+      changed=true;
+      return {...color,combined:true,frontImage:views[0],backImage:views[1],sleeveLeftImage:views[2],sleeveRightImage:views[3],images:views};
+    });
+    return changed?[{...p,colors}]:[];
+  });
+  const applyTemplates=async()=>{
+    if(!onSaveProductsBulk||!templateUpdates.length)return;
+    if(!window.confirm("Actualizar las vistas de colores combinados en "+templateUpdates.length+" prendas base URBAN vinculadas? No se cambian tallas, precios ni stock."))return;
+    setBusy(true);setMsg("");
+    try{
+      const result=await onSaveProductsBulk(templateUpdates);
+      if(!result || typeof result.ok!=="number")throw Error("No se pudo confirmar el guardado de prendas");
+      setMsg(result.ok+" prendas base guardadas como borrador; "+(result.failed??0)+" errores. Publica el borrador para aplicar las vistas.");
+    }catch(e){setMsg(e.message||"Error al aplicar fotografías");}finally{setBusy(false);}
+  };
   const save=async()=>{
     if(!/^\d{3,8}$/.test(ref.trim())||!/^\d{1,8}$/.test(code.trim())||!name.trim()||!/^https:\/\//i.test(front)|| [back,left,right].some(v=>v&&!/^https:\/\//i.test(v.trim()))) {setMsg("Completa referencia, código, nombre y URL HTTPS frontal válida.");return;}
     setBusy(true);setMsg("");
@@ -9172,6 +9196,8 @@ function AdminRolyPhotoLibrary({settings,onSaveSettings}) {
     <button type="button" disabled={busy} onClick={save} className="block rounded-full p-2 my-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Guardar vistas</button>
     <label className="block text-xs my-2">Importar vistas autorizadas en lote (JSON)<textarea value={importText} onChange={e=>setImportText(e.target.value)} rows={5} className="block w-full rounded p-2" style={{background:"var(--ink-3)",color:"var(--bone)"}} placeholder='[{"model":"1067","code":"0155","name":"Blanco / Marino","hex":"#ffffff","frontImage":"https://…"}]' /></label>
     <button type="button" disabled={busy||!importText.trim()} onClick={importViews} className="rounded-full p-2 my-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Importar fotografías</button>
+    <p className="text-xs">URBAN 1067: {linkedTemplates.length} prendas base vinculadas; {templateUpdates.length} con vistas pendientes de actualizar. No se crean colores ni se cambian las fotos de productos con estampados.</p>
+    <button type="button" disabled={busy||!templateUpdates.length||!onSaveProductsBulk} onClick={applyTemplates} className="rounded-full p-2 my-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Aplicar vistas a prendas base vinculadas ({templateUpdates.length})</button>
     {msg&&<p role="status" className="text-xs">{msg}</p>}
     <div className="max-h-64 overflow-auto">{Object.entries(library).map(([k,v])=><div key={k} className="flex items-center gap-2 text-xs py-1"><img src={v.frontImage} loading="lazy" alt="" className="w-12 h-12 object-contain"/>{k} · {v.name}</div>)}</div>
   </details>;
@@ -18680,7 +18706,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
               <AdminProductForm settings={settings} categories={categories} groups={groups} onAddCategory={onAddCategory} onAddGroup={onAddGroup} savedColors={savedColors} onSaveColorToLibrary={onSaveColorToLibrary} onRemoveColorFromLibrary={onRemoveColorFromLibrary} onSave={async (p) => { const ok = await onSaveProduct(p); if (ok !== false) setEditingProduct(null); return ok; }} editing={editingProduct} onCancelEdit={() => setEditingProduct(null)} allProducts={sellableProducts} />
               <AdminGroupManager groups={groups} onRename={onRenameGroup} onDelete={onDeleteGroup} />
               <AdminPhotoReview products={products} onSave={onSaveProductVerbose} onEdit={p=>{setEditingProduct(p); window.scrollTo({top:0,behavior:"smooth"});}} />
-              <AdminRolyPhotoLibrary settings={settings} onSaveSettings={onSaveSettings} />
+              <AdminRolyPhotoLibrary settings={settings} onSaveSettings={onSaveSettings} products={products} onSaveProductsBulk={onSaveProductsBulk} />
               <AdminModelAvailability products={products} settings={settings} onSaveSettings={onSaveSettings} onSaveProductsBulk={onSaveProductsBulk} />
               <AdminCategoryManager categories={categories} onRename={onRenameCategory} onDelete={onDeleteCategory} onMergeAsType={onMergeCategoryAsType} />
             </div>
