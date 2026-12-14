@@ -22,3 +22,15 @@ test("rejects unsupported checkout, manipulated prices, private artwork and inva
  }
  assert.throws(()=>preparePrivateGuestOrder(input,[p],{...settings,checkoutDepositEnabled:true}));
 });
+
+test("trusted deposit is computed in cents, never from browser payment fields",()=>{
+ const a=preparePrivateGuestOrder({...input,payment:{amount:1,bizum:"untrusted"},paymentStatus:"pagado"},[p],{...settings,checkoutDepositEnabled:true,checkoutDepositPercent:50,payBizum:"600000001"});
+ assert.deepEqual(a.order.payment,{percent:50,amount:15,balance:15,immediate:false,bizum:"600000001",iban:"",holder:"",note:""});
+ assert.equal(a.order.paymentStatus,"pendiente");
+ const shipping={...input,deliveryMethod:"envio",address:{street:"Calle Mayor",city:"Madrid",state:"Madrid",postalCode:"28001",country:"España"},total:35};
+ const b=preparePrivateGuestOrder(shipping,[p],{...settings,checkoutDepositEnabled:true,checkoutDepositPercent:50});
+ assert.equal(b.order.payment.amount,17.5);
+ assert.equal(b.order.payment.immediate,true);
+ assert.equal(b.order.address.number,"");
+ assert.throws(()=>preparePrivateGuestOrder(input,[p],{...settings,checkoutDepositEnabled:true,checkoutDepositPercent:101}));
+});
