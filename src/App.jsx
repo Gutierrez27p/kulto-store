@@ -20544,11 +20544,36 @@ export default function App() {
   const [customersList, setCustomersList] = useState([]); // para el panel admin — todas las cuentas registradas
   // Si el mail de la cuenta logueada es el de ADMIN_EMAIL, "Mi cuenta" muestra
   // el panel de administrador en vez de la cuenta de cliente normal.
-  const isAdminAccount = !!customer && normalizeEmail(customer.email) === normalizeEmail(ADMIN_EMAIL);
+  const [verifiedOwner,setVerifiedOwner]=useState(false);
+  const isConfirmedOwner=(user)=>!!user?.id && !!user.email_confirmed_at && user.is_anonymous!==true && normalizeEmail(user.email)===normalizeEmail(ADMIN_EMAIL);
+  const isAdminAccount = verifiedOwner && !!customer && normalizeEmail(customer.email)===normalizeEmail(ADMIN_EMAIL);
+  // Never restore owner privileges from legacy browser sessions or KV metadata.
+  useEffect(()=>{
+    let active=true, generation=0, timer;
+    const sync=async()=>{
+      const current=++generation;
+      try{
+        const {data,error}=await supabase.auth.getUser();
+        if(!active||current!==generation)return;
+        const owner=!error&&isConfirmedOwner(data?.user);
+        setVerifiedOwner(owner);
+        if(owner)setCustomer(prev=>prev&&normalizeEmail(prev.email)===normalizeEmail(ADMIN_EMAIL)?prev:{email:data.user.email,name:"Administrador",emailVerified:true});
+        else setCustomer(prev=>prev&&normalizeEmail(prev.email)===normalizeEmail(ADMIN_EMAIL)?null:prev);
+      }catch{
+        if(active&&current===generation){setVerifiedOwner(false);setCustomer(prev=>prev&&normalizeEmail(prev.email)===normalizeEmail(ADMIN_EMAIL)?null:prev);}
+      }
+    };
+    void sync();
+    const {data}=supabase.auth.onAuthStateChange(()=>{
+      clearTimeout(timer);
+      timer=setTimeout(()=>{if(active)void sync();},0);
+    });
+    return()=>{active=false;clearTimeout(timer);data?.subscription?.unsubscribe();};
+  },[]);
   // Cuenta de cliente a la que el dueño le dio acceso limitado al panel (ver
   // AdminCustomers → "Permisos"). Nunca puede ser el propio ADMIN_EMAIL — ese
   // ya entra como dueño con todo el acceso más arriba.
-  const isSubAdminAccount = !!customer && !isAdminAccount && Array.isArray(customer.adminPermissions) && customer.adminPermissions.length > 0;
+  const isSubAdminAccount = false; // Legacy KV permissions are not trusted. Re-provision subadmins before enabling.
   const hasAdminAccess = isAdminAccount || isSubAdminAccount;
   const adminPermissionsForAccount = isAdminAccount ? ADMIN_TAB_KEYS : (customer?.adminPermissions || []);
   // Para no correr la migración de fotos viejas más de una vez por sesión
@@ -20639,8 +20664,8 @@ export default function App() {
           timeout,
         ]);
         if (cancelled) return;
-        if (customerSessionEmail) {
-          loadCustomer(customerSessionEmail).then((c) => { if (c) setCustomer(c); });
+        if (customerSessionEmail && normalizeEmail(customerSessionEmail)!==normalizeEmail(ADMIN_EMAIL)) {
+          loadCustomer(customerSessionEmail).then((c) => { if (c) setCustomer(prev=>prev&&normalizeEmail(prev.email)===normalizeEmail(ADMIN_EMAIL)?prev:c); });
         }
         setProducts(prods);
         setCategories(cats);
@@ -21477,6 +21502,20 @@ export default function App() {
 
   const handleLoginCustomer = async ({ email, password }) => {
     const norm = normalizeEmail(email);
+    if(norm===normalizeEmail(ADMIN_EMAIL)){
+      // The owner password is verified by Supabase Auth, not the public KV row.
+      const {error}=await supabase.auth.signInWithPassword({email:norm,password});
+      if(error)return {ok:false,error:"No se pudo iniciar sesión de propietario en Supabase Auth."};
+      const verified=await supabase.auth.getUser();
+      if(verified.error||!isConfirmedOwner(verified.data?.user)){
+        await supabase.auth.signOut();
+        return {ok:false,error:"La cuenta propietaria no está verificada."};
+      }
+      await storageDelete("kulto:customer-session",false);
+      setVerifiedOwner(true);
+      setCustomer({email:verified.data.user.email,name:"Administrador",emailVerified:true});
+      return {ok:true};
+    }
     const existing = await loadCustomer(norm);
     if (!existing) return { ok: false, error: "No encontramos una cuenta con ese email." };
     const passwordHash = await hashPassword(password);
@@ -21492,6 +21531,8 @@ export default function App() {
   };
 
   const handleLogoutCustomer = async () => {
+    setVerifiedOwner(false);
+    if(customer&&normalizeEmail(customer.email)===normalizeEmail(ADMIN_EMAIL)){try{await supabase.auth.signOut();}catch{/* local gate remains closed */}}
     await storageDelete("kulto:customer-session", false);
     setCustomer(null);
   };
