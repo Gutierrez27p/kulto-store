@@ -64,3 +64,34 @@ jobs:
             END IF;
           END $$;
           SQL
+      - name: Exercise concurrent deletion and checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 <<'SQL' &
+          BEGIN;
+          SELECT public.kulto_remove_order_atomic('KULTO-261214-C001');
+          SELECT pg_sleep(3);
+          COMMIT;
+          SQL
+          first=$!
+          sleep 1
+          psql -v ON_ERROR_STOP=1 <<'SQL' &
+          SELECT public.kulto_persist_order_atomic('{"id":"KULTO-261214-C003","items":[{"qty":3}]}'::jsonb);
+          SQL
+          second=$!
+          wait "$first"
+          wait "$second"
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE ids jsonb;
+          BEGIN
+            SELECT value::jsonb INTO ids FROM public.kulto_kv WHERE key='kulto:order-index';
+            IF ids IS NULL OR jsonb_array_length(ids) <> 2
+              OR NOT (ids ? 'KULTO-261214-C002' AND ids ? 'KULTO-261214-C003')
+              OR EXISTS(SELECT 1 FROM public.kulto_kv WHERE key='kulto:order:KULTO-261214-C001')
+              OR (SELECT count(*) FROM public.kulto_kv WHERE key IN ('kulto:order:KULTO-261214-C002','kulto:order:KULTO-261214-C003')) <> 2 THEN
+              RAISE EXCEPTION 'Concurrent checkout or deletion corrupted the index';
+            END IF;
+          END $$;
+          SQL
