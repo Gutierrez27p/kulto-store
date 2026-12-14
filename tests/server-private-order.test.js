@@ -34,3 +34,22 @@ test("trusted deposit is computed in cents, never from browser payment fields",(
  assert.equal(b.order.address.number,"");
  assert.throws(()=>preparePrivateGuestOrder(input,[p],{...settings,checkoutDepositEnabled:true,checkoutDepositPercent:101}));
 });
+
+test("public guest coupon discounts only eligible garments and deposit uses discounted total",()=>{
+ const sale={...p,id:"sale",tags:{oferta:true},salePrice:10};
+ const promo={code:"INVITADO",active:true,type:"percent",value:20,minSubtotal:0,maxUses:0};
+ const q={...input,items:[...input.items,{productId:"sale",size:"M",colorName:"01 Blanco",qty:1,unitPrice:10}],promoCode:" invitado ",total:34,promoDiscount:100};
+ const result=preparePrivateGuestOrder(q,[p,sale],{...settings,promoCodes:[promo],checkoutDepositEnabled:true,checkoutDepositPercent:50});
+ assert.equal(result.order.promoDiscount,6);
+ assert.equal(result.order.total,34);
+ assert.equal(result.order.payment.amount,17);
+ assert.throws(()=>preparePrivateGuestOrder({...q,total:1},[p,sale],{...settings,promoCodes:[promo]}));
+ assert.throws(()=>preparePrivateGuestOrder(q,[p,sale],{...settings,promoCodes:[{...promo,maxUses:1}]}));
+ assert.throws(()=>preparePrivateGuestOrder(q,[p,sale],{...settings,promoCodes:[{...promo,perCustomerOnce:true}]}));
+});
+test("guest free shipping code is calculated from trusted settings",()=>{
+ const q={...input,deliveryMethod:"envio",address:{street:"Calle Mayor",city:"Madrid",state:"Madrid",postalCode:"28001",country:"España"},promoCode:"ENVIO",total:30};
+ const a=preparePrivateGuestOrder(q,[p],{...settings,promoCodes:[{code:"ENVIO",type:"freeShipping",active:true}]});
+ assert.equal(a.order.shippingCost,0);
+ assert.equal(a.order.promoFreeShipping,true);
+});
