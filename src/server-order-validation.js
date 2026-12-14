@@ -21,7 +21,11 @@ export function validateOrderLines(items, products, settings = {}) {
     const restricted = /^niñ[oa]\s/i.test(item.size || "") ? p.kidColors : /^mujer\s/i.test(item.size || "") ? p.womanColors : [];
     if (color && Array.isArray(restricted) && restricted.length && !restricted.includes(color.name)) throw Error("Color no disponible para esta talla");
     // Templates and custom pricing require a separate server-side policy.
-    if (p.tags?.template || item.designName || item.designImage) throw Error("Personalización requiere validación específica");
+    if (p.tags?.template || item.designImage) throw Error("Personalización requiere validación específica");
+    // Only catalog-owned preset names are accepted here. Custom uploads and
+    // service fees remain blocked until their own trusted policy is integrated.
+    const preset = item.designName == null ? null : (Array.isArray(p.designs) ? p.designs.find(d => typeof d?.name === "string" && d.name === item.designName) : null);
+    if (item.designName != null && !preset) throw Error("Diseño no disponible");
     const price = Number(p.tags?.oferta && p.salePrice ? p.salePrice : p.price);
     if (!Number.isFinite(price) || price < 0 || p.price == null) throw Error("Precio inválido");
     const cents = Math.round(price * 100);
@@ -32,7 +36,7 @@ export function validateOrderLines(items, products, settings = {}) {
     if (!Number.isFinite(Number(p.stock)) || qty > Number(p.stock)) throw Error("Stock insuficiente");
     subtotalCents += cents * item.qty;
     if (!Number.isSafeInteger(subtotalCents)) throw Error("Importe inválido");
-    return { productId:p.id, name:p.name, size:item.size || null, colorName:color?.name || "Único", qty:item.qty, unitPrice:cents/100 };
+    return { productId:p.id, name:p.name, size:item.size || null, colorName:color?.name || "Único", qty:item.qty, designName:preset?.name || null, unitPrice:cents/100 };
   });
   return { lines, subtotalCents };
 }
