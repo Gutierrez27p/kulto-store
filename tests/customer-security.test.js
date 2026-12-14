@@ -18,25 +18,35 @@ test("legacy six-digit codes use cryptographically strong randomness", () => {
   }
 });
 
-test("reserved administrator email cannot be registered directly by visitors", () => {
+test("legacy visitor registration, verification and reset are closed during containment", () => {
   const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
-  const start = app.indexOf("const handleRegisterCustomer =");
-  const end = app.indexOf("const handleVerifyEmail =", start);
-  assert.ok(start >= 0 && end > start);
-  const registration = app.slice(start, end);
-  assert.match(registration, /if \(norm === normalizeEmail\(ADMIN_EMAIL\)\)/);
-  assert.match(registration, /Esta dirección está reservada/);
-  assert.doesNotMatch(registration, /const adminRecord/);
-  assert.doesNotMatch(registration, /emailVerified:\s*true/);
+  const handlers = ["handleRegisterCustomer","handleVerifyEmail","handleResendVerification","handleRequestPasswordReset","handleResetPassword"];
+  for (const name of handlers) {
+    const start = app.indexOf("const "+name+" =");
+    assert.ok(start >= 0, name);
+    const end = app.indexOf("\n  const ",start+1);
+    const handler = app.slice(start,end);
+    assert.match(handler,/return \{ok:false,error:/,name);
+    assert.doesNotMatch(handler,/persistCustomer\(|storageSet\(|setCustomer\(|sendEmail\(/,name);
+  }
+  const login=app.slice(app.indexOf("const handleLoginCustomer ="),app.indexOf("const handleLogoutCustomer ="));
+  assert.match(login,/supabase\.auth\.signInWithPassword/);
+  assert.match(login,/supabase\.auth\.getUser/);
+  assert.match(login,/isConfirmedOwner/);
+  assert.doesNotMatch(login,/loadCustomer\(|hashPassword\(/);
 });
-
-test("legacy account confirmation and reset use secure codes", () => {
+test("checkout refuses to confirm unpersisted orders and keeps retry identity", () => {
   const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
-  const flows = app.slice(app.indexOf("const issueAndSendVerification ="), app.indexOf("const handleLoginCustomer ="));
-  assert.equal(flows.split("secureSixDigitCode()").length - 1, 2);
-  assert.doesNotMatch(flows, /Math\.random\(\)/);
+  const persistence = app.slice(app.indexOf("async function persistOrder("),app.indexOf("async function updateOrder("));
+  assert.match(persistence,/if \(!saved\.ok\) throw/);
+  assert.match(persistence,/if \(!indexed\.ok\) throw/);
+  const checkout=app.slice(app.indexOf("const handleCheckout ="),app.indexOf("const handleSaveProduct ="));
+  assert.match(checkout,/checkoutLock\.current/);
+  assert.match(checkout,/pendingOrderRef\.current/);
+  assert.match(checkout,/Tu carrito se conserva/);
+  assert.ok(checkout.indexOf("await persistOrder(order)") < checkout.indexOf("sendEmail({"));
+  assert.ok(checkout.indexOf("await persistOrder(order)") < checkout.indexOf("setCart([])"));
 });
-
 test("email templates escape contact, customer, and product fields", () => {
   const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
   const emails = app.slice(app.indexOf("function emailShell("), app.indexOf("// Calls the serverless function in /api/analyze-product.js"));
