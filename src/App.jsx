@@ -8992,7 +8992,7 @@ function AdminPhotoReview({products,onEdit,onSave}) {
           }
           const replace=v=>replacements.get(v)||v;
           const colors=(p.colors||[]).map(c=>({...c,images:(c.images||[]).map(replace),...Object.fromEntries(["image","frontImage","backImage","sleeveLeftImage","sleeveRightImage"].filter(k=>replacements.has(c[k])).map(k=>[k,replace(c[k])]))}));
-          const result=await onSave({...p,photoPool:(p.photoPool||[]).map(replace),colors,photoCorrectionHistory:[...(p.photoCorrectionHistory||[]),...Array.from(replacements,([original,corrected])=>({original,corrected}))]});
+          const result=await onSave({...p,photoPool:(p.photoPool||[]).map(replace),cardImage:replace(p.cardImage),colors,photoCorrectionHistory:[...(p.photoCorrectionHistory||[]),...Array.from(replacements,([original,corrected])=>({original,corrected}))]});
           if(!result?.ok)throw Error("No se guardó el producto");
           ok++;setSelected(prev=>({...prev,[p.id]:[]}));
         }catch(e){failed++;}
@@ -9601,16 +9601,17 @@ function AdminProductForm({ settings, categories, groups, onAddCategory, onAddGr
       if (!next) throw Error("No se pudo guardar la nueva imagen.");
       const replace = v => v === marginPhoto ? next : v;
       const replaceColor = c => ({ ...c, images: (c.images || []).map(replace), ...Object.fromEntries(["image","frontImage","backImage","sleeveLeftImage","sleeveRightImage"].filter(k => c[k] === marginPhoto).map(k => [k,next])) });
-      setDraft(d => ({...d, photoPool: d.photoPool.map(replace), colors: d.colors.map(replaceColor), photoCorrectionHistory: [...(d.photoCorrectionHistory || []), {original: marginPhoto, corrected: next}]}));
+      setDraft(d => ({...d, photoPool: (d.photoPool || []).map(replace), cardImage:replace(d.cardImage), colors: (d.colors || []).map(replaceColor), photoCorrectionHistory: [...(d.photoCorrectionHistory || []), {original: marginPhoto, corrected: next}]}));
       setColorDraft(replaceColor);
       setMarginPhoto(null);
     } catch (e) { setMarginError(e.message || "No se pudo editar la foto."); }
     finally { setMarginBusy(false); }
   };
   const restoreMarginCrop = (entry) => {
+    if (!window.confirm("¿Restaurar esta versión anterior de la fotografía? Guarda el producto para conservar el cambio.")) return;
     const replace = v => v === entry.corrected ? entry.original : v;
     const replaceColor = c => ({...c, images: (c.images || []).map(replace), ...Object.fromEntries(["image","frontImage","backImage","sleeveLeftImage","sleeveRightImage"].filter(k => c[k] === entry.corrected).map(k => [k,entry.original]))});
-    setDraft(d => ({...d, photoPool: d.photoPool.map(replace), colors: d.colors.map(replaceColor), photoCorrectionHistory: (d.photoCorrectionHistory || []).filter(x => x.corrected !== entry.corrected)}));
+    setDraft(d => ({...d, photoPool: (d.photoPool || []).map(replace), cardImage:replace(d.cardImage), colors: (d.colors || []).map(replaceColor), photoCorrectionHistory: (d.photoCorrectionHistory || []).filter(x => x.corrected !== entry.corrected)}));
     setColorDraft(replaceColor);
   };
 
@@ -10867,7 +10868,7 @@ function AdminProductForm({ settings, categories, groups, onAddCategory, onAddGr
       )}
 
 
-      {(draft.photoCorrectionHistory || []).slice().reverse().map((entry,i) => <button key={i} type="button" onClick={() => restoreMarginCrop(entry)} className="kulto-btn text-xs" style={{color:"var(--sun)"}}>Restaurar foto original {i+1}</button>)}
+      {(draft.photoCorrectionHistory || []).slice().reverse().filter(entry => [draft.cardImage,...(draft.photoPool || []),...(draft.colors || []).flatMap(c=>[c.image,c.frontImage,c.backImage,c.sleeveLeftImage,c.sleeveRightImage,...(c.images || [])])].includes(entry.corrected)).map((entry,i) => <div key={i} className="flex items-center gap-2"><img src={entry.original} alt="Versión anterior" className="w-12 h-12 object-contain"/><button type="button" onClick={() => restoreMarginCrop(entry)} className="kulto-btn text-xs" style={{color:"var(--sun)"}}>Restaurar versión anterior {i+1}</button></div>)}
       {marginPhoto && <div role="dialog" aria-modal="true" className="fixed inset-0 z-[9999] flex items-center justify-center p-4" style={{background:"rgba(0,0,0,.8)"}}>
         <div className="rounded-2xl p-4 w-full max-w-lg flex flex-col gap-3 max-h-[90vh] overflow-auto" style={{background:"var(--ink-2)",color:"var(--bone)"}}>
           <h3 className="font-semibold">Ajustar márgenes de fotografía</h3>
