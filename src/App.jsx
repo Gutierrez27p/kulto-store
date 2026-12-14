@@ -7596,11 +7596,19 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
 // falsos o mal escritos. El código lo genera y lo comprueba el servidor
 // (api/verify-email.js): nunca viaja al navegador.
 const VERIFIED_EMAIL_KEY = "kulto:checkout-verified-email";
-function getVerifiedCheckoutEmail() {
-  try { return sessionStorage.getItem(VERIFIED_EMAIL_KEY) || ""; } catch { return ""; }
+let checkoutProofMemory = null;
+function getCheckoutProof(email) {
+  let record = checkoutProofMemory;
+  if (!record) {
+    try { record = JSON.parse(sessionStorage.getItem(VERIFIED_EMAIL_KEY) || "null"); } catch { return ""; }
+  }
+  if (!record || record.email !== normalizeEmail(email) || typeof record.proof !== "string") return "";
+  const exp = Number(record.proof.split(".")[0]);
+  return Number.isSafeInteger(exp) && exp > Date.now() ? record.proof : "";
 }
-function setVerifiedCheckoutEmail(email) {
-  try { sessionStorage.setItem(VERIFIED_EMAIL_KEY, normalizeEmail(email)); } catch { /* sin storage: se pedirá de nuevo */ }
+function setVerifiedCheckoutEmail(email, proof) {
+  checkoutProofMemory = {email:normalizeEmail(email),proof};
+  try { sessionStorage.setItem(VERIFIED_EMAIL_KEY, JSON.stringify(checkoutProofMemory)); } catch { /* memory fallback */ }
 }
 // Un cliente con cuenta ya confirmada que compra con ese mismo mail no tiene
 // que volver a verificarlo.
@@ -7608,7 +7616,7 @@ function isCheckoutEmailVerified(email, customer) {
   const e = normalizeEmail(email);
   if (!e) return false;
   if (customer && customer.emailVerified !== false && normalizeEmail(customer.email) === e) return true;
-  return getVerifiedCheckoutEmail() === e;
+  return !!getCheckoutProof(e);
 }
 async function requestCheckoutCode(email, name, storeName) {
   try {
@@ -7632,7 +7640,7 @@ async function checkCheckoutCode(email, code, token) {
       body: JSON.stringify({ action: "check", email, code, token }),
     });
     const data = await res.json().catch(() => ({}));
-    return data.ok ? { ok: true } : { ok: false, error: data.error || "El código no es correcto." };
+    return data.ok && typeof data.checkoutProof === "string" ? { ok: true, checkoutProof: data.checkoutProof } : { ok: false, error: data.error || "No se pudo confirmar el correo. Solicita un código nuevo." };
   } catch {
     return { ok: false, error: "No se pudo conectar con el servidor." };
   }
@@ -7690,7 +7698,7 @@ function CartDrawer({ themeMode, cart, products, onClose, onUpdateQty, onRemove,
     setVerify((v) => ({ ...v, busy: true, error: "" }));
     const r = await checkCheckoutCode(normalizeEmail(customerEmail), verify.code.trim(), verify.token);
     if (!r.ok) { setVerify((v) => ({ ...v, busy: false, error: r.error })); return; }
-    setVerifiedCheckoutEmail(customerEmail);
+    setVerifiedCheckoutEmail(customerEmail, r.checkoutProof);
     const args = verify.args;
     setVerify(null);
     onCheckout(args);
