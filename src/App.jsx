@@ -3063,11 +3063,17 @@ async function loadOrders() {
 }
 
 async function persistOrder(order) {
-  await storageSet(`kulto:order:${order.id}`, JSON.stringify(order), true);
-  const idxRaw = await storageGet("kulto:order-index", true);
-  let ids = idxRaw ? JSON.parse(idxRaw) : [];
-  ids.unshift(order.id);
-  await storageSet("kulto:order-index", JSON.stringify(ids), true);
+  const saved = await storageSetVerbose(`kulto:order:${order.id}`, JSON.stringify(order), true);
+  if (!saved.ok) throw Error("No se pudo guardar el pedido.");
+  // A failed read must never be treated as an empty index.
+  const {data,error} = await queueKvRead(() => supabase.from(KV_TABLE).select("value").eq("key","kulto:order-index").maybeSingle());
+  if (error) throw Error("No se pudo leer el índice de pedidos.");
+  const ids = data ? JSON.parse(data.value) : [];
+  if (!Array.isArray(ids)) throw Error("Índice de pedidos inválido.");
+  if (!ids.includes(order.id)) {
+    const indexed = await storageSetVerbose("kulto:order-index", JSON.stringify([order.id,...ids]), true);
+    if (!indexed.ok) throw Error("No se pudo registrar el pedido en el índice.");
+  }
 }
 
 async function updateOrder(order) {
@@ -20461,6 +20467,8 @@ export default function App() {
   const [deliveryMethod, setDeliveryMethod] = useState("recogida");
   const [address, setAddress] = useState(EMPTY_ADDRESS);
   const [sending, setSending] = useState(false);
+  const checkoutLock = useRef(false);
+  const pendingOrderRef = useRef(null);
   const [confirmedOrderId, setConfirmedOrderId] = useState(null);
   const [confirmedHasCustom, setConfirmedHasCustom] = useState(false);
   const [confirmedIsLocal, setConfirmedIsLocal] = useState(false);
@@ -20811,7 +20819,10 @@ export default function App() {
     if (cart.length === 0) return;
     if (cart.some(invalidCartVariant)) { window.alert("Hay combinaciones de talla y color no disponibles. Revisa tu carrito antes de continuar."); return; }
     // Nunca se registra un pedido con un mail sin confirmar (ver CartDrawer).
-    if (!isCheckoutEmailVerified(customerEmail, customer)) return;
+    if (!isCheckoutEmailVerified(customerEmail, customer) || checkoutLock.current) return;
+    checkoutLock.current = true;
+    setSending(true);
+    try {
     // Revalidate ALL discounts against the current basket, not a snapshot
     // from before email verification or a cart update. Promotional items
     // can never receive a welcome or rewards/coupon discount.
@@ -20877,11 +20888,25 @@ export default function App() {
     // depender del navegador ni del celular de nadie. WhatsApp queda como una
     // opción más para el cliente (ver botón en la pantalla de confirmación),
     // nunca como un paso obligatorio para que el pedido quede registrado.
+    const fingerprint = JSON.stringify({items:order.items,customerEmail:order.customerEmail,customerName:order.customerName,customerPhone:order.customerPhone,comment:order.comment,deliveryMethod:order.deliveryMethod,address:order.address,total:order.total,promoCode:order.promoCode});
+    if (pendingOrderRef.current && pendingOrderRef.current.fingerprint !== fingerprint) {
+      window.alert("Hay un pedido anterior pendiente de verificar. Conserva los datos originales y vuelve a intentar, o contacta con KULTO indicando "+pendingOrderRef.current.order.id+".");
+      return;
+    }
+    if (pendingOrderRef.current) {
+      Object.assign(order,pendingOrderRef.current.order);
+    } else {
+      pendingOrderRef.current = {fingerprint,order:{...order}};
+    }
     try {
       await persistOrder(order);
     } catch {
-      try { await persistOrder(order); } catch { /* seguimos igual — el mail de aviso de abajo es el otro respaldo */ }
+      try { await persistOrder(order); } catch {
+        window.alert("No hemos podido confirmar el guardado del pedido "+order.id+". Tu carrito se conserva. Reintenta sin cambiar los datos; no realices ningún pago todavía.");
+        return;
+      }
     }
+    pendingOrderRef.current = null;
     sendEmail({
       to: ADMIN_EMAIL,
       subject: `Nuevo pedido ${order.id}`,
@@ -20939,6 +20964,8 @@ export default function App() {
     setConfirmedPayment(order.payment || null);
     setConfirmedOrderId(order.id);
     setConfirmedHasCustom(order.items.some((it) => it.designName?.startsWith("Personalizado")));
+    } catch (e) { window.alert("No se pudo completar la compra. Si tienes dudas, contacta con KULTO antes de realizar un pago."); }
+    finally { checkoutLock.current = false; setSending(false); }
   };
 
   const handleSaveProduct = async (product) => {
