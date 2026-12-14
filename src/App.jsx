@@ -2979,11 +2979,17 @@ async function loadOrders() {
 }
 
 async function persistOrder(order) {
-  await storageSet(`kulto:order:${order.id}`, JSON.stringify(order), true);
-  const idxRaw = await storageGet("kulto:order-index", true);
-  let ids = idxRaw ? JSON.parse(idxRaw) : [];
-  ids.unshift(order.id);
-  await storageSet("kulto:order-index", JSON.stringify(ids), true);
+  const saved = await storageSetVerbose(`kulto:order:${order.id}`, JSON.stringify(order), true);
+  if (!saved.ok) throw Error("No se pudo guardar el pedido.");
+  // A failed read must never be treated as an empty index.
+  const {data,error} = await queueKvRead(() => supabase.from(KV_TABLE).select("value").eq("key","kulto:order-index").maybeSingle());
+  if (error) throw Error("No se pudo leer el índice de pedidos.");
+  const ids = data ? JSON.parse(data.value) : [];
+  if (!Array.isArray(ids)) throw Error("Índice de pedidos inválido.");
+  if (!ids.includes(order.id)) {
+    const indexed = await storageSetVerbose("kulto:order-index", JSON.stringify([order.id,...ids]), true);
+    if (!indexed.ok) throw Error("No se pudo registrar el pedido en el índice.");
+  }
 }
 
 async function updateOrder(order) {
@@ -19984,6 +19990,8 @@ export default function App() {
   const [deliveryMethod, setDeliveryMethod] = useState("recogida");
   const [address, setAddress] = useState(EMPTY_ADDRESS);
   const [sending, setSending] = useState(false);
+  const checkoutLock = useRef(false);
+  const pendingOrderRef = useRef(null);
   const [confirmedOrderId, setConfirmedOrderId] = useState(null);
   const [confirmedHasCustom, setConfirmedHasCustom] = useState(false);
   const [confirmedIsLocal, setConfirmedIsLocal] = useState(false);
@@ -20116,9 +20124,7 @@ export default function App() {
           timeout,
         ]);
         if (cancelled) return;
-        if (customerSessionEmail && normalizeEmail(customerSessionEmail)!==normalizeEmail(ADMIN_EMAIL)) {
-          loadCustomer(customerSessionEmail).then((c) => { if (c) setCustomer(prev=>prev&&normalizeEmail(prev.email)===normalizeEmail(ADMIN_EMAIL)?prev:c); });
-        }
+        // Legacy local email is not an authenticated customer session.
         setProducts(prods);
         setCategories(cats);
         setGroups(grps);
@@ -20345,7 +20351,10 @@ export default function App() {
   const handleCheckout = async ({ subtotal, shippingCost, total, discountAmount = 0, itemCount = 0, promo = null, seasonalPromotion = null }) => {
     if (cart.length === 0) return;
     // Nunca se registra un pedido con un mail sin confirmar (ver CartDrawer).
-    if (!isCheckoutEmailVerified(customerEmail, customer)) return;
+    if (!isCheckoutEmailVerified(customerEmail, customer) || checkoutLock.current) return;
+    checkoutLock.current = true;
+    setSending(true);
+    try {
     // Revalidate ALL discounts against the current basket, not a snapshot
     // from before email verification or a cart update. Promotional items
     // can never receive a welcome or rewards/coupon discount.
@@ -20411,11 +20420,25 @@ export default function App() {
     // depender del navegador ni del celular de nadie. WhatsApp queda como una
     // opción más para el cliente (ver botón en la pantalla de confirmación),
     // nunca como un paso obligatorio para que el pedido quede registrado.
+    const fingerprint = JSON.stringify({items:order.items,customerEmail:order.customerEmail,customerName:order.customerName,customerPhone:order.customerPhone,comment:order.comment,deliveryMethod:order.deliveryMethod,address:order.address,total:order.total,promoCode:order.promoCode});
+    if (pendingOrderRef.current && pendingOrderRef.current.fingerprint !== fingerprint) {
+      window.alert("Hay un pedido anterior pendiente de verificar. Conserva los datos originales y vuelve a intentar, o contacta con KULTO indicando "+pendingOrderRef.current.order.id+".");
+      return;
+    }
+    if (pendingOrderRef.current) {
+      Object.assign(order,pendingOrderRef.current.order);
+    } else {
+      pendingOrderRef.current = {fingerprint,order:{...order}};
+    }
     try {
       await persistOrder(order);
     } catch {
-      try { await persistOrder(order); } catch { /* seguimos igual — el mail de aviso de abajo es el otro respaldo */ }
+      try { await persistOrder(order); } catch {
+        window.alert("No hemos podido confirmar el guardado del pedido "+order.id+". Tu carrito se conserva. Reintenta sin cambiar los datos; no realices ningún pago todavía.");
+        return;
+      }
     }
+    pendingOrderRef.current = null;
     sendEmail({
       to: ADMIN_EMAIL,
       subject: `Nuevo pedido ${order.id}`,
@@ -20473,6 +20496,8 @@ export default function App() {
     setConfirmedPayment(order.payment || null);
     setConfirmedOrderId(order.id);
     setConfirmedHasCustom(order.items.some((it) => it.designName?.startsWith("Personalizado")));
+    } catch { window.alert("No hemos podido completar el pedido. Conserva el carrito y contacta con KULTO antes de pagar."); }
+    finally { checkoutLock.current=false; setSending(false); }
   };
 
   const handleSaveProduct = async (product) => {
@@ -20819,105 +20844,15 @@ export default function App() {
     return { record: updated, emailSent: emailResult.ok, emailError: emailResult.error };
   };
 
-  const handleRegisterCustomer = async ({ name, email, password, instagram = "" }) => {
-    const norm = normalizeEmail(email);
-    if (norm === normalizeEmail(ADMIN_EMAIL)) {
-      return { ok: false, error: "Esta dirección está reservada. Si ya tenés una cuenta de administrador, iniciá sesión." };
-    }
-    const existing = await loadCustomer(norm);
-    if (existing) return { ok: false, error: "Ya existe una cuenta con ese email — probá iniciar sesión." };
-    const passwordHash = await hashPassword(password);
-    const record = { id: genId("cu"), name: name.trim(), email: norm, passwordHash, points: 0, firstDiscountUsed: false, createdAt: Date.now() };
-    // Usuario de Instagram opcional: queda "pendiente" hasta que el dueño lo
-    // confirme en Clientes (ver handleClaimInstagram).
-    const igHandle = normalizeIgHandle(instagram);
-    if (igHandle && settings?.instagramDiscountEnabled) {
-      if (!/^[a-z0-9._]{1,30}$/.test(igHandle)) return { ok: false, error: "El usuario de Instagram no parece válido (ej: @tuusuario). Podés dejarlo vacío." };
-      record.instagramHandle = igHandle;
-      record.instagramStatus = "pending";
-      record.instagramClaimedAt = new Date().toISOString();
-      sendEmail({
-        to: ADMIN_EMAIL,
-        subject: `Instagram para verificar: @${igHandle}`,
-        html: emailShell(settings?.logoText || "Kulto", `<p style="margin:0 0 8px;">${escapeEmailHtml(record.name || record.email)} se registró y dice que sigue la cuenta en Instagram como <strong>@${escapeEmailHtml(igHandle)}</strong>.</p><p style="margin:0;color:#a9a2b0;font-size:13px;">Entrá al panel → Clientes y tocá «Confirmar que nos sigue» (o «No me sigue») para darle su descuento.</p>`),
-      }).catch(() => { /* el aviso es un extra */ });
-    }
-    const { emailSent, emailError } = await issueAndSendVerification(record);
-    return {
-      ok: true,
-      needsVerification: true,
-      email: norm,
-      error: emailSent ? "" : `Creamos tu cuenta pero no pudimos mandarte el mail de confirmación (${emailError || "revisá la config del servidor"}). Probá "Reenviar código" en un rato.`,
-    };
-  };
+  const handleRegisterCustomer = async () => { return {ok:false,error:"El registro y acceso de clientes están temporalmente en mantenimiento por seguridad. Puedes comprar sin crear cuenta."}; };
 
-  const handleVerifyEmail = async ({ email, code }) => {
-    const norm = normalizeEmail(email);
-    const existing = await loadCustomer(norm);
-    if (!existing) return { ok: false, error: "No encontramos esa cuenta." };
-    if (existing.emailVerified !== false) {
-      await storageSet("kulto:customer-session", norm, false);
-      setCustomer(existing);
-      return { ok: true };
-    }
-    if (!existing.verificationCode || (existing.verificationExpires || 0) < Date.now()) {
-      return { ok: false, error: "El código venció. Pedí uno nuevo con \"Reenviar código\"." };
-    }
-    if (existing.verificationCode !== code.trim()) {
-      return { ok: false, error: "El código no es correcto." };
-    }
-    const updated = { ...existing, emailVerified: true, verificationCode: null, verificationExpires: null };
-    await persistCustomer(updated);
-    await storageSet("kulto:customer-session", norm, false);
-    setCustomer(updated);
-    return { ok: true };
-  };
+  const handleVerifyEmail = async () => { return {ok:false,error:"El registro y acceso de clientes están temporalmente en mantenimiento por seguridad. Puedes comprar sin crear cuenta."}; };
 
-  const handleResendVerification = async ({ email }) => {
-    const norm = normalizeEmail(email);
-    const existing = await loadCustomer(norm);
-    if (!existing) return { ok: false, error: "No encontramos esa cuenta." };
-    const { emailSent, emailError } = await issueAndSendVerification(existing);
-    return emailSent ? { ok: true } : { ok: false, error: emailError || "No se pudo enviar el mail." };
-  };
+  const handleResendVerification = async () => { return {ok:false,error:"El registro y acceso de clientes están temporalmente en mantenimiento por seguridad. Puedes comprar sin crear cuenta."}; };
 
-  // "Olvidé mi contraseña": mismo mecanismo que la verificación de mail (un
-  // código de 6 dígitos que vence a los 15 minutos), pero guardado aparte
-  // (resetCode/resetExpires) para no pisar un código de verificación de mail
-  // pendiente si el cliente todavía no confirmó la cuenta.
-  const handleRequestPasswordReset = async ({ email }) => {
-    const norm = normalizeEmail(email);
-    const existing = await loadCustomer(norm);
-    if (!existing) return { ok: false, error: "No encontramos una cuenta con ese email." };
-    const code = secureSixDigitCode();
-    const updated = { ...existing, resetCode: code, resetExpires: Date.now() + 15 * 60 * 1000 };
-    await persistCustomer(updated);
-    const emailResult = await sendEmail({
-      to: updated.email,
-      subject: `Recuperar tu contraseña en ${settings?.logoText || "Kulto"}`,
-      html: buildPasswordResetEmailHtml(updated.name, code, settings, updated.email),
-    });
-    if (!emailResult.ok) return { ok: false, error: `No pudimos mandarte el mail (${emailResult.error || "revisá la config del servidor"}).` };
-    return { ok: true };
-  };
+  const handleRequestPasswordReset = async () => { return {ok:false,error:"El registro y acceso de clientes están temporalmente en mantenimiento por seguridad. Puedes comprar sin crear cuenta."}; };
 
-  const handleResetPassword = async ({ email, code, newPassword }) => {
-    const norm = normalizeEmail(email);
-    const existing = await loadCustomer(norm);
-    if (!existing) return { ok: false, error: "No encontramos esa cuenta." };
-    if (!existing.resetCode || (existing.resetExpires || 0) < Date.now()) {
-      return { ok: false, error: "El código venció. Pedí uno nuevo con \"Reenviar código\"." };
-    }
-    if (existing.resetCode !== code.trim()) {
-      return { ok: false, error: "El código no es correcto." };
-    }
-    const passwordHash = await hashPassword(newPassword);
-    const updated = { ...existing, passwordHash, resetCode: null, resetExpires: null, emailVerified: true };
-    await persistCustomer(updated);
-    await storageSet("kulto:customer-session", norm, false);
-    setCustomer(updated);
-    return { ok: true };
-  };
+  const handleResetPassword = async () => { return {ok:false,error:"El registro y acceso de clientes están temporalmente en mantenimiento por seguridad. Puedes comprar sin crear cuenta."}; };
 
   const handleLoginCustomer = async ({ email, password }) => {
     const norm = normalizeEmail(email);
@@ -20935,18 +20870,7 @@ export default function App() {
       setCustomer({email:verified.data.user.email,name:"Administrador",emailVerified:true});
       return {ok:true};
     }
-    const existing = await loadCustomer(norm);
-    if (!existing) return { ok: false, error: "No encontramos una cuenta con ese email." };
-    const passwordHash = await hashPassword(password);
-    if (passwordHash !== existing.passwordHash) return { ok: false, error: "Contraseña incorrecta." };
-    const isAdminAccount_ = norm === normalizeEmail(ADMIN_EMAIL);
-    if (existing.emailVerified === false && !isAdminAccount_) {
-      await issueAndSendVerification(existing);
-      return { ok: false, needsVerification: true, email: norm, error: "Todavía no confirmaste tu mail — te mandamos un código nuevo." };
-    }
-    await storageSet("kulto:customer-session", norm, false);
-    setCustomer(existing);
-    return { ok: true };
+    return {ok:false,error:"El registro y acceso de clientes están temporalmente en mantenimiento por seguridad. Puedes comprar sin crear cuenta."};
   };
 
   const handleLogoutCustomer = async () => {
