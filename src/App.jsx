@@ -1,3 +1,4 @@
+import { planUrbanPhotoImport } from "./roly-photo-import.js";
 import { effectiveAvailability, isSizeColorAvailable, colorKey, sizeKey, parseRolyCodes } from "./size-color-availability.js";
 import { GARMENT_FAMILIES, GARMENT_MODEL_TYPES, garmentFamilyOf, garmentFitOf, modelMatchesProduct } from "./garment-families.js";
 import { seasonalPricing, isOversizeGarment, discountableSubtotal } from "./promotion-pricing.js";
@@ -9097,24 +9098,8 @@ function AdminRolyPhotoLibrary({settings,onSaveSettings,products=[],onSaveProduc
   const uploadOriginals=async()=>{
     setBusy(true);setMsg("");
     try {
-      const groups=new Map();
-      for(const file of files){
-        const m=/^p_(1067)_(\d{4})_([1278])_1\.webp$/i.exec(file.name);
-        if(!m || file.size<12 || file.size>10*1024*1024)throw Error("Archivo no válido: "+file.name);
-        const [,model,code,view]=m;
-        const key=model+":"+String(Number(code));
-        const color=ROLY_URBAN_COMBINATIONS.find(c=>rolyColorCode(c.name)===Number(code));
-        if(!color)throw Error("Código desconocido: "+code);
-        const group=groups.get(key)||{model,code,color,views:{}};
-        if(group.views[view])throw Error("Vista duplicada: "+file.name);
-        const bytes=new Uint8Array(await file.slice(0,12).arrayBuffer());
-        if(String.fromCharCode(...bytes.slice(0,4))!=="RIFF"||String.fromCharCode(...bytes.slice(8,12))!=="WEBP")throw Error("No es WEBP: "+file.name);
-        group.views[view]=file;groups.set(key,group);
-      }
-      if(!groups.size)throw Error("Selecciona las fotografías.");
-      for(const group of groups.values())if(["1","2","7","8"].some(v=>!group.views[v]))throw Error("Faltan vistas del código "+group.code);
+      const groups=await planUrbanPhotoImport(files,ROLY_URBAN_COMBINATIONS,library);
       const next={...library};let done=0;
-      for(const [key,group] of groups)if(Object.prototype.hasOwnProperty.call(library,key))throw Error("El código "+group.code+" ya tiene fotografías registradas. Edítalo individualmente para no sobrescribirlas.");
       for(const [key,group] of groups){
         const urls={};
         for(const view of ["1","2","7","8"]){
