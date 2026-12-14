@@ -51,3 +51,33 @@ COMMIT;
 -- to compatible transactions; legacy browser writes bypass this lock.
 -- Test concurrent distinct orders, identical retries, conflicting retries,
 -- rollback on malformed index, and denied anonymous execution.
+
+-- Compatible deletion for the future authenticated admin server.
+BEGIN;
+CREATE OR REPLACE FUNCTION public.kulto_remove_order_atomic(p_id text)
+RETURNS boolean
+LANGUAGE plpgsql SECURITY INVOKER SET search_path=''
+AS $fn$
+DECLARE v_index jsonb; v_deleted boolean;
+BEGIN
+  IF p_id IS NULL OR p_id !~ '^KULTO-[0-9]{6}-[A-Z0-9]{4}$' THEN
+    RAISE EXCEPTION 'Invalid order identifier';
+  END IF;
+  PERFORM pg_catalog.pg_advisory_xact_lock(190624,28);
+  SELECT value::jsonb INTO v_index FROM public.kulto_kv
+    WHERE key='kulto:order-index' FOR UPDATE;
+  IF v_index IS NOT NULL AND jsonb_typeof(v_index) IS DISTINCT FROM 'array' THEN
+    RAISE EXCEPTION 'Invalid order index';
+  END IF;
+  DELETE FROM public.kulto_kv WHERE key='kulto:order:'||p_id;
+  v_deleted := FOUND;
+  IF v_index IS NOT NULL THEN
+    UPDATE public.kulto_kv SET value=(v_index-p_id)::text,updated_at=now()
+      WHERE key='kulto:order-index';
+  END IF;
+  RETURN v_deleted;
+END;
+$fn$;
+REVOKE ALL ON FUNCTION public.kulto_remove_order_atomic(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.kulto_remove_order_atomic(text) TO service_role;
+COMMIT;
