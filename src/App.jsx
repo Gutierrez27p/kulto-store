@@ -9087,16 +9087,18 @@ function AdminRolyPhotoLibrary({settings,onSaveSettings}) {
   const [hex,setHex]=useState("#222222");
   const [front,setFront]=useState("");
   const [back,setBack]=useState("");
+  const [left,setLeft]=useState("");
+  const [right,setRight]=useState("");
   const [importText,setImportText]=useState("");
   const [busy,setBusy]=useState(false);
   const [msg,setMsg]=useState("");
   const library=settings?.rolyCombinedPhotos || {};
   const save=async()=>{
-    if(!/^\d{3,8}$/.test(ref.trim())||!/^\d{1,8}$/.test(code.trim())||!name.trim()||!/^https:\/\//i.test(front)|| (back&&!/^https:\/\//i.test(back))) {setMsg("Completa referencia, código, nombre y URL HTTPS frontal válida.");return;}
+    if(!/^\d{3,8}$/.test(ref.trim())||!/^\d{1,8}$/.test(code.trim())||!name.trim()||!/^https:\/\//i.test(front)|| [back,left,right].some(v=>v&&!/^https:\/\//i.test(v.trim()))) {setMsg("Completa referencia, código, nombre y URL HTTPS frontal válida.");return;}
     setBusy(true);setMsg("");
     try {
       const key=ref.trim()+":"+String(Number(code));
-      const result=await onSaveSettings({rolyCombinedPhotos:{...library,[key]:{name:code.trim()+" "+name.trim(),hex,combined:true,frontImage:front.trim(),backImage:back.trim()||null,images:[front.trim(),back.trim()].filter(Boolean)}}});
+      const result=await onSaveSettings({rolyCombinedPhotos:{...library,[key]:{name:code.trim()+" "+name.trim(),hex,combined:true,frontImage:front.trim(),backImage:back.trim()||null,sleeveLeftImage:left.trim()||null,sleeveRightImage:right.trim()||null,images:[front.trim(),back.trim(),left.trim(),right.trim()].filter(Boolean)}}});
       if(result===false)throw Error("No se pudo guardar");
       setMsg("Configuración enviada a guardar.");
     }catch(e){setMsg(e.message||"Error");}finally{setBusy(false);}
@@ -9109,12 +9111,12 @@ function AdminRolyPhotoLibrary({settings,onSaveSettings}) {
       const next={...library}, seen=new Set();
       for(const row of rows){
         const model=String(row.model||"").trim(), color=String(row.code||"").trim(), label=String(row.name||"").trim();
-        const f=String(row.frontImage||"").trim(), b=String(row.backImage||"").trim();
-        if(!/^\d{3,8}$/.test(model)||!/^\d{1,8}$/.test(color)||!label||!/^https:\/\//i.test(f)||(b&&!/^https:\/\//i.test(b))||!/^#[0-9a-f]{6}$/i.test(row.hex||""))throw Error("Fila inválida: "+model+" / "+color);
+        const f=String(row.frontImage||"").trim(), b=String(row.backImage||"").trim(), l=String(row.sleeveLeftImage||"").trim(), r=String(row.sleeveRightImage||"").trim();
+        if(!/^\d{3,8}$/.test(model)||!/^\d{1,8}$/.test(color)||!label||!/^https:\/\//i.test(f)||[b,l,r].some(v=>v&&!/^https:\/\//i.test(v))||!/^#[0-9a-f]{6}$/i.test(row.hex||""))throw Error("Fila inválida: "+model+" / "+color);
         const key=model+":"+String(Number(color));
         if(seen.has(key)||Object.prototype.hasOwnProperty.call(library,key))throw Error("Referencia y color ya registrados: "+key+". Edita esa vista individualmente.");
         seen.add(key);
-        next[key]={name:color+" "+label,hex:row.hex,combined:true,frontImage:f,backImage:b||null,images:[f,b].filter(Boolean)};
+        next[key]={name:color+" "+label,hex:row.hex,combined:true,frontImage:f,backImage:b||null,sleeveLeftImage:l||null,sleeveRightImage:r||null,images:[f,b,l,r].filter(Boolean)};
       }
       if(await onSaveSettings({rolyCombinedPhotos:next})===false)throw Error("No se pudo guardar");
       setImportText("");setMsg("Importación guardada: "+rows.length+" vistas.");
@@ -9123,7 +9125,7 @@ function AdminRolyPhotoLibrary({settings,onSaveSettings}) {
   return <details className="rounded-2xl p-4 flex flex-col gap-2" style={{background:"var(--ink-2)",border:"1px solid var(--line)",color:"var(--bone)"}}>
     <summary className="cursor-pointer font-semibold">Fotografías Roly de colores combinados</summary>
     <p className="text-xs my-2">Registra las vistas reales autorizadas por referencia de prenda y código de color. No se recolorean.</p>
-    {[["Referencia",ref,setRef],["Código de color",code,setCode],["Nombre del color",name,setName],["URL frontal HTTPS",front,setFront],["URL trasera HTTPS (opcional)",back,setBack]].map(([label,value,set])=><label key={label} className="block text-xs my-2">{label}<input className="block w-full rounded p-2" style={{background:"var(--ink-3)",color:"var(--bone)"}} value={value} onChange={e=>set(e.target.value)}/></label>)}
+    {[["Referencia",ref,setRef],["Código de color",code,setCode],["Nombre del color",name,setName],["URL frontal HTTPS",front,setFront],["URL trasera HTTPS (opcional)",back,setBack],["URL lateral izquierdo HTTPS (opcional)",left,setLeft],["URL lateral derecho HTTPS (opcional)",right,setRight]].map(([label,value,set])=><label key={label} className="block text-xs my-2">{label}<input className="block w-full rounded p-2" style={{background:"var(--ink-3)",color:"var(--bone)"}} value={value} onChange={e=>set(e.target.value)}/></label>)}
     <label className="text-xs">Tono de muestra <input type="color" value={hex} onChange={e=>setHex(e.target.value)}/></label>
     <button type="button" disabled={busy} onClick={save} className="block rounded-full p-2 my-2" style={{background:"var(--sun)",color:"var(--ink)"}}>Guardar vistas</button>
     <label className="block text-xs my-2">Importar vistas autorizadas en lote (JSON)<textarea value={importText} onChange={e=>setImportText(e.target.value)} rows={5} className="block w-full rounded p-2" style={{background:"var(--ink-3)",color:"var(--bone)"}} placeholder='[{"model":"1067","code":"0155","name":"Blanco / Marino","hex":"#ffffff","frontImage":"https://…"}]' /></label>
@@ -9850,7 +9852,7 @@ function AdminProductForm({ settings, categories, groups, onAddCategory, onAddGr
     onSaveColorToLibrary?.({ name: finalColor.name, hex: finalColor.hex });
     setColorDraft({ name: "", hex: "#E8452C", images: [], frontImage: null, backImage: null, sleeveLeftImage: null, sleeveRightImage: null });
   };
-  const pickSavedColor = (c) => setColorDraft((d) => ({ ...d, name: c.name, hex: c.hex, combined: isRolyCombination(c), secondaryHex: c.secondaryHex || null, frontImage: c.combined && c.frontImage ? c.frontImage : null, backImage: c.combined && c.frontImage ? c.backImage || null : null, images: c.combined && c.frontImage ? [c.frontImage,c.backImage].filter(Boolean) : [], sleeveLeftImage:null, sleeveRightImage:null }));
+  const pickSavedColor = (c) => setColorDraft((d) => ({ ...d, name: c.name, hex: c.hex, combined: isRolyCombination(c), secondaryHex: c.secondaryHex || null, frontImage: c.combined && c.frontImage ? c.frontImage : null, backImage: c.combined && c.frontImage ? c.backImage || null : null, images: c.combined && c.frontImage ? [c.frontImage,c.backImage,c.sleeveLeftImage,c.sleeveRightImage].filter(Boolean) : [], sleeveLeftImage:c.combined ? c.sleeveLeftImage || null : null, sleeveRightImage:c.combined ? c.sleeveRightImage || null : null }));
   const addRolyToQueue = () => {
     if (!rolyInput.trim()) return;
     const { found, notFound } = lookupRolyColorsByNumbers(rolyInput, rolyColorsForModel(savedColors, settings, draft.rolyModelCode));
@@ -11044,7 +11046,7 @@ function AdminTemplateForm({ settings, categories, savedColors = [], templatePro
     for (let i = 0; i < queue.length; i++) {
       const c = queue[i];
       if (isRolyCombination(c)) {
-        newColors.push({...c, combined:true, images:[c.frontImage,c.backImage].filter(Boolean)});
+        newColors.push({...c, combined:true, images:[c.frontImage,c.backImage,c.sleeveLeftImage,c.sleeveRightImage].filter(Boolean)});
         setAutoGenProgress({done:i+1,total:queue.length});
         continue;
       }
@@ -11187,7 +11189,7 @@ function AdminTemplateForm({ settings, categories, savedColors = [], templatePro
   const useQueuedRolyColor = (i) => {
     const c = rolyQueue[i];
     if (!c) return;
-    setColorDraft((d) => ({ ...d, name: c.name, hex: c.hex, combined: isRolyCombination(c), secondaryHex: c.secondaryHex || null, frontImage: c.combined && c.frontImage ? c.frontImage : null, backImage: c.combined && c.frontImage ? c.backImage || null : null, images: c.combined && c.frontImage ? [c.frontImage,c.backImage].filter(Boolean) : [], sleeveLeftImage:null, sleeveRightImage:null }));
+    setColorDraft((d) => ({ ...d, name: c.name, hex: c.hex, combined: isRolyCombination(c), secondaryHex: c.secondaryHex || null, frontImage: c.combined && c.frontImage ? c.frontImage : null, backImage: c.combined && c.frontImage ? c.backImage || null : null, images: c.combined && c.frontImage ? [c.frontImage,c.backImage,c.sleeveLeftImage,c.sleeveRightImage].filter(Boolean) : [], sleeveLeftImage:c.combined ? c.sleeveLeftImage || null : null, sleeveRightImage:c.combined ? c.sleeveRightImage || null : null }));
     setRolyQueue((q) => q.filter((_, idx) => idx !== i));
   };
   // La foto que se ve en la tarjeta de esta prenda en el paso 1 de
