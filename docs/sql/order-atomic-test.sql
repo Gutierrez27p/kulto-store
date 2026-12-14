@@ -37,7 +37,29 @@ BEGIN
  IF (SELECT value::jsonb FROM public.kulto_kv WHERE key='kulto:order:KULTO-261214-T001') IS DISTINCT FROM a THEN
   RAISE EXCEPTION 'Original order modified';
  END IF;
+ IF NOT public.kulto_remove_order_atomic(a->>'id') THEN RAISE EXCEPTION 'Existing order not deleted'; END IF;
+ IF public.kulto_remove_order_atomic(a->>'id') THEN RAISE EXCEPTION 'Repeated deletion falsely reported success'; END IF;
+ IF EXISTS(SELECT 1 FROM public.kulto_kv WHERE key='kulto:order:KULTO-261214-T001')
+ OR (SELECT value::jsonb FROM public.kulto_kv WHERE key='kulto:order-index') IS DISTINCT FROM '["KULTO-261214-T002"]'::jsonb
+ OR (SELECT value::jsonb FROM public.kulto_kv WHERE key='kulto:order:KULTO-261214-T002') IS DISTINCT FROM b THEN
+  RAISE EXCEPTION 'Deletion damaged order index or unrelated order';
+ END IF;
+ IF has_function_privilege('anon','public.kulto_remove_order_atomic(text)','EXECUTE')
+ OR has_function_privilege('authenticated','public.kulto_remove_order_atomic(text)','EXECUTE')
+ OR NOT has_function_privilege('service_role','public.kulto_remove_order_atomic(text)','EXECUTE') THEN
+  RAISE EXCEPTION 'Unexpected deletion permissions';
+ END IF;
  UPDATE public.kulto_kv SET value='{}' WHERE key='kulto:order-index';
+ rejected := false;
+ BEGIN
+  PERFORM public.kulto_remove_order_atomic(b->>'id');
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM <> 'Invalid order index' THEN RAISE; END IF;
+  rejected := true;
+ END;
+ IF NOT rejected OR (SELECT value::jsonb FROM public.kulto_kv WHERE key='kulto:order:KULTO-261214-T002') IS DISTINCT FROM b THEN
+  RAISE EXCEPTION 'Deletion with malformed index damaged order';
+ END IF;
  rejected := false;
  BEGIN
   PERFORM public.kulto_persist_order_atomic('{"id":"KULTO-261214-T003","items":[]}'::jsonb);
