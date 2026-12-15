@@ -41,6 +41,7 @@ export default async function handler(req,res) {
     }
     const {data,error}=await db.from("kulto_kv").select("key,value").in("key",["kulto:settings",...ids.map(id=>"kulto:product:"+id)]);
     if(error||!data)throw Error("Catalog unavailable");
+    const catalogSnapshot=Object.fromEntries(data.map(row=>[row.key,row.value]));
     const rows=new Map(data.map(row=>[row.key,JSON.parse(row.value)]));
     const settings=rows.get("kulto:settings");
     const products=ids.map(id=>rows.get("kulto:product:"+id));
@@ -48,7 +49,7 @@ export default async function handler(req,res) {
     let prepared;
     try{prepared=preparePrivateGuestOrder(body,products,settings);}
     catch(e){res.status(422).json({error:e.message});return;}
-    const result=await db.rpc("kulto_create_private_guest_order_v2",{p_order:prepared.order,p_proof_hash:proofHash,p_request_hash:requestHash});
+    const result=await db.rpc("kulto_create_private_guest_order_v3",{p_order:prepared.order,p_proof_hash:proofHash,p_request_hash:requestHash,p_catalog:catalogSnapshot});
     if(result.error||!result.data){res.status(409).json({error:"No se pudo confirmar el pedido. Conserva el carrito y contacta con KULTO antes de pagar."});return;}
     res.status(200).json(readCheckoutReceipt(result.data,requestHash));
   }catch{
