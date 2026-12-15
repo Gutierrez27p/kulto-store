@@ -43,5 +43,6 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f docs/sql/order-atomic-proposal.sql
           psql -v ON_ERROR_STOP=1 -f docs/sql/private-guest-order-proposal.sql
           psql -v ON_ERROR_STOP=1 -f docs/sql/private-order-cancellation-proposal.sql
+          psql -v ON_ERROR_STOP=1 -f docs/sql/private-order-artwork-proposal.sql
       - name: Test stock, retry and cancellation
         run: psql -v ON_ERROR_STOP=1 -f docs/sql/private-checkout-stock-test.sql
