@@ -1,0 +1,32 @@
+-- CUTOVER ONLY: do not run while legacy checkout, admin updates or tracking
+-- use direct browser KV access. Keep the existing public catalog policies.
+-- The owner SELECT condition matches the already verified owner identity.
+-- All order mutations must use reviewed server RPCs, including cancellation,
+-- payment status, tracking updates, archiving and deletion.
+BEGIN;
+CREATE POLICY "order records visible only to verified owner"
+ ON public.kulto_kv AS RESTRICTIVE FOR SELECT TO anon, authenticated
+ USING (
+  (lower(key) <> 'kulto:order-index' AND lower(key) NOT LIKE 'kulto:order:%')
+  OR ((SELECT auth.uid()) = '383af8c8-2f8c-47e3-a4b3-2297aaa16a95'::uuid
+      AND (SELECT auth.jwt()->>'is_anonymous') IS DISTINCT FROM 'true')
+ );
+CREATE POLICY "order records inserted only by server"
+ ON public.kulto_kv AS RESTRICTIVE FOR INSERT TO anon, authenticated
+ WITH CHECK (lower(key) <> 'kulto:order-index' AND lower(key) NOT LIKE 'kulto:order:%');
+CREATE POLICY "order records updated only by server"
+ ON public.kulto_kv AS RESTRICTIVE FOR UPDATE TO anon, authenticated
+ USING (lower(key) <> 'kulto:order-index' AND lower(key) NOT LIKE 'kulto:order:%')
+ WITH CHECK (lower(key) <> 'kulto:order-index' AND lower(key) NOT LIKE 'kulto:order:%');
+CREATE POLICY "order records deleted only by server"
+ ON public.kulto_kv AS RESTRICTIVE FOR DELETE TO anon, authenticated
+ USING (lower(key) <> 'kulto:order-index' AND lower(key) NOT LIKE 'kulto:order:%');
+COMMIT;
+-- Release gates:
+-- 1. Verified owner UUID and RLS enabled, service-role bypass confirmed.
+-- 2. Private checkout, receipt recovery, email rate limits, authorized admin
+--    mutations, review flow and tracking verified in staging.
+-- 3. Audit historical orders. Do not infer verified ownership from legacy KV.
+-- 4. Coordinate frontend cutover and old API retirement; do not activate early.
+-- 5. Verify anon and non-owner cannot read or modify records; owner can read
+--    but cannot mutate directly; product reads remain available.
