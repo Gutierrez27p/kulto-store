@@ -20251,6 +20251,7 @@ export default function App() {
   useEffect(() => {
     if (page === "cuenta" && hasAdminAccess) {
       loadOrders().then(setOrders);
+      if(PRIVATE_CHECKOUT_UI)loadReviews().then(setReviews).catch(()=>{});
       loadAllCustomers().then(setCustomersList);
       Promise.all([loadDraftProducts(), loadDraftCategories(), loadDraftGroups(), checkDraftChanges(), loadPhotoInbox(), loadSavedColors()]).then(
         ([dProds, dCats, dGroups, changed, inbox, colors]) => {
@@ -21283,7 +21284,10 @@ export default function App() {
   // completado/entregado — manda el mail con el link y guarda cuándo se pidió
   // para que se vea en el panel (no bloquea poder pedirla de nuevo).
   const handleRequestReview = async (order) => {
-    if(PRIVATE_CHECKOUT_UI)return {ok:false,error:"Las reseñas privadas todavía requieren validación."};
+    if(PRIVATE_CHECKOUT_UI){
+      if(order.status!=="completado"||!order.customerEmail)return {ok:false,error:"Pedido no completado."};
+      return sendEmail({to:order.customerEmail,subject:`¿Cómo te quedó tu pedido ${order.id}?`,html:buildReviewRequestEmailHtml(order,settings)});
+    }
     if (!order.customerEmail) return { ok: false, error: "Este pedido no tiene mail cargado." };
     const result = await sendEmail({
       to: order.customerEmail,
@@ -21345,7 +21349,18 @@ export default function App() {
     setOrders((prev) => prev.filter((o) => !ids.includes(o.id)));
   };
 
+  const privateReviewAction=async(action,reviewId,direction=null)=>{
+    try{
+      const {data,error}=await supabase.auth.getSession();
+      if(error||!data?.session?.access_token)throw Error("Inicia sesión como administrador.");
+      const r=await fetch("/api/private-review",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",Authorization:"Bearer "+data.session.access_token},body:JSON.stringify({action,reviewId,direction})});
+      const body=await r.json().catch(()=>({}));
+      if(!r.ok||body.ok!==true)throw Error(body.error||"No se pudo guardar la reseña.");
+      setReviews(await loadReviews());return true;
+    }catch(e){window.alert(e.message);return false;}
+  };
   const handleSaveReview = async (review) => {
+    if(PRIVATE_CHECKOUT_UI)return privateReviewAction("approve",review.id);
     await persistReview(review);
     setReviews((prev) => {
       const exists = prev.some((r) => r.id === review.id);
@@ -21354,11 +21369,13 @@ export default function App() {
   };
 
   const handleDeleteReview = async (id) => {
+    if(PRIVATE_CHECKOUT_UI)return privateReviewAction("delete",id);
     await removeReview(id);
     setReviews((prev) => prev.filter((r) => r.id !== id));
   };
 
   const handleReorderReview = async (id, direction) => {
+    if(PRIVATE_CHECKOUT_UI)return privateReviewAction("reorder",id,direction);
     setReviews((prev) => {
       const idx = prev.findIndex((r) => r.id === id);
       const swapWith = idx + direction;

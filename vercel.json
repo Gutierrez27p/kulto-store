@@ -24,6 +24,10 @@
   ],
   "rewrites": [
     {
+      "source": "/api/private-review",
+      "destination": "/api/private-checkout?operation=private-review"
+    },
+    {
       "source": "/api/private-contact",
       "destination": "/api/private-checkout?operation=private-contact"
     },

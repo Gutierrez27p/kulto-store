@@ -14,11 +14,16 @@ export default function PrivateOrderLookup({initialOrderId=""}){
  const [token,setToken]=useState(null);
  const [code,setCode]=useState("");
  const [result,setResult]=useState(null);
+ const [reviewProof,setReviewProof]=useState(null);
+ const [reviewName,setReviewName]=useState("");
+ const [reviewText,setReviewText]=useState("");
+ const [rating,setRating]=useState(5);
+ const [reviewDone,setReviewDone]=useState(false);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const lock=useRef(false);
  useEffect(()=>{setId(initialOrderId);setToken(null);setResult(null);setCode("");setError("");},[initialOrderId]);
- const reset=()=>{setToken(null);setCode("");setResult(null);setError("");};
+ const reset=()=>{setToken(null);setCode("");setResult(null);setError("");setReviewProof(null);setReviewDone(false);};
  const send=async()=>{
   if(lock.current)return;
   lock.current=true;setBusy(true);setError("");setResult(null);setToken(null);setCode("");
@@ -36,7 +41,15 @@ export default function PrivateOrderLookup({initialOrderId=""}){
    const proof=await post("/api/verify-email",{action:"check",email:email.trim(),token,code:code.trim()});
    if(typeof proof.checkoutProof!=="string")throw Error("Verificación no disponible.");
    const data=await post("/api/private-order-lookup",{orderId:id.trim().toUpperCase(),email:email.trim(),checkoutProof:proof.checkoutProof});
-   setResult(data.order);setToken(null);setCode("");
+   setResult(data.order);setReviewProof(proof.checkoutProof);setReviewDone(false);setToken(null);setCode("");
+  }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
+ };
+ const submitReview=async()=>{
+  if(lock.current||!reviewProof||result?.status!=="completado")return;
+  lock.current=true;setBusy(true);setError("");
+  try{
+   await post("/api/private-review",{action:"submit",orderId:result.id,email:email.trim(),checkoutProof:reviewProof,name:reviewName,text:reviewText,rating});
+   setReviewDone(true);
   }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
  };
  const inputStyle={background:"var(--ink-2)",color:"var(--bone)",border:"1px solid var(--line)"};
@@ -57,6 +70,15 @@ export default function PrivateOrderLookup({initialOrderId=""}){
    <p className="text-sm">{result.deliveryMethod==="envio"?"Envío a domicilio":"Recogida en persona"}</p>
    {result.status!=="cancelado"&&result.localTracking&&<ol className="flex flex-col gap-1">{steps.map((s,i)=><li key={s} className="text-sm" style={{color:i<=steps.indexOf(result.localStatus)?"var(--sun)":"var(--slate)"}}>{stepLabels[i]}</li>)}</ol>}
    {result.status!=="cancelado"&&!result.localTracking&&<p className="text-sm">{result.trackingNumber?.startsWith("https://")?<a href={result.trackingNumber} target="_blank" rel="noopener noreferrer" className="underline">Ver seguimiento del envío</a>:result.trackingNumber||"Seguimiento aún no disponible."}</p>}
+   {result.status==="completado"&&<div className="flex flex-col gap-2 mt-3">
+    {reviewDone?<p className="text-sm">Gracias. Tu reseña está registrada y se revisará antes de publicarla.</p>:<>
+      <p className="font-semibold text-sm">Valora tu compra</p>
+      <input placeholder="Nombre público" maxLength={80} value={reviewName} onChange={e=>setReviewName(e.target.value)} disabled={busy} className="rounded-lg p-2" style={inputStyle}/>
+      <select aria-label="Valoración" value={rating} onChange={e=>setRating(Number(e.target.value))} disabled={busy} className="rounded-lg p-2" style={inputStyle}>{[5,4,3,2,1].map(n=><option key={n} value={n}>{n} estrellas</option>)}</select>
+      <textarea placeholder="Tu experiencia" maxLength={2000} value={reviewText} onChange={e=>setReviewText(e.target.value)} disabled={busy} className="rounded-lg p-2" style={inputStyle}/>
+      <button type="button" disabled={busy||!reviewName.trim()||!reviewText.trim()} onClick={submitReview} className="kulto-btn rounded-full py-2" style={{background:"var(--signal)",color:"var(--bone)"}}>Enviar reseña</button>
+    </>}
+   </div>}
   </div>}
  </div>;
 }
