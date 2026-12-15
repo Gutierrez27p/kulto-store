@@ -6,7 +6,7 @@ BEGIN;
 DO $test$
 DECLARE
   snapshot jsonb; refreshed jsonb; receipt jsonb; duplicate_receipt jsonb;
-  order1 jsonb := '{"id":"KULTO-261215-AAAA","status":"pendiente","paymentStatus":"pendiente","total":30,"items":[{"productId":"test-a","qty":1},{"productId":"test-a","qty":1}]}'::jsonb;
+  order1 jsonb := '{"id":"KULTO-261215-AAAA","customerEmail":"customer@example.invalid","status":"pendiente","paymentStatus":"pendiente","total":30,"items":[{"productId":"test-a","qty":1},{"productId":"test-a","qty":1}]}'::jsonb;
   order2 jsonb := '{"id":"KULTO-261215-BBBB","total":45,"items":[{"productId":"test-a","qty":1},{"productId":"test-b","qty":2}]}'::jsonb;
   failed boolean; remaining numeric; cancellation jsonb;
   artwork jsonb; stored_manifest jsonb;
@@ -28,6 +28,10 @@ BEGIN
     'mime','image/png','sha256',repeat('f',64),'size',1024)), '{}'::jsonb);
   receipt := public.kulto_create_private_guest_order_v4(order1,repeat('a',64),repeat('b',64),snapshot,artwork);
   SELECT value::jsonb INTO stored_manifest FROM public.kulto_kv WHERE key='kulto:private:order-artwork:KULTO-261215-AAAA';
+  IF NOT EXISTS(SELECT 1 FROM public.kulto_kv WHERE key='kulto:private:order-notification:KULTO-261215-AAAA'
+    AND value::jsonb->>'customerEmail'='customer@example.invalid' AND value::jsonb->'total'='30'::jsonb) THEN
+    RAISE EXCEPTION 'Missing trusted notification snapshot';
+  END IF;
   IF stored_manifest IS DISTINCT FROM jsonb_build_object('orderId','KULTO-261215-AAAA','proofHash',repeat('a',64),'items',artwork) THEN
     RAISE EXCEPTION 'Artwork manifest missing';
   END IF;
