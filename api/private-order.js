@@ -3,7 +3,7 @@
 // must be configured outside Vite and never returned to the browser.
 import {createClient} from "@supabase/supabase-js";
 import {verifyCheckoutProof} from "./verify-email.js";
-import {preparePrivateGuestOrder,checkoutProofHash} from "../src/server-private-order.js";
+import {preparePrivateGuestOrder,checkoutProofHash,checkoutRequestHash,readCheckoutReceipt} from "../src/server-private-order.js";
 
 export default async function handler(req,res) {
   res.setHeader("Cache-Control","no-store, max-age=0");
@@ -29,6 +29,16 @@ export default async function handler(req,res) {
   }
   try{
     const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+    const proofHash=checkoutProofHash(body.checkoutProof);
+    const requestHash=checkoutRequestHash(body);
+    const prior=await db.from("kulto_kv").select("value").eq("key","kulto:private:checkout-proof:"+proofHash).maybeSingle();
+    if(prior.error)throw Error("Receipt unavailable");
+    if(prior.data){
+      let receipt;
+      try{receipt=readCheckoutReceipt(JSON.parse(prior.data.value),requestHash);}
+      catch{res.status(409).json({error:"El intento no coincide con el pedido confirmado."});return;}
+      res.status(200).json(receipt);return;
+    }
     const {data,error}=await db.from("kulto_kv").select("key,value").in("key",["kulto:settings",...ids.map(id=>"kulto:product:"+id)]);
     if(error||!data)throw Error("Catalog unavailable");
     const rows=new Map(data.map(row=>[row.key,JSON.parse(row.value)]));
@@ -38,9 +48,9 @@ export default async function handler(req,res) {
     let prepared;
     try{prepared=preparePrivateGuestOrder(body,products,settings);}
     catch(e){res.status(422).json({error:e.message});return;}
-    const result=await db.rpc("kulto_create_private_guest_order",{p_order:prepared.order,p_proof_hash:checkoutProofHash(body.checkoutProof),p_request_hash:prepared.requestHash});
-    if(result.error||typeof result.data!=="string"){res.status(409).json({error:"No se pudo confirmar el pedido. Conserva el carrito y contacta con KULTO antes de pagar."});return;}
-    res.status(200).json({ok:true,id:result.data,total:prepared.order.total});
+    const result=await db.rpc("kulto_create_private_guest_order_v2",{p_order:prepared.order,p_proof_hash:proofHash,p_request_hash:requestHash});
+    if(result.error||!result.data){res.status(409).json({error:"No se pudo confirmar el pedido. Conserva el carrito y contacta con KULTO antes de pagar."});return;}
+    res.status(200).json(readCheckoutReceipt(result.data,requestHash));
   }catch{
     res.status(503).json({error:"No se pudo confirmar el pedido. Inténtalo más tarde."});
   }
