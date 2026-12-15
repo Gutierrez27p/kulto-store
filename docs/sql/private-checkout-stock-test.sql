@@ -1,5 +1,5 @@
 -- Run ONLY against a disposable database with an EMPTY kulto_kv table
--- after installing all three SQL proposals. Never run on production.
+-- after installing all four SQL proposals. Never run on production.
 -- This test rolls back all fixtures; it tests sequential contention semantics.
 -- A separate two-connection concurrency test is still required.
 BEGIN;
@@ -9,6 +9,7 @@ DECLARE
   order1 jsonb := '{"id":"KULTO-261215-AAAA","status":"pendiente","paymentStatus":"pendiente","total":30,"items":[{"productId":"test-a","qty":1},{"productId":"test-a","qty":1}]}'::jsonb;
   order2 jsonb := '{"id":"KULTO-261215-BBBB","total":45,"items":[{"productId":"test-a","qty":1},{"productId":"test-b","qty":2}]}'::jsonb;
   failed boolean; remaining numeric; cancellation jsonb;
+  artwork jsonb; stored_manifest jsonb;
 BEGIN
   IF EXISTS(SELECT 1 FROM public.kulto_kv) THEN
     RAISE EXCEPTION 'Disposable empty database required';
@@ -22,9 +23,36 @@ BEGIN
     ('kulto:product:test-a','{"id":"test-a","stock":"3"}',now()),
     ('kulto:product:test-b','{"id":"test-b","stock":1}',now());
   SELECT jsonb_object_agg(key,value) INTO snapshot FROM public.kulto_kv;
-  receipt := public.kulto_create_private_guest_order_v3(order1,repeat('a',64),repeat('b',64),snapshot);
+  artwork := jsonb_build_array(jsonb_build_object('designImage',jsonb_build_object(
+    'bucket','kulto-private-artwork','path','checkout/'||repeat('a',64)||'/12345678-1234-4234-8234-123456789abc.png',
+    'mime','image/png','sha256',repeat('f',64),'size',1024)), '{}'::jsonb);
+  receipt := public.kulto_create_private_guest_order_v4(order1,repeat('a',64),repeat('b',64),snapshot,artwork);
+  SELECT value::jsonb INTO stored_manifest FROM public.kulto_kv WHERE key='kulto:private:order-artwork:KULTO-261215-AAAA';
+  IF stored_manifest IS DISTINCT FROM jsonb_build_object('orderId','KULTO-261215-AAAA','proofHash',repeat('a',64),'items',artwork) THEN
+    RAISE EXCEPTION 'Artwork manifest missing';
+  END IF;
+  failed := false;
+  BEGIN
+    PERFORM public.kulto_create_private_guest_order_v4(order1,repeat('a',64),repeat('b',64),snapshot,'[{},{}]'::jsonb);
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'Artwork manifest mismatch' THEN RAISE; END IF;
+    failed := true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Artwork manifest changed on retry'; END IF;
+  failed := false;
+  BEGIN
+    PERFORM public.kulto_create_private_guest_order_v4(order1,repeat('a',64),repeat('b',64),snapshot,'[{}]'::jsonb);
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'Artwork line count mismatch' THEN RAISE; END IF;
+    failed := true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Wrong artwork count accepted'; END IF;
+  IF has_function_privilege('anon','public.kulto_create_private_guest_order_v4(jsonb,text,text,jsonb,jsonb)','EXECUTE')
+    OR has_function_privilege('authenticated','public.kulto_create_private_guest_order_v4(jsonb,text,text,jsonb,jsonb)','EXECUTE') THEN
+    RAISE EXCEPTION 'Browser roles must not execute artwork checkout RPC';
+  END IF;
   IF receipt->>'orderId' IS DISTINCT FROM 'KULTO-261215-AAAA' THEN RAISE EXCEPTION 'Missing receipt'; END IF;
-  duplicate_receipt := public.kulto_create_private_guest_order_v3(order1,repeat('a',64),repeat('b',64),snapshot);
+  duplicate_receipt := public.kulto_create_private_guest_order_v4(order1,repeat('a',64),repeat('b',64),snapshot,artwork);
   IF duplicate_receipt IS DISTINCT FROM receipt THEN RAISE EXCEPTION 'Retry changed receipt'; END IF;
   SELECT (value::jsonb->>'stock')::numeric INTO remaining FROM public.kulto_kv WHERE key='kulto:product:test-a';
   IF remaining IS DISTINCT FROM 1::numeric THEN RAISE EXCEPTION 'Incorrect aggregate stock or duplicate decrement'; END IF;
