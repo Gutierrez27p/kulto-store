@@ -980,9 +980,15 @@ async function sendEmail({ to, subject, html }) {
   // la casilla real del dueño. Ver la constante ADMIN_NOTIFICATION_EMAIL.
   const finalTo = normalizeEmail(to) === normalizeEmail(ADMIN_EMAIL) ? ADMIN_NOTIFICATION_EMAIL : to;
   try {
+    const headers={"Content-Type":"application/json"};
+    if(PRIVATE_CHECKOUT_UI){
+      const {data,error}=await supabase.auth.getSession();
+      if(error||!data?.session?.access_token)return {ok:false,error:"Inicia sesión como administrador."};
+      headers.Authorization="Bearer "+data.session.access_token;
+    }
     const res = await fetch("/api/send-email", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({ to: finalTo, subject, html }),
     });
     const data = await res.json().catch(() => ({}));
@@ -19397,10 +19403,13 @@ function ContactFormModal({ open, onClose, settings }) {
   const [message, setMessage] = useState("");
   const [status, setStatus] = useState("idle"); // idle | sending | sent
   const [error, setError] = useState("");
+  const [contactToken,setContactToken]=useState(null);
+  const [contactCode,setContactCode]=useState("");
+  const [contactProof,setContactProof]=useState(null);
 
   if (!open) return null;
 
-  const reset = () => { setName(""); setEmail(""); setSubject(CONTACT_SUBJECTS[0]); setMessage(""); setStatus("idle"); setError(""); };
+  const reset = () => { setName(""); setEmail(""); setSubject(CONTACT_SUBJECTS[0]); setMessage(""); setStatus("idle"); setError(""); setContactToken(null);setContactCode("");setContactProof(null); };
   const close = () => { onClose(); setTimeout(reset, 300); };
 
   const submit = async () => {
@@ -19410,6 +19419,27 @@ function ContactFormModal({ open, onClose, settings }) {
     }
     setStatus("sending");
     setError("");
+    if(PRIVATE_CHECKOUT_UI){
+      try{
+        let proof=contactProof;
+        if(!contactToken&&!proof){
+          const sent=await requestCheckoutCode(email.trim(),name.trim(),"KULTO STORE");
+          if(!sent.ok)throw Error(sent.error);
+          setContactToken(sent.token);setContactCode("");setStatus("idle");return;
+        }
+        if(!proof){
+          if(!/^\d{6}$/.test(contactCode))throw Error("Introduce el código de seis dígitos.");
+          const checked=await checkCheckoutCode(email.trim(),contactCode,contactToken);
+          if(!checked.ok||!checked.checkoutProof)throw Error(checked.error||"Verificación no disponible.");
+          proof=checked.checkoutProof;setContactProof(proof);
+        }
+        const response=await fetch("/api/private-contact",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:name.trim(),email:email.trim(),subject,message:message.trim(),checkoutProof:proof})});
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok||data.ok!==true)throw Error(data.error||"No se pudo confirmar el mensaje.");
+        setStatus("sent");setContactProof(null);setContactToken(null);setContactCode("");
+      }catch(e){setStatus("idle");setError(e.message||"No se pudo confirmar el mensaje.");}
+      return;
+    }
     // Se guarda como ticket para que el admin lo vea y lo gestione desde el
     // panel (Contacto), y por las dudas también se manda el mail de aviso —
     // si el mail falla pero el guardado funcionó, igual queda registrado.
@@ -19462,19 +19492,21 @@ function ContactFormModal({ open, onClose, settings }) {
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            <input placeholder="Tu nombre" value={name} onChange={(e) => setName(e.target.value)} className="rounded-xl p-2.5 text-sm" style={inputStyle} />
-            <input type="email" placeholder="Tu email" value={email} onChange={(e) => setEmail(e.target.value)} className="rounded-xl p-2.5 text-sm" style={inputStyle} />
-            <select value={subject} onChange={(e) => setSubject(e.target.value)} className="rounded-xl p-2.5 text-sm" style={inputStyle}>
+            <input placeholder="Tu nombre" value={name} disabled={status==="sending"||!!contactProof} onChange={(e) => setName(e.target.value)} className="rounded-xl p-2.5 text-sm" style={inputStyle} />
+            <input type="email" placeholder="Tu email" value={email} disabled={status==="sending"||!!contactProof} onChange={(e) => {setEmail(e.target.value);setContactToken(null);setContactCode("");}} className="rounded-xl p-2.5 text-sm" style={inputStyle} />
+            <select value={subject} disabled={status==="sending"||!!contactProof} onChange={(e) => setSubject(e.target.value)} className="rounded-xl p-2.5 text-sm" style={inputStyle}>
               {CONTACT_SUBJECTS.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
             <textarea
               placeholder="Contanos en qué te podemos ayudar"
               value={message}
+              disabled={status==="sending"||!!contactProof}
               onChange={(e) => setMessage(e.target.value)}
               rows={4}
               className="rounded-xl p-2.5 text-sm resize-none"
               style={inputStyle}
             />
+            {PRIVATE_CHECKOUT_UI&&contactToken&&!contactProof&&<div className="flex flex-col gap-2"><p className="text-xs">Introduce el código que te enviamos por correo.</p><input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={contactCode} disabled={status==="sending"} onChange={e=>setContactCode(e.target.value.replace(/\D/g,""))} className="rounded-xl p-2.5 text-sm" style={inputStyle}/><button type="button" disabled={status==="sending"} className="text-xs underline" onClick={()=>{setContactToken(null);setContactCode("");}}>Solicitar otro código</button></div>}
             {error && <p className="text-xs" style={{ color: "var(--signal)" }}>{error}</p>}
             <button
               onClick={submit}
@@ -19482,7 +19514,7 @@ function ContactFormModal({ open, onClose, settings }) {
               className="kulto-btn rounded-full py-3 font-semibold flex items-center justify-center gap-2"
               style={{ background: "var(--signal)", color: "var(--bone)", opacity: status === "sending" ? 0.7 : 1 }}
             >
-              {status === "sending" ? <><Loader2 size={16} className="animate-spin" /> Enviando…</> : "Enviar mensaje"}
+              {status === "sending" ? <><Loader2 size={16} className="animate-spin" /> Enviando…</> : PRIVATE_CHECKOUT_UI&&!contactToken&&!contactProof?"Verificar correo":"Enviar mensaje"}
             </button>
           </div>
         )}

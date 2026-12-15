@@ -11,6 +11,9 @@
 // pero puede caer en spam. Una vez que verifiques tu dominio, poné algo como
 // RESEND_FROM_EMAIL="Kulto <pedidos@tudominio.com>".
 
+import {createClient} from "@supabase/supabase-js";
+import {verifyArtworkOwner} from "../src/server-owner-artwork.js";
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store, max-age=0");
   if (req.method !== "POST") {
@@ -27,6 +30,16 @@ export default async function handler(req, res) {
   }
 
   try {
+    // At private cutover, arbitrary recipients and HTML are owner-only.
+    // Customer communications use dedicated, fixed-purpose server routes.
+    if(process.env.KULTO_PRIVATE_CHECKOUT_ENABLED==="true"){
+      const url=process.env.SUPABASE_URL||process.env.VITE_SUPABASE_URL;
+      const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+      const ownerId=process.env.KULTO_OWNER_USER_ID;
+      if(!url||!key||!ownerId){res.status(503).json({error:"Servicio de correo no disponible."});return;}
+      const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+      if(!await verifyArtworkOwner(db,req.headers?.authorization,ownerId)){res.status(403).json({error:"Acceso no autorizado."});return;}
+    }
     const { to, subject, html } = req.body || {};
     if (typeof to !== "string" || to.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
       res.status(400).json({ error: "Falta el destinatario del mail." });

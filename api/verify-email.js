@@ -105,9 +105,9 @@ export default async function handler(req, res) {
           <div style="max-width:480px;margin:0 auto;background:#1e1b25;border-radius:16px;padding:28px;">
             <h2 style="margin:0 0 16px;letter-spacing:2px;">${store.toUpperCase()}</h2>
             <p style="margin:0 0 12px;">Hola${name ? " " + esc(name) : ""},</p>
-            <p style="margin:0 0 20px;">Use este código para confirmar su compra:</p>
+            <p style="margin:0 0 20px;">Use este código para verificar su correo:</p>
             <p style="font-size:32px;font-weight:bold;letter-spacing:8px;text-align:center;background:#15131a;border-radius:12px;padding:18px;margin:0 0 20px;">${code}</p>
-            <p style="margin:0;color:#a9a2b0;font-size:13px;">Vale por 10 minutos. Si usted no hizo este pedido, puede ignorar este mail.</p>
+            <p style="margin:0;color:#a9a2b0;font-size:13px;">Vale por 10 minutos. Si usted no solicitó este código, puede ignorar este mail.</p>
           </div>
         </div>`;
       const from = process.env.RESEND_FROM_EMAIL || "Kulto <onboarding@resend.dev>";
@@ -115,7 +115,7 @@ export default async function handler(req, res) {
         signal: AbortSignal.timeout(15_000),
         method: "POST",
         headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ from, to: email, subject: `Código para confirmar su pedido en ${storeLabel}`, html }),
+        body: JSON.stringify({ from, to: email, subject: `Código de verificación de ${storeLabel}`, html }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {

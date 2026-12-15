@@ -21,6 +21,12 @@ CREATE POLICY "order records updated only by server"
 CREATE POLICY "order records deleted only by server"
  ON public.kulto_kv AS RESTRICTIVE FOR DELETE TO anon, authenticated
  USING (lower(key) <> 'kulto:order-index' AND lower(key) NOT LIKE 'kulto:order:%');
+CREATE POLICY "contact records restricted to verified owner"
+ ON public.kulto_kv AS RESTRICTIVE FOR ALL TO anon,authenticated
+ USING ((lower(key)<>'kulto:contact-index' AND lower(key) NOT LIKE 'kulto:contact:%')
+ OR ((SELECT auth.uid())='383af8c8-2f8c-47e3-a4b3-2297aaa16a95'::uuid AND (SELECT auth.jwt()->>'is_anonymous') IS DISTINCT FROM 'true'))
+ WITH CHECK ((lower(key)<>'kulto:contact-index' AND lower(key) NOT LIKE 'kulto:contact:%')
+ OR ((SELECT auth.uid())='383af8c8-2f8c-47e3-a4b3-2297aaa16a95'::uuid AND (SELECT auth.jwt()->>'is_anonymous') IS DISTINCT FROM 'true'));
 COMMIT;
 -- Release gates:
 -- 1. Verified owner UUID and RLS enabled, service-role bypass confirmed.

@@ -8,7 +8,7 @@ test("router refuses unknown operations and non-POST requests",async()=>{
 });
 test("all private operations retain the disabled feature gate",async()=>{
  delete process.env.KULTO_PRIVATE_CHECKOUT_ENABLED;
- for(const operation of ["admin-order-action","admin-order-artwork","admin-order-notifications","private-artwork-upload","private-order-lookup","private-order-recovery","private-order"]){
+ for(const operation of ["admin-order-action","admin-order-artwork","admin-order-notifications","private-artwork-upload","private-order-lookup","private-order-recovery","private-order","private-contact"]){
   const res=response();await handler({method:"POST",query:{operation},body:{}},res);assert.equal(res.code,503,operation);
  }
 });

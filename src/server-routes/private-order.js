@@ -2,6 +2,7 @@
 // migrated and the private RLS rules have been verified. Server credentials
 // must be configured outside Vite and never returned to the browser.
 import {deliverOrderNotifications} from "../server-order-notifications.js";
+import {recoverCommittedOrder} from "../server-order-recovery.js";
 import {verifyOrderArtworkManifest} from "../server-artwork-manifest.js";
 import {createClient} from "@supabase/supabase-js";
 import {verifyCheckoutProof} from "../../api/verify-email.js";
@@ -50,8 +51,10 @@ export default async function handler(req,res) {
       let receipt;
       try{receipt=readCheckoutReceipt(JSON.parse(prior.data.value),requestHash);}
       catch{res.status(409).json({error:"El intento no coincide con el pedido confirmado."});return;}
-      await notifyConfirmedOrder(db,receipt);
-      res.status(200).json(receipt);return;
+      const current=await recoverCommittedOrder(db,body.checkoutProof,body.customerEmail);
+      if(!current){res.status(409).json({error:"No se pudo verificar el pedido anterior. No realices ningún pago."});return;}
+      if(current.status!=="cancelado")await notifyConfirmedOrder(db,current);
+      res.status(200).json(current);return;
     }
     const {data,error}=await db.from("kulto_kv").select("key,value").in("key",["kulto:settings",...ids.map(id=>"kulto:product:"+id)]);
     if(error||!data)throw Error("Catalog unavailable");
@@ -68,8 +71,10 @@ export default async function handler(req,res) {
     catch(e){res.status(422).json({error:e.message});return;}
     const result=await db.rpc("kulto_create_private_guest_order_v5",{p_order:prepared.order,p_proof_hash:proofHash,p_request_hash:requestHash,p_catalog:catalogSnapshot,p_artwork:artwork});
     if(result.error||!result.data){res.status(409).json({error:"No se pudo confirmar el pedido. Conserva el carrito y contacta con KULTO antes de pagar."});return;}
-    const receipt=readCheckoutReceipt(result.data,requestHash);
-    await notifyConfirmedOrder(db,receipt);
+    readCheckoutReceipt(result.data,requestHash);
+    const receipt=await recoverCommittedOrder(db,body.checkoutProof,body.customerEmail);
+    if(!receipt){res.status(409).json({error:"No se pudo verificar el pedido. Conserva el carrito y no realices ningún pago."});return;}
+    if(receipt.status!=="cancelado")await notifyConfirmedOrder(db,receipt);
     res.status(200).json(receipt);
   }catch{
     res.status(503).json({error:"No se pudo confirmar el pedido. Inténtalo más tarde."});

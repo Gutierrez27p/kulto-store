@@ -48,6 +48,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f docs/sql/private-admin-order-proposal.sql
           psql -v ON_ERROR_STOP=1 -f docs/sql/private-verification-budget-proposal.sql
           psql -v ON_ERROR_STOP=1 -f docs/sql/private-checkout-readiness-proposal.sql
+          psql -v ON_ERROR_STOP=1 -f docs/sql/private-contact-proposal.sql
       - name: Test stock, retry and cancellation
         run: |
           psql -v ON_ERROR_STOP=1 -f docs/sql/private-checkout-stock-test.sql
@@ -60,3 +61,6 @@ jobs:
 
       - name: Test simultaneous checkout from independent database sessions
         run: bash docs/sql/private-checkout-concurrency-test.sh
+
+      - name: Test private contact with verified owner access
+        run: psql -v ON_ERROR_STOP=1 -f docs/sql/private-contact-test.sql

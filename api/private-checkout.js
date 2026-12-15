@@ -7,7 +7,8 @@ const routes=Object.freeze({
   "private-artwork-upload":()=>import("../src/server-routes/private-artwork-upload.js"),
   "private-order-lookup":()=>import("../src/server-routes/private-order-lookup.js"),
   "private-order-recovery":()=>import("../src/server-routes/private-order-recovery.js"),
-  "private-order":()=>import("../src/server-routes/private-order.js")
+  "private-order":()=>import("../src/server-routes/private-order.js"),
+  "private-contact":()=>import("../src/server-routes/private-contact.js")
 });
 export default async function handler(req,res){
  res.setHeader("Cache-Control","no-store, max-age=0");
