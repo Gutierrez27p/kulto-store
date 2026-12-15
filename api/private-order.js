@@ -1,11 +1,21 @@
 // Disabled until production checkout, payment and customer artwork are fully
 // migrated and the private RLS rules have been verified. Server credentials
 // must be configured outside Vite and never returned to the browser.
+import {deliverOrderNotifications} from "../src/server-order-notifications.js";
 import {verifyOrderArtworkManifest} from "../src/server-artwork-manifest.js";
 import {createClient} from "@supabase/supabase-js";
 import {verifyCheckoutProof} from "./verify-email.js";
 import {preparePrivateGuestOrder,checkoutProofHash,checkoutRequestHash,readCheckoutReceipt} from "../src/server-private-order.js";
 
+async function notifyConfirmedOrder(db,receipt){
+  try{
+    await deliverOrderNotifications(db,receipt.id,{
+      apiKey:process.env.RESEND_API_KEY,
+      from:process.env.RESEND_FROM_EMAIL||"Kulto <onboarding@resend.dev>",
+      ownerEmail:process.env.KULTO_ORDER_NOTIFICATION_EMAIL
+    });
+  }catch{/* Notification failure never invalidates a persisted order. */}
+}
 export default async function handler(req,res) {
   res.setHeader("Cache-Control","no-store, max-age=0");
   if(req.method!=="POST"){res.status(405).json({error:"Método no permitido"});return;}
@@ -38,6 +48,7 @@ export default async function handler(req,res) {
       let receipt;
       try{receipt=readCheckoutReceipt(JSON.parse(prior.data.value),requestHash);}
       catch{res.status(409).json({error:"El intento no coincide con el pedido confirmado."});return;}
+      await notifyConfirmedOrder(db,receipt);
       res.status(200).json(receipt);return;
     }
     const {data,error}=await db.from("kulto_kv").select("key,value").in("key",["kulto:settings",...ids.map(id=>"kulto:product:"+id)]);
@@ -55,7 +66,9 @@ export default async function handler(req,res) {
     catch(e){res.status(422).json({error:e.message});return;}
     const result=await db.rpc("kulto_create_private_guest_order_v4",{p_order:prepared.order,p_proof_hash:proofHash,p_request_hash:requestHash,p_catalog:catalogSnapshot,p_artwork:artwork});
     if(result.error||!result.data){res.status(409).json({error:"No se pudo confirmar el pedido. Conserva el carrito y contacta con KULTO antes de pagar."});return;}
-    res.status(200).json(readCheckoutReceipt(result.data,requestHash));
+    const receipt=readCheckoutReceipt(result.data,requestHash);
+    await notifyConfirmedOrder(db,receipt);
+    res.status(200).json(receipt);
   }catch{
     res.status(503).json({error:"No se pudo confirmar el pedido. Inténtalo más tarde."});
   }
