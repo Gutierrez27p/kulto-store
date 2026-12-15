@@ -4,7 +4,7 @@
 import {deliverOrderNotifications} from "../server-order-notifications.js";
 import {recoverCommittedOrder} from "../server-order-recovery.js";
 import {verifyOrderArtworkManifest} from "../server-artwork-manifest.js";
-import {createClient} from "@supabase/supabase-js";
+import {createPrivateDb,privateBackendAvailable} from "../server-private-db.js";
 import {verifyCheckoutProof} from "../../api/verify-email.js";
 import {preparePrivateGuestOrder,checkoutProofHash,checkoutRequestHash,readCheckoutReceipt} from "../server-private-order.js";
 
@@ -20,9 +20,9 @@ async function notifyConfirmedOrder(db,receipt){
 export default async function handler(req,res) {
   res.setHeader("Cache-Control","no-store, max-age=0");
   if(req.method!=="POST"){res.status(405).json({error:"Método no permitido"});return;}
-  const url=process.env.SUPABASE_URL||process.env.VITE_SUPABASE_URL;
-  const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if(process.env.KULTO_PRIVATE_CHECKOUT_ENABLED!=="true"||!url||!key){
+
+
+  if(process.env.KULTO_PRIVATE_CHECKOUT_ENABLED!=="true"||!privateBackendAvailable(req)){
     res.status(503).json({error:"El sistema privado de pedidos no está habilitado."});return;
   }
   const body=req.body;
@@ -40,7 +40,7 @@ export default async function handler(req,res) {
     res.status(400).json({error:"Carrito inválido"});return;
   }
   try{
-    const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+    const db=createPrivateDb(req);
     const ready=await db.rpc("kulto_assert_private_checkout_ready");
     if(ready.error||ready.data!==true){res.status(503).json({error:"El sistema privado todavía no está disponible."});return;}
     const proofHash=checkoutProofHash(body.checkoutProof);

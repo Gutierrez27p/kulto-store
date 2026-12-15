@@ -1,15 +1,15 @@
 // Deliberately disabled until the full private checkout rollout is ready.
-import {createClient} from "@supabase/supabase-js";
+import {createPrivateDb,privateBackendAvailable} from "../server-private-db.js";
 import {verifyCheckoutProof} from "../../api/verify-email.js";
 import {checkoutProofHash} from "../server-private-order.js";
 import {artworkEmailHash,processArtworkUpload} from "../server-artwork-upload.js";
 export default async function handler(req,res){
   res.setHeader("Cache-Control","no-store, max-age=0");
   if(req.method!=="POST"){res.status(405).json({error:"Método no permitido"});return;}
-  const url=process.env.SUPABASE_URL||process.env.VITE_SUPABASE_URL;
-  const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+
   const secret=process.env.VERIFY_SECRET||process.env.RESEND_API_KEY;
-  if(process.env.KULTO_PRIVATE_CHECKOUT_ENABLED!=="true"||!url||!key||!secret){
+  if(process.env.KULTO_PRIVATE_CHECKOUT_ENABLED!=="true"||!privateBackendAvailable(req)||!secret){
     res.status(503).json({error:"Servicio privado no habilitado"});return;
   }
   const body=req.body;
@@ -20,7 +20,7 @@ export default async function handler(req,res){
     res.status(401).json({error:"Confirma tu correo para subir imágenes."});return;
   }
   try{
-    const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+    const db=createPrivateDb(req);
     const result=await processArtworkUpload(db,{proofHash:checkoutProofHash(body.checkoutProof),emailHash:artworkEmailHash(body.customerEmail,secret),dataUrl:body.dataUrl});
     if(result.limited){res.status(429).json({error:"Límite de imágenes alcanzado."});return;}
     res.status(200).json({ok:true,reference:result.reference});

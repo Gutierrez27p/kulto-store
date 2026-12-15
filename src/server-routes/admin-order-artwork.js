@@ -1,17 +1,17 @@
-import {createClient} from "@supabase/supabase-js";
+import {createPrivateDb,privateBackendAvailable} from "../server-private-db.js";
 import {verifyArtworkOwner,validArtworkSelection,getOrderArtworkLink} from "../server-owner-artwork.js";
 
 export default async function handler(req,res){
   res.setHeader("Cache-Control","no-store, max-age=0");
   if(req.method!=="POST"){res.status(405).json({error:"Método no permitido"});return;}
-  const url=process.env.SUPABASE_URL||process.env.VITE_SUPABASE_URL;
-  const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+
   const ownerId=process.env.KULTO_OWNER_USER_ID;
-  if(process.env.KULTO_PRIVATE_CHECKOUT_ENABLED!=="true"||!url||!key||!ownerId){
+  if(process.env.KULTO_PRIVATE_CHECKOUT_ENABLED!=="true"||!privateBackendAvailable(req)||!ownerId){
     res.status(503).json({error:"Servicio privado no habilitado"});return;
   }
   try{
-    const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+    const db=createPrivateDb(req);
     if(!await verifyArtworkOwner(db,req.headers?.authorization,ownerId)){
       res.status(403).json({error:"Acceso no autorizado"});return;
     }

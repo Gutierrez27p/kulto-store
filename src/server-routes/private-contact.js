@@ -1,4 +1,4 @@
-import {createClient} from "@supabase/supabase-js";
+import {createPrivateDb,privateBackendAvailable} from "../server-private-db.js";
 import {verifyCheckoutProof} from "../../api/verify-email.js";
 import {checkoutProofHash,checkoutRequestHash} from "../server-private-order.js";
 const subjects=new Set(["Consulta general","Estado de mi pedido","Cambios y devoluciones","Talles y medidas","Otro"]);
@@ -12,13 +12,13 @@ export function validateContact(body){
 export default async function handler(req,res){
  res.setHeader("Cache-Control","no-store, max-age=0");
  if(req.method!=="POST"){res.status(405).json({error:"Método no permitido"});return;}
- const url=process.env.SUPABASE_URL||process.env.VITE_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
- if(process.env.KULTO_PRIVATE_CHECKOUT_ENABLED!=="true"||!url||!key){res.status(503).json({error:"Servicio privado no habilitado"});return;}
+
+ if(process.env.KULTO_PRIVATE_CHECKOUT_ENABLED!=="true"||!privateBackendAvailable(req)){res.status(503).json({error:"Servicio privado no habilitado"});return;}
  let ticket;
  try{ticket=validateContact(req.body);}catch(e){res.status(400).json({error:e.message});return;}
  if(!verifyCheckoutProof(ticket.email,req.body.checkoutProof)){res.status(401).json({error:"Confirma tu correo."});return;}
  try{
-  const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+  const db=createPrivateDb(req);
   const {data,error}=await db.rpc("kulto_create_verified_contact",{p_proof_hash:checkoutProofHash(req.body.checkoutProof),p_request_hash:checkoutRequestHash(ticket),p_ticket:ticket});
   if(error||typeof data?.id!=="string"||!/^ctc-[a-f0-9]{32}$/.test(data.id)){res.status(409).json({error:"No se pudo confirmar el mensaje. Conserva tus datos y vuelve a intentar."});return;}
   // Fixed recipient and fixed notification text. No customer-controlled HTML.

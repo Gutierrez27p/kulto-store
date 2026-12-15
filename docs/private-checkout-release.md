@@ -3,11 +3,13 @@
 ## Installed in Supabase
 Migration `install_private_checkout_server_functions_inactive` installed the eight service-only functions from tested commit b2113f516725115a14172d2b3a37d6057687d5ec and the server-only policies for notifications, artwork budgets and verification. The existing private artwork bucket and checkout ledger restrictions are active. All eight functions were verified as SECURITY INVOKER, executable by service_role and not executable by anon/authenticated. The readiness gate migration added two more service-only functions. The order access cutover policies and permanent deletion function were deliberately not installed. Do not replay already applied proposals.
 
+The contact and review migration added three more service-only functions (13 total), all verified inaccessible to browser roles.
+
 ## Application
 The private checkout feature is still disabled. Nine new HTTP operations are dispatched by a single Vercel function; old paths are rewritten to it. This avoids the Hobby plan function-count limit while preserving the original per-operation authentication and validation.
 
 Required configuration (values must be entered directly in the dashboard, never committed or shared in chat):
-- SUPABASE_SERVICE_ROLE_KEY (server-only secret; not a VITE variable)
+- Default production transport: short-lived Vercel OIDC, exact team/project/production validation in Supabase Edge Function; no service key transfer. Direct SUPABASE_SERVICE_ROLE_KEY is optional for isolated staging. Deploy and verify the backend bridge before activation.
 - KULTO_OWNER_USER_ID (already configured in Vercel)
 - KULTO_ORDER_NOTIFICATION_EMAIL (already configured for production)
 - RESEND_API_KEY (already configured for production)

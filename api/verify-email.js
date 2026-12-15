@@ -9,7 +9,7 @@
 // los demás mails) para firmar los códigos. Opcional: VERIFY_SECRET para usar
 // una clave de firma propia.
 import crypto from "crypto";
-import {createClient} from "@supabase/supabase-js";
+import {createPrivateDb,privateBackendAvailable} from "../src/server-private-db.js";
 
 const TTL_MS = 10 * 60 * 1000; // el código vale 10 minutos
 
@@ -88,9 +88,9 @@ export default async function handler(req, res) {
     let db=null;
     const privateMode=process.env.KULTO_PRIVATE_CHECKOUT_ENABLED==="true";
     if(privateMode){
-      const url=process.env.SUPABASE_URL||process.env.VITE_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
-      if(!url||!key){res.status(503).json({error:"Verificación no disponible."});return;}
-      db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+
+      if(!privateBackendAvailable(req)){res.status(503).json({error:"Verificación no disponible."});return;}
+      db=createPrivateDb(req);
     }
     if (action === "send") {
       if(!await claimVerification(db,"send",email)){res.status(429).json({error:"Demasiados intentos. Espera antes de solicitar otro código."});return;}
