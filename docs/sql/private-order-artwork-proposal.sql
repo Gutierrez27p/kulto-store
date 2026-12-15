@@ -2,6 +2,10 @@
 -- the same transaction as stock reservation and receipt. No Storage API calls
 -- are made here. Caller must verify object existence, ownership and metadata.
 BEGIN;
+CREATE POLICY "server only order notification records" ON public.kulto_kv
+ AS RESTRICTIVE FOR ALL TO anon, authenticated
+ USING (lower(key) NOT LIKE 'kulto:private:order-notification:%')
+ WITH CHECK (lower(key) NOT LIKE 'kulto:private:order-notification:%');
 CREATE OR REPLACE FUNCTION public.kulto_create_private_guest_order_v4(
   p_order jsonb,p_proof_hash text,p_request_hash text,p_catalog jsonb,p_artwork jsonb
 ) RETURNS jsonb
@@ -74,6 +78,15 @@ BEGIN
     END IF;
     INSERT INTO public.kulto_kv(key,value,updated_at)
       VALUES (manifest_key,jsonb_build_object('orderId',order_id,'proofHash',p_proof_hash,'items',p_artwork)::text,now());
+  END IF;
+  -- Freeze a minimal notification snapshot in the same transaction. The
+  -- public order row is not a trusted source for mail recipients or totals.
+  IF order_id = p_order->>'id' THEN
+    INSERT INTO public.kulto_kv(key,value,updated_at)
+      VALUES ('kulto:private:order-notification:'||order_id,
+        jsonb_build_object('orderId',order_id,'customerEmail',p_order->'customerEmail',
+          'total',p_order->'total','createdAt',now())::text,now())
+      ON CONFLICT(key) DO NOTHING;
   END IF;
   RETURN receipt;
 END;
