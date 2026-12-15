@@ -12,13 +12,47 @@ export function getCheckoutProof(email){
   return verified?.email===String(email||"").trim().toLowerCase()&&verified.exp>Date.now()?verified.proof:null;
 }
 export function clearCheckoutProof(){verified=null;}
+const PENDING_KEY="kulto:private-checkout-pending-v1";
+function browserSession(){return typeof window==="undefined"?null:window.sessionStorage;}
+export function readPendingPrivateCheckout(storage=browserSession()){
+  if(!storage)return null;
+  const raw=storage.getItem(PENDING_KEY);
+  if(!raw)return null;
+  const parsed=JSON.parse(raw);
+  if(!parsed||typeof parsed.payload?.checkoutProof!=="string"||typeof parsed.payload?.customerEmail!=="string"||!Array.isArray(parsed.payload?.items))throw Error("Hay una compra pendiente que requiere revisión.");
+  return parsed;
+}
+export function clearPendingPrivateCheckout(storage=browserSession()){
+  storage?.removeItem(PENDING_KEY);
+}
+function persistPendingPrivateCheckout(payload,storage){
+  if(!storage)return;
+  storage.setItem(PENDING_KEY,JSON.stringify({payload,createdAt:Date.now()}));
+}
+function validateReceipt(receipt){
+  if(typeof receipt.id!=="string"||!/^KULTO-[0-9]{6}-[A-Z0-9]{4}$/.test(receipt.id)||!Number.isFinite(receipt.total)||receipt.total<0||!Object.hasOwn(receipt,"payment"))throw Error("No se pudo verificar la confirmación. No realices ningún pago todavía.");
+  return receipt;
+}
+export async function recoverPendingPrivateCheckout(pending,email,freshProof,fetcher=fetch){
+  const payload=pending?.payload;
+  if(!payload||!freshProof||payload.customerEmail.trim().toLowerCase()!==email.trim().toLowerCase())throw Error("Hay una compra pendiente. Verifica el correo original.");
+  // A read-only recovery can never create an order. If no committed receipt
+  // is found, replay the identical payload only while its original proof lives.
+  try{
+    return validateReceipt(await post("/api/private-order-recovery",{customerEmail:email,checkoutProof:freshProof,originalProof:payload.checkoutProof},fetcher));
+  }catch(e){
+    if(e.httpStatus!==409||Number(payload.checkoutProof.split(".")[0])<=Date.now())throw e;
+    return validateReceipt(await post("/api/private-order",payload,fetcher));
+  }
+}
+
 async function post(path,body,fetcher){
   const r=await fetcher(path,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   const data=await r.json().catch(()=>({}));
-  if(!r.ok||data.ok!==true)throw Error(data.error||"No se pudo completar la compra privada.");
+  if(!r.ok||data.ok!==true){const error=Error(data.error||"No se pudo completar la compra privada.");error.httpStatus=r.status;throw error;}
   return data;
 }
-export function createPrivateCheckoutAttempt(order,proof){
+export function createPrivateCheckoutAttempt(order,proof,storage=browserSession()){
   if(!proof||!Array.isArray(order.items)||!order.items.length)throw Error("Verifica tu correo antes de comprar.");
   // Freeze the exact logical request and image sources, not the mutable cart.
   const snapshot=JSON.parse(JSON.stringify(order));
@@ -49,10 +83,11 @@ export function createPrivateCheckoutAttempt(order,proof){
         }
         payload={items,customerName:snapshot.customerName,customerPhone:snapshot.customerPhone,customerEmail:snapshot.customerEmail,comment:snapshot.comment,deliveryMethod:snapshot.deliveryMethod,address:snapshot.address,total:snapshot.total,discountAmount:snapshot.discountAmount||0,promoCode:snapshot.promoCode||null,customerAccountEmail:snapshot.customerAccountEmail||null,checkoutProof:proof};
       }
+      // Persist only the bounded request with private references, never raw image bytes.
+      // If storage is blocked, do not initiate a request whose outcome cannot be recovered.
+      persistPendingPrivateCheckout(payload,storage);
       submitted=true;
-      const receipt=await post("/api/private-order",payload,fetcher);
-      if(typeof receipt.id!=="string"||!/^KULTO-[0-9]{6}-[A-Z0-9]{4}$/.test(receipt.id)||!Number.isFinite(receipt.total)||receipt.total<0||!Object.hasOwn(receipt,"payment"))throw Error("No se pudo verificar la confirmación. No realices ningún pago todavía.");
-      return receipt;
+      return validateReceipt(await post("/api/private-order",payload,fetcher));
     }
   };
 }
