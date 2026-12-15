@@ -83,5 +83,5 @@ export function checkoutRequestHash(request){
 }
 export function readCheckoutReceipt(record,requestHash){
   if(!record||record.requestHash!==requestHash||typeof record.orderId!=="string"||!/^KULTO-[0-9]{6}-[A-Z0-9]{4}$/.test(record.orderId)||typeof record.total!=="number"||!Number.isFinite(record.total)||record.total<0)throw Error("El intento no coincide con el pedido confirmado");
-  return {ok:true,id:record.orderId,total:record.total};
+  return {ok:true,id:record.orderId,total:record.total,...(Object.hasOwn(record,"payment")?{payment:record.payment}:{})};
 }
