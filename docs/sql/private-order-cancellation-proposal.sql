@@ -29,6 +29,8 @@ BEGIN
   END IF;
   IF ledger->>'state' IS DISTINCT FROM 'reserved'
     OR ord->>'status' IS DISTINCT FROM 'pendiente'
+    OR coalesce(ord->>'localStatus','realizado') <> 'realizado'
+    OR coalesce(ord->>'trackingNumber','') <> ''
     OR coalesce(ord->>'paymentStatus','') NOT IN ('pendiente','no_aplica') THEN
     RAISE EXCEPTION 'Manual review required';
   END IF;
