@@ -1,4 +1,5 @@
 import PrivateOrderArtwork from "./PrivateOrderArtwork.jsx";
+import {PRIVATE_CHECKOUT_UI,rememberCheckoutProof,getCheckoutProof,clearCheckoutProof,createPrivateCheckoutAttempt} from "./private-checkout-client.js";
 import { GARMENT_FAMILIES, GARMENT_MODEL_TYPES, garmentFamilyOf, garmentFitOf, modelMatchesProduct } from "./garment-families.js";
 import { seasonalPricing, isOversizeGarment, discountableSubtotal } from "./promotion-pricing.js";
 import { backgroundSilhouette } from "./garment-mask.js";
@@ -7515,6 +7516,7 @@ function setVerifiedCheckoutEmail(email) {
 function isCheckoutEmailVerified(email, customer) {
   const e = normalizeEmail(email);
   if (!e) return false;
+  if (PRIVATE_CHECKOUT_UI) return !!getCheckoutProof(e);
   if (customer && customer.emailVerified !== false && normalizeEmail(customer.email) === e) return true;
   return getVerifiedCheckoutEmail() === e;
 }
@@ -7540,7 +7542,7 @@ async function checkCheckoutCode(email, code, token) {
       body: JSON.stringify({ action: "check", email, code, token }),
     });
     const data = await res.json().catch(() => ({}));
-    return data.ok ? { ok: true } : { ok: false, error: data.error || "El código no es correcto." };
+    return data.ok ? { ok: true, checkoutProof: data.checkoutProof } : { ok: false, error: data.error || "El código no es correcto." };
   } catch {
     return { ok: false, error: "No se pudo conectar con el servidor." };
   }
@@ -7598,6 +7600,9 @@ function CartDrawer({ themeMode, cart, products, onClose, onUpdateQty, onRemove,
     setVerify((v) => ({ ...v, busy: true, error: "" }));
     const r = await checkCheckoutCode(normalizeEmail(customerEmail), verify.code.trim(), verify.token);
     if (!r.ok) { setVerify((v) => ({ ...v, busy: false, error: r.error })); return; }
+    if (PRIVATE_CHECKOUT_UI && !rememberCheckoutProof(customerEmail,r.checkoutProof)) {
+      setVerify(v=>v&&({...v,busy:false,error:"No se pudo verificar la compra. Pide otro código."}));return;
+    }
     setVerifiedCheckoutEmail(customerEmail);
     const args = verify.args;
     setVerify(null);
@@ -19995,6 +20000,7 @@ export default function App() {
   const [sending, setSending] = useState(false);
   const checkoutLock = useRef(false);
   const pendingOrderRef = useRef(null);
+  const privateCheckoutAttemptRef = useRef(null);
   const [confirmedOrderId, setConfirmedOrderId] = useState(null);
   const [confirmedHasCustom, setConfirmedHasCustom] = useState(false);
   const [confirmedIsLocal, setConfirmedIsLocal] = useState(false);
@@ -20415,6 +20421,29 @@ export default function App() {
     };
     order.payment = buildOrderPayment(order, settings);
     order.paymentStatus = order.payment ? "pendiente" : "no_aplica";
+    if (PRIVATE_CHECKOUT_UI) {
+      // Never fall back to legacy browser writes after a private submission.
+      const proof=getCheckoutProof(customerEmail);
+      if(!proof){window.alert("Confirma el correo antes de comprar.");return;}
+      const next=createPrivateCheckoutAttempt(order,proof);
+      const prior=privateCheckoutAttemptRef.current;
+      if(prior?.submitted&&(prior.proof!==proof||prior.fingerprint!==next.fingerprint)){
+        window.alert("Hay una compra pendiente de confirmación. No hagas otro pedido ni pagues; contacta con KULTO para verificarla.");return;
+      }
+      if(!prior||prior.proof!==proof||prior.fingerprint!==next.fingerprint)privateCheckoutAttemptRef.current=next;
+      try{
+        const receipt=await privateCheckoutAttemptRef.current.confirm();
+        const confirmed={...order,id:receipt.id,total:receipt.total,payment:receipt.payment};
+        privateCheckoutAttemptRef.current=null;
+        clearCheckoutProof();
+        setCart([]);setComment("");setCartSavedAt(null);setShowAbandonedBanner(false);setCartOpen(false);
+        setConfirmedWhatsappText(buildOrderMessage(confirmed,settings));
+        setConfirmedIsLocal(isLocalOrder(confirmed,settings));
+        setConfirmedPayment(receipt.payment||null);setConfirmedOrderId(receipt.id);
+        setConfirmedHasCustom(order.items.some(it=>it.designName?.startsWith("Personalizado")));
+      }catch(e){window.alert((e?.message||"No se pudo confirmar la compra.")+" Tu carrito se conserva. No realices ningún pago todavía.");}
+      return;
+    }
     // El pedido ya NO depende de que WhatsApp se abra bien en el celular del
     // cliente (en varios navegadores, sobre todo Safari de iPhone, el popup
     // se bloqueaba y el pedido se podía perder sin que nadie se enterara).
