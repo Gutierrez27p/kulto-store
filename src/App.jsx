@@ -1,3 +1,4 @@
+import PrivateOrderArtwork from "./PrivateOrderArtwork.jsx";
 import { GARMENT_FAMILIES, GARMENT_MODEL_TYPES, garmentFamilyOf, garmentFitOf, modelMatchesProduct } from "./garment-families.js";
 import { seasonalPricing, isOversizeGarment, discountableSubtotal } from "./promotion-pricing.js";
 import { backgroundSilhouette } from "./garment-mask.js";
@@ -12318,6 +12319,7 @@ function AdminOrders({ orders, settings, onSetPaymentStatus, onSetLocalStatus, o
                         <p>Color: {it.colorName || "—"}</p>
                         {it.designName && <p>Diseño: {it.designName}</p>}
                         {detailedIds.includes(o.id) && <p>Ref. (sku): {it.sku}</p>}
+                        {detailedIds.includes(o.id) && <PrivateOrderArtwork key={`${o.id}:${i}`} supabase={supabase} orderId={o.id} itemIndex={i} slots={it.privateArtworkSlots} />}
                       </div>
                     </div>
                     {detailedIds.includes(o.id) && (
