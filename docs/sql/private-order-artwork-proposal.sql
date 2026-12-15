@@ -9,7 +9,7 @@ LANGUAGE plpgsql SECURITY INVOKER SET search_path=''
 AS $fn$
 DECLARE receipt jsonb; order_id text; manifest_key text; previous text;
   slots jsonb; entry record; ref jsonb; path text; n integer := 0;
-  total_bytes numeric := 0; bytes numeric;
+  total_bytes numeric := 0; bytes numeric; marked_items jsonb;
 BEGIN
   IF p_proof_hash IS NULL OR p_proof_hash !~ '^[a-f0-9]{64}$'
     OR jsonb_typeof(p_order->'items') IS DISTINCT FROM 'array'
@@ -54,7 +54,13 @@ BEGIN
   -- v3 acquires the shared transaction lock. Any exception here also rolls
   -- back its stock changes and its receipt. Old v3 orders cannot be backfilled
   -- with a different order ID on a retry.
-  receipt := public.kulto_create_private_guest_order_v3(p_order,p_proof_hash,p_request_hash,p_catalog);
+  -- Publish only the names of the available slots in the order, never paths or URLs.
+  SELECT jsonb_agg((line.item - 'privateArtworkSlots') || jsonb_build_object(
+    'privateArtworkSlots', (SELECT coalesce(jsonb_agg(slot ORDER BY slot),'[]'::jsonb) FROM jsonb_object_keys(art.item) AS s(slot))
+  ) ORDER BY line.idx) INTO marked_items
+  FROM jsonb_array_elements(p_order->'items') WITH ORDINALITY AS line(item,idx)
+  JOIN jsonb_array_elements(p_artwork) WITH ORDINALITY AS art(item,idx) ON art.idx=line.idx;
+  receipt := public.kulto_create_private_guest_order_v3(jsonb_set(p_order,'{items}',marked_items),p_proof_hash,p_request_hash,p_catalog);
   order_id := receipt->>'orderId';
   manifest_key := 'kulto:private:order-artwork:'||order_id;
   SELECT value INTO previous FROM public.kulto_kv WHERE key=manifest_key FOR UPDATE;
