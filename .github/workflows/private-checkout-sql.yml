@@ -1,0 +1,47 @@
+name: Private checkout SQL — isolated tests
+on:
+  pull_request:
+    paths:
+      - 'docs/sql/**'
+      - '.github/workflows/private-checkout-sql.yml'
+permissions:
+  contents: read
+jobs:
+  sql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-test-only
+          POSTGRES_DB: checkout_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d checkout_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: local-test-only
+      PGDATABASE: checkout_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create disposable schema
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE anon NOLOGIN;
+          CREATE ROLE authenticated NOLOGIN;
+          CREATE ROLE service_role NOLOGIN;
+          CREATE TABLE public.kulto_kv(key text PRIMARY KEY,value text NOT NULL,updated_at timestamptz NOT NULL DEFAULT now());
+          SQL
+      - name: Install draft functions
+        run: |
+          psql -v ON_ERROR_STOP=1 -f docs/sql/order-atomic-proposal.sql
+          psql -v ON_ERROR_STOP=1 -f docs/sql/private-guest-order-proposal.sql
+          psql -v ON_ERROR_STOP=1 -f docs/sql/private-order-cancellation-proposal.sql
+      - name: Test stock, retry and cancellation
+        run: psql -v ON_ERROR_STOP=1 -f docs/sql/private-checkout-stock-test.sql
