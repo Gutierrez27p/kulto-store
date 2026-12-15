@@ -49,3 +49,6 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 -f docs/sql/private-checkout-stock-test.sql
           psql -v ON_ERROR_STOP=1 -f docs/sql/private-artwork-upload-budget-test.sql
+
+      - name: Test order privacy cutover with synthetic auth roles
+        run: psql -v ON_ERROR_STOP=1 -f docs/sql/private-order-access-cutover-test.sql
