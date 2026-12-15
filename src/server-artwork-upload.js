@@ -10,6 +10,9 @@ export function artworkEmailHash(email,secret){
 }
 export async function processArtworkUpload(db,{proofHash,emailHash,dataUrl},normalize=normalizePrivateArtwork){
   if(!/^[a-f0-9]{64}$/.test(proofHash)||! /^[a-f0-9]{64}$/.test(emailHash))throw Error("Verificación no válida");
+  const gate=await db.rpc("kulto_claim_artwork_processing",{p_proof_hash:proofHash,p_email_hash:emailHash});
+  if(gate.error)throw Error("No se pudo verificar el límite de procesamiento");
+  if(gate.data!==true)return {limited:true};
   const processed=await normalize(dataUrl);
   const bytes=Math.max(processed.inputBytes,processed.outputBytes);
   if(!Number.isSafeInteger(bytes)||bytes<1||bytes>3145728)throw Error("Imagen inválida");
