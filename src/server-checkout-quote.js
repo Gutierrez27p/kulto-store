@@ -9,9 +9,9 @@ function moneyCents(value, label) {
   if (!Number.isSafeInteger(cents)) throw Error(label + " inválido");
   return cents;
 }
-export function buildServerCheckoutQuote({items,deliveryMethod,region},products,settings={}) {
+export function buildServerCheckoutQuote({items,deliveryMethod,region},products,settings={},verifiedArtwork=null) {
   if (!["envio","recogida"].includes(deliveryMethod)) throw Error("Método de entrega inválido");
-  const validated = validateOrderLines(items,products,settings);
+  const validated = validateOrderLines(items,products,settings,verifiedArtwork);
   const {lines,subtotalCents}=validated;
   // Promotion eligibility only receives server-validated lines and products,
   // never client-provided category, oversize flags or promotional totals.
