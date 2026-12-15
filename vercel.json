@@ -24,6 +24,42 @@
   ],
   "rewrites": [
     {
+      "source": "/api/private-review",
+      "destination": "/api/private-checkout?operation=private-review"
+    },
+    {
+      "source": "/api/private-contact",
+      "destination": "/api/private-checkout?operation=private-contact"
+    },
+    {
+      "source": "/api/admin-order-action",
+      "destination": "/api/private-checkout?operation=admin-order-action"
+    },
+    {
+      "source": "/api/admin-order-artwork",
+      "destination": "/api/private-checkout?operation=admin-order-artwork"
+    },
+    {
+      "source": "/api/admin-order-notifications",
+      "destination": "/api/private-checkout?operation=admin-order-notifications"
+    },
+    {
+      "source": "/api/private-artwork-upload",
+      "destination": "/api/private-checkout?operation=private-artwork-upload"
+    },
+    {
+      "source": "/api/private-order-lookup",
+      "destination": "/api/private-checkout?operation=private-order-lookup"
+    },
+    {
+      "source": "/api/private-order-recovery",
+      "destination": "/api/private-checkout?operation=private-order-recovery"
+    },
+    {
+      "source": "/api/private-order",
+      "destination": "/api/private-checkout?operation=private-order"
+    },
+    {
       "source": "/envios",
       "destination": "/api/seo-pages?kind=shipping"
     },

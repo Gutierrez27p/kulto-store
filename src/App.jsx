@@ -1,3 +1,7 @@
+import PrivateOrderArtwork from "./PrivateOrderArtwork.jsx";
+import {adminOrderAction,retryOrderNotifications} from "./private-admin-order-client.js";
+import PrivateOrderLookup from "./PrivateOrderLookup.jsx";
+import {PRIVATE_CHECKOUT_UI,rememberCheckoutProof,getCheckoutProof,clearCheckoutProof,createPrivateCheckoutAttempt,readPendingPrivateCheckout,clearPendingPrivateCheckout,recoverPendingPrivateCheckout} from "./private-checkout-client.js";
 import { GARMENT_FAMILIES, GARMENT_MODEL_TYPES, garmentFamilyOf, garmentFitOf, modelMatchesProduct } from "./garment-families.js";
 import { seasonalPricing, isOversizeGarment, discountableSubtotal } from "./promotion-pricing.js";
 import { backgroundSilhouette } from "./garment-mask.js";
@@ -976,9 +980,15 @@ async function sendEmail({ to, subject, html }) {
   // la casilla real del dueño. Ver la constante ADMIN_NOTIFICATION_EMAIL.
   const finalTo = normalizeEmail(to) === normalizeEmail(ADMIN_EMAIL) ? ADMIN_NOTIFICATION_EMAIL : to;
   try {
+    const headers={"Content-Type":"application/json"};
+    if(PRIVATE_CHECKOUT_UI){
+      const {data,error}=await supabase.auth.getSession();
+      if(error||!data?.session?.access_token)return {ok:false,error:"Inicia sesión como administrador."};
+      headers.Authorization="Bearer "+data.session.access_token;
+    }
     const res = await fetch("/api/send-email", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({ to: finalTo, subject, html }),
     });
     const data = await res.json().catch(() => ({}));
@@ -7514,6 +7524,7 @@ function setVerifiedCheckoutEmail(email) {
 function isCheckoutEmailVerified(email, customer) {
   const e = normalizeEmail(email);
   if (!e) return false;
+  if (PRIVATE_CHECKOUT_UI) return !!getCheckoutProof(e);
   if (customer && customer.emailVerified !== false && normalizeEmail(customer.email) === e) return true;
   return getVerifiedCheckoutEmail() === e;
 }
@@ -7539,7 +7550,7 @@ async function checkCheckoutCode(email, code, token) {
       body: JSON.stringify({ action: "check", email, code, token }),
     });
     const data = await res.json().catch(() => ({}));
-    return data.ok ? { ok: true } : { ok: false, error: data.error || "El código no es correcto." };
+    return data.ok ? { ok: true, checkoutProof: data.checkoutProof } : { ok: false, error: data.error || "El código no es correcto." };
   } catch {
     return { ok: false, error: "No se pudo conectar con el servidor." };
   }
@@ -7597,6 +7608,9 @@ function CartDrawer({ themeMode, cart, products, onClose, onUpdateQty, onRemove,
     setVerify((v) => ({ ...v, busy: true, error: "" }));
     const r = await checkCheckoutCode(normalizeEmail(customerEmail), verify.code.trim(), verify.token);
     if (!r.ok) { setVerify((v) => ({ ...v, busy: false, error: r.error })); return; }
+    if (PRIVATE_CHECKOUT_UI && !rememberCheckoutProof(customerEmail,r.checkoutProof)) {
+      setVerify(v=>v&&({...v,busy:false,error:"No se pudo verificar la compra. Pide otro código."}));return;
+    }
     setVerifiedCheckoutEmail(customerEmail);
     const args = verify.args;
     setVerify(null);
@@ -8671,7 +8685,10 @@ function AccountPage({ registerIntent, customer, onClaimInstagram, onRegister, o
   );
 }
 
-function OrderLookupPage({ initialOrderId = "", settings }) {
+function OrderLookupPage(props) {
+  return PRIVATE_CHECKOUT_UI ? <PrivateOrderLookup key={props.initialOrderId||""} initialOrderId={props.initialOrderId} /> : <LegacyOrderLookupPage {...props} />;
+}
+function LegacyOrderLookupPage({ initialOrderId = "", settings }) {
   const [orderId, setOrderId] = useState(initialOrderId);
   const [result, setResult] = useState(null);
   const [status, setStatus] = useState("idle"); // idle | loading | notfound
@@ -12145,7 +12162,7 @@ function AdminCustomers({ customers, onAdjustPoints, loyaltyThreshold, isOwner, 
   );
 }
 
-function AdminOrders({ orders, settings, onSetPaymentStatus, onSetLocalStatus, onSetLocalTracking, onToggleStatus, onUpdateTracking, onApplyDiscount, onRequestReview, onBulkComplete, onBulkArchive, onBulkDelete }) {
+function AdminOrders({ orders, settings, onSetPaymentStatus, onSetLocalStatus, onSetLocalTracking, onToggleStatus, onUpdateTracking, onApplyDiscount, onRequestReview, onBulkComplete, onBulkArchive, onBulkDelete, onCancelOrder, onRetryNotifications }) {
   const [openId, setOpenId] = useState(null);
   const [trackingDrafts, setTrackingDrafts] = useState({});
   const [savedId, setSavedId] = useState(null);
@@ -12175,7 +12192,7 @@ function AdminOrders({ orders, settings, onSetPaymentStatus, onSetLocalStatus, o
 
   const trackingFor = (o) => (o.id in trackingDrafts ? trackingDrafts[o.id] : (o.trackingNumber || ""));
   const saveTracking = async (o) => {
-    await onUpdateTracking(o, trackingFor(o));
+    if(await onUpdateTracking(o, trackingFor(o))===false)return;
     setSavedId(o.id);
     setTimeout(() => setSavedId(null), 1800);
   };
@@ -12194,12 +12211,12 @@ function AdminOrders({ orders, settings, onSetPaymentStatus, onSetLocalStatus, o
     const draft = discountDraftFor(o);
     const numValue = Number(draft.value) || 0;
     const amount = draft.mode === "porcentaje" ? Math.round(o.subtotal * (numValue / 100)) : Math.round(numValue);
-    await onApplyDiscount(o, { mode: draft.mode, amount, percent: draft.mode === "porcentaje" ? numValue : null, reason: draft.reason });
+    if(await onApplyDiscount(o, { mode: draft.mode, amount, percent: draft.mode === "porcentaje" ? numValue : null, reason: draft.reason })===false)return;
     setDiscountSavedId(o.id);
     setTimeout(() => setDiscountSavedId(null), 1800);
   };
   const removeDiscount = async (o) => {
-    await onApplyDiscount(o, { mode: null, amount: 0, percent: null, reason: "" });
+    if(await onApplyDiscount(o, { mode: null, amount: 0, percent: null, reason: "" })===false)return;
     setDiscountDrafts((d) => { const next = { ...d }; delete next[o.id]; return next; });
   };
 
@@ -12295,7 +12312,7 @@ function AdminOrders({ orders, settings, onSetPaymentStatus, onSetLocalStatus, o
                 className="kulto-btn text-xs font-semibold px-3 py-1.5 rounded-full shrink-0"
                 style={{ background: o.status === "completado" ? "var(--sun)" : "var(--ink-3)", color: o.status === "completado" ? "var(--ink)" : "var(--bone)" }}
               >
-                {o.status === "completado" ? "Completado" : "Pendiente"}
+                {o.status === "cancelado" ? "Cancelado" : o.status === "completado" ? "Completado" : "Pendiente"}
               </button>
             </div>
             {openId === o.id && (
@@ -12318,6 +12335,7 @@ function AdminOrders({ orders, settings, onSetPaymentStatus, onSetLocalStatus, o
                         <p>Color: {it.colorName || "—"}</p>
                         {it.designName && <p>Diseño: {it.designName}</p>}
                         {detailedIds.includes(o.id) && <p>Ref. (sku): {it.sku}</p>}
+                        {detailedIds.includes(o.id) && <PrivateOrderArtwork key={`${o.id}:${i}`} supabase={supabase} orderId={o.id} itemIndex={i} slots={it.privateArtworkSlots} />}
                       </div>
                     </div>
                     {detailedIds.includes(o.id) && (
@@ -12363,6 +12381,10 @@ function AdminOrders({ orders, settings, onSetPaymentStatus, onSetLocalStatus, o
                 </p>
                 {o.deliveryMethod === "envio" && o.address && <p className="text-xs" style={{ color: "var(--slate)" }}>Dirección: {formatAddress(o.address)}</p>}
                 {o.comment && <p className="text-xs" style={{ color: "var(--slate)" }}>Comentario: {o.comment}</p>}
+                {PRIVATE_CHECKOUT_UI && <div className="flex flex-wrap gap-2">
+                  {o.status==="pendiente" && <button type="button" className="kulto-btn text-xs underline" onClick={()=>{if(window.confirm("¿Cancelar este pedido? Solo se devolverá stock si no se ha pagado ni iniciado su preparación."))void onCancelOrder(o);}}>Cancelar pedido</button>}
+                  <button type="button" className="kulto-btn text-xs underline" onClick={()=>void onRetryNotifications(o)}>Comprobar / reenviar confirmaciones</button>
+                </div>}
 
                 {o.payment && (
                   <div className="mt-1 rounded-xl p-3 flex flex-wrap items-center gap-2" style={{ background: "var(--ink-3)", border: `1px solid ${o.paymentStatus === "pagado" || o.paymentStatus === "sena" ? "var(--sun)" : "var(--line)"}` }}>
@@ -17560,7 +17582,7 @@ function AdminPromotionsPanel({ products, settings, onSaveSettings }) {
   </section>;
 }
 
-function AdminPanel({ products, categories, groups, orders, customers, onAdjustCustomerPoints, onDeleteCustomer, onCreateCustomer, onUpdateCustomerInfo, onSetInstagramStatus, onSendPasswordHelp, reviews, settings, hasDraftChanges, publishing, onPublishChanges, onDiscardChanges, photoInbox, onAddToInbox, onCreateProductFromInbox, onAddInboxToExisting, onRemoveFromInbox, savedColors, onSaveColorToLibrary, onRemoveColorFromLibrary, designLibrary, onAddDesignToLibrary, onRemoveDesignFromLibrary, designFolders, onAddDesignFolder, onRenameDesignFolder, onRemoveDesignFolder, onToggleDesignFolderCover, onAssignDesignToFolder, onSetDesignFolderCategory, onSetDesignFolderGarments, customWorkGallery, onAddCustomWork, onRemoveCustomWork, onAddCategory, onRenameCategory, onDeleteCategory, onMergeCategoryAsType, onAddGroup, onRenameGroup, onDeleteGroup, onSaveProduct, onSaveProductVerbose, onSaveProductsBulk, onQuickRestock, onDeleteProduct, onToggleOrderStatus, onSetLocalStatus, onSetLocalTracking, onUpdateTracking, onApplyDiscount, onRequestReview, onBulkComplete, onBulkArchive, onBulkDelete, onSaveReview, onDeleteReview, onReorderReview, onSaveSettings, onSaveGarmentModels, onSetPaymentStatus, onLogout, permissions, isOwner, onSetAdminPermissions, jumpTo }) {
+function AdminPanel({ products, categories, groups, orders, customers, onAdjustCustomerPoints, onDeleteCustomer, onCreateCustomer, onUpdateCustomerInfo, onSetInstagramStatus, onSendPasswordHelp, reviews, settings, hasDraftChanges, publishing, onPublishChanges, onDiscardChanges, photoInbox, onAddToInbox, onCreateProductFromInbox, onAddInboxToExisting, onRemoveFromInbox, savedColors, onSaveColorToLibrary, onRemoveColorFromLibrary, designLibrary, onAddDesignToLibrary, onRemoveDesignFromLibrary, designFolders, onAddDesignFolder, onRenameDesignFolder, onRemoveDesignFolder, onToggleDesignFolderCover, onAssignDesignToFolder, onSetDesignFolderCategory, onSetDesignFolderGarments, customWorkGallery, onAddCustomWork, onRemoveCustomWork, onAddCategory, onRenameCategory, onDeleteCategory, onMergeCategoryAsType, onAddGroup, onRenameGroup, onDeleteGroup, onSaveProduct, onSaveProductVerbose, onSaveProductsBulk, onQuickRestock, onDeleteProduct, onToggleOrderStatus, onSetLocalStatus, onSetLocalTracking, onUpdateTracking, onApplyDiscount, onRequestReview, onBulkComplete, onBulkArchive, onBulkDelete, onCancelOrder, onRetryNotifications, onSaveReview, onDeleteReview, onReorderReview, onSaveSettings, onSaveGarmentModels, onSetPaymentStatus, onLogout, permissions, isOwner, onSetAdminPermissions, jumpTo }) {
   // El dueño (isOwner) siempre ve todas las pestañas. Una cuenta de admin con
   // permisos limitados solo ve — y solo puede abrir — las que le dieron.
   const allowedTabs = isOwner ? ADMIN_TAB_KEYS : (permissions || []);
@@ -18813,7 +18835,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
         </div>
       )}
 
-      {tab === "pedidos" && <AdminOrders orders={orders} settings={settings} onSetPaymentStatus={onSetPaymentStatus} onSetLocalStatus={onSetLocalStatus} onSetLocalTracking={onSetLocalTracking} onToggleStatus={onToggleOrderStatus} onUpdateTracking={onUpdateTracking} onApplyDiscount={onApplyDiscount} onRequestReview={onRequestReview} onBulkComplete={onBulkComplete} onBulkArchive={onBulkArchive} onBulkDelete={onBulkDelete} />}
+      {tab === "pedidos" && <AdminOrders orders={orders} settings={settings} onSetPaymentStatus={onSetPaymentStatus} onSetLocalStatus={onSetLocalStatus} onSetLocalTracking={onSetLocalTracking} onToggleStatus={onToggleOrderStatus} onUpdateTracking={onUpdateTracking} onApplyDiscount={onApplyDiscount} onRequestReview={onRequestReview} onBulkComplete={onBulkComplete} onBulkArchive={onBulkArchive} onBulkDelete={onBulkDelete} onCancelOrder={onCancelOrder} onRetryNotifications={onRetryNotifications} />}
       {tab === "ventas" && <AdminSalesPanel products={sellableProducts} orders={orders} settings={settings} onSaveSettings={onSaveSettings} />}
       {tab === "estadisticas" && <AdminAnalyticsPanel settings={settings} onSaveSettings={onSaveSettings} />}
       {tab === "costos" && isOwner && <AdminCostsPanel templates={templateProducts} settings={settings} />}
@@ -19381,10 +19403,13 @@ function ContactFormModal({ open, onClose, settings }) {
   const [message, setMessage] = useState("");
   const [status, setStatus] = useState("idle"); // idle | sending | sent
   const [error, setError] = useState("");
+  const [contactToken,setContactToken]=useState(null);
+  const [contactCode,setContactCode]=useState("");
+  const [contactProof,setContactProof]=useState(null);
 
   if (!open) return null;
 
-  const reset = () => { setName(""); setEmail(""); setSubject(CONTACT_SUBJECTS[0]); setMessage(""); setStatus("idle"); setError(""); };
+  const reset = () => { setName(""); setEmail(""); setSubject(CONTACT_SUBJECTS[0]); setMessage(""); setStatus("idle"); setError(""); setContactToken(null);setContactCode("");setContactProof(null); };
   const close = () => { onClose(); setTimeout(reset, 300); };
 
   const submit = async () => {
@@ -19394,6 +19419,27 @@ function ContactFormModal({ open, onClose, settings }) {
     }
     setStatus("sending");
     setError("");
+    if(PRIVATE_CHECKOUT_UI){
+      try{
+        let proof=contactProof;
+        if(!contactToken&&!proof){
+          const sent=await requestCheckoutCode(email.trim(),name.trim(),"KULTO STORE");
+          if(!sent.ok)throw Error(sent.error);
+          setContactToken(sent.token);setContactCode("");setStatus("idle");return;
+        }
+        if(!proof){
+          if(!/^\d{6}$/.test(contactCode))throw Error("Introduce el código de seis dígitos.");
+          const checked=await checkCheckoutCode(email.trim(),contactCode,contactToken);
+          if(!checked.ok||!checked.checkoutProof)throw Error(checked.error||"Verificación no disponible.");
+          proof=checked.checkoutProof;setContactProof(proof);
+        }
+        const response=await fetch("/api/private-contact",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:name.trim(),email:email.trim(),subject,message:message.trim(),checkoutProof:proof})});
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok||data.ok!==true)throw Error(data.error||"No se pudo confirmar el mensaje.");
+        setStatus("sent");setContactProof(null);setContactToken(null);setContactCode("");
+      }catch(e){setStatus("idle");setError(e.message||"No se pudo confirmar el mensaje.");}
+      return;
+    }
     // Se guarda como ticket para que el admin lo vea y lo gestione desde el
     // panel (Contacto), y por las dudas también se manda el mail de aviso —
     // si el mail falla pero el guardado funcionó, igual queda registrado.
@@ -19446,19 +19492,21 @@ function ContactFormModal({ open, onClose, settings }) {
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            <input placeholder="Tu nombre" value={name} onChange={(e) => setName(e.target.value)} className="rounded-xl p-2.5 text-sm" style={inputStyle} />
-            <input type="email" placeholder="Tu email" value={email} onChange={(e) => setEmail(e.target.value)} className="rounded-xl p-2.5 text-sm" style={inputStyle} />
-            <select value={subject} onChange={(e) => setSubject(e.target.value)} className="rounded-xl p-2.5 text-sm" style={inputStyle}>
+            <input placeholder="Tu nombre" value={name} disabled={status==="sending"||!!contactProof} onChange={(e) => setName(e.target.value)} className="rounded-xl p-2.5 text-sm" style={inputStyle} />
+            <input type="email" placeholder="Tu email" value={email} disabled={status==="sending"||!!contactProof} onChange={(e) => {setEmail(e.target.value);setContactToken(null);setContactCode("");}} className="rounded-xl p-2.5 text-sm" style={inputStyle} />
+            <select value={subject} disabled={status==="sending"||!!contactProof} onChange={(e) => setSubject(e.target.value)} className="rounded-xl p-2.5 text-sm" style={inputStyle}>
               {CONTACT_SUBJECTS.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
             <textarea
               placeholder="Contanos en qué te podemos ayudar"
               value={message}
+              disabled={status==="sending"||!!contactProof}
               onChange={(e) => setMessage(e.target.value)}
               rows={4}
               className="rounded-xl p-2.5 text-sm resize-none"
               style={inputStyle}
             />
+            {PRIVATE_CHECKOUT_UI&&contactToken&&!contactProof&&<div className="flex flex-col gap-2"><p className="text-xs">Introduce el código que te enviamos por correo.</p><input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={contactCode} disabled={status==="sending"} onChange={e=>setContactCode(e.target.value.replace(/\D/g,""))} className="rounded-xl p-2.5 text-sm" style={inputStyle}/><button type="button" disabled={status==="sending"} className="text-xs underline" onClick={()=>{setContactToken(null);setContactCode("");}}>Solicitar otro código</button></div>}
             {error && <p className="text-xs" style={{ color: "var(--signal)" }}>{error}</p>}
             <button
               onClick={submit}
@@ -19466,7 +19514,7 @@ function ContactFormModal({ open, onClose, settings }) {
               className="kulto-btn rounded-full py-3 font-semibold flex items-center justify-center gap-2"
               style={{ background: "var(--signal)", color: "var(--bone)", opacity: status === "sending" ? 0.7 : 1 }}
             >
-              {status === "sending" ? <><Loader2 size={16} className="animate-spin" /> Enviando…</> : "Enviar mensaje"}
+              {status === "sending" ? <><Loader2 size={16} className="animate-spin" /> Enviando…</> : PRIVATE_CHECKOUT_UI&&!contactToken&&!contactProof?"Verificar correo":"Enviar mensaje"}
             </button>
           </div>
         )}
@@ -19993,6 +20041,7 @@ export default function App() {
   const [sending, setSending] = useState(false);
   const checkoutLock = useRef(false);
   const pendingOrderRef = useRef(null);
+  const privateCheckoutAttemptRef = useRef(null);
   const [confirmedOrderId, setConfirmedOrderId] = useState(null);
   const [confirmedHasCustom, setConfirmedHasCustom] = useState(false);
   const [confirmedIsLocal, setConfirmedIsLocal] = useState(false);
@@ -20202,6 +20251,7 @@ export default function App() {
   useEffect(() => {
     if (page === "cuenta" && hasAdminAccess) {
       loadOrders().then(setOrders);
+      if(PRIVATE_CHECKOUT_UI)loadReviews().then(setReviews).catch(()=>{});
       loadAllCustomers().then(setCustomersList);
       Promise.all([loadDraftProducts(), loadDraftCategories(), loadDraftGroups(), checkDraftChanges(), loadPhotoInbox(), loadSavedColors()]).then(
         ([dProds, dCats, dGroups, changed, inbox, colors]) => {
@@ -20413,6 +20463,40 @@ export default function App() {
     };
     order.payment = buildOrderPayment(order, settings);
     order.paymentStatus = order.payment ? "pendiente" : "no_aplica";
+    if (PRIVATE_CHECKOUT_UI) {
+      // Never fall back to legacy browser writes after a private submission.
+      const proof=getCheckoutProof(customerEmail);
+      if(!proof){window.alert("Confirma el correo antes de comprar.");return;}
+      try{
+        const pending=readPendingPrivateCheckout();
+        const next=createPrivateCheckoutAttempt(order,proof);
+        const prior=privateCheckoutAttemptRef.current;
+        let receipt;
+        if(pending){
+          receipt=await recoverPendingPrivateCheckout(pending,customerEmail,proof);
+        }else{
+          if(prior?.submitted&&(prior.proof!==proof||prior.fingerprint!==next.fingerprint)){
+            throw Error("Hay una compra pendiente de confirmación. Contacta con KULTO.");
+          }
+          if(!prior||prior.proof!==proof||prior.fingerprint!==next.fingerprint)privateCheckoutAttemptRef.current=next;
+          receipt=await privateCheckoutAttemptRef.current.confirm();
+        }
+        const confirmed={...order,id:receipt.id,total:receipt.total,payment:receipt.payment};
+        privateCheckoutAttemptRef.current=null;
+        clearPendingPrivateCheckout();
+        clearCheckoutProof();
+        if(receipt.status==="cancelado"){
+          window.alert("El pedido "+receipt.id+" está cancelado. No realices ningún pago.");
+          return;
+        }
+        setCart([]);setComment("");setCartSavedAt(null);setShowAbandonedBanner(false);setCartOpen(false);
+        setConfirmedWhatsappText(pending?`Hola KULTO, consulto mi pedido ${receipt.id}. Total: ${formatPrice(receipt.total)}.`:buildOrderMessage(confirmed,settings));
+        setConfirmedIsLocal(isLocalOrder(confirmed,settings));
+        setConfirmedPayment(receipt.payment||null);setConfirmedOrderId(receipt.id);
+        setConfirmedHasCustom(order.items.some(it=>it.designName?.startsWith("Personalizado")));
+      }catch(e){window.alert((e?.message||"No se pudo confirmar la compra.")+" Tu carrito se conserva. No realices ningún pago todavía.");}
+      return;
+    }
     // El pedido ya NO depende de que WhatsApp se abra bien en el celular del
     // cliente (en varios navegadores, sobre todo Safari de iPhone, el popup
     // se bloqueaba y el pedido se podía perder sin que nadie se enterara).
@@ -21136,7 +21220,22 @@ export default function App() {
     handleRemoveFromInbox(ids);
   };
 
+  const commitPrivateAdminAction=async(order,action,value=null)=>{
+    try{
+      const updated=await adminOrderAction(supabase,order.id,action,value);
+      setOrders(prev=>prev.map(o=>o.id===updated.id?updated:o));
+      return true;
+    }catch(e){window.alert(e.message||"No se pudo guardar el cambio.");return false;}
+  };
+  const handleCancelOrder=async(order)=>commitPrivateAdminAction(order,"cancel");
+  const handleRetryNotifications=async(order)=>{
+    try{
+      const result=await retryOrderNotifications(supabase,order.id);
+      window.alert("Confirmaciones: "+Object.entries(result||{}).map(([k,v])=>(k==="owner"?"Administrador":"Cliente")+": "+({sent:"Enviada",pending:"Pendiente",review:"Revisión manual"}[v]||"Pendiente")).join(" · "));
+    }catch(e){window.alert(e.message||"No se pudieron consultar las confirmaciones.");}
+  };
   const handleToggleOrderStatus = async (order) => {
+    if(PRIVATE_CHECKOUT_UI)return commitPrivateAdminAction(order,"status",order.status==="completado"?"pendiente":"completado");
     const updated = { ...order, status: order.status === "completado" ? "pendiente" : "completado" };
     await updateOrder(updated);
     setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
@@ -21146,6 +21245,7 @@ export default function App() {
   // (realizado → procesando → terminado → entregado). "Entregado" también lo
   // marca como completado; volver atrás lo deja pendiente otra vez.
   const handleSetLocalStatus = async (order, localStatus) => {
+    if(PRIVATE_CHECKOUT_UI)return commitPrivateAdminAction(order,"localStatus",localStatus);
     const updated = {
       ...order,
       localStatus,
@@ -21158,6 +21258,7 @@ export default function App() {
   // Marca si un pedido ya pagó la seña o el total (el admin lo controla a mano
   // al ver el pago con el código del pedido en el concepto).
   const handleSetPaymentStatus = async (order, paymentStatus) => {
+    if(PRIVATE_CHECKOUT_UI)return commitPrivateAdminAction(order,"paymentStatus",paymentStatus);
     const updated = { ...order, paymentStatus };
     await updateOrder(updated);
     setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
@@ -21166,12 +21267,14 @@ export default function App() {
   // Cambia un pedido de envío entre "entrego yo en persona" (etapas) y
   // "envío normal" (link de seguimiento), cuando la zona automática no acierta.
   const handleSetLocalTracking = async (order, flag) => {
+    if(PRIVATE_CHECKOUT_UI)return commitPrivateAdminAction(order,"localTracking",flag);
     const updated = { ...order, localTracking: flag };
     await updateOrder(updated);
     setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
   };
 
   const handleUpdateTracking = async (order, trackingNumber) => {
+    if(PRIVATE_CHECKOUT_UI)return commitPrivateAdminAction(order,"trackingNumber",trackingNumber);
     const updated = { ...order, trackingNumber };
     await updateOrder(updated);
     setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
@@ -21181,6 +21284,10 @@ export default function App() {
   // completado/entregado — manda el mail con el link y guarda cuándo se pidió
   // para que se vea en el panel (no bloquea poder pedirla de nuevo).
   const handleRequestReview = async (order) => {
+    if(PRIVATE_CHECKOUT_UI){
+      if(order.status!=="completado"||!order.customerEmail)return {ok:false,error:"Pedido no completado."};
+      return sendEmail({to:order.customerEmail,subject:`¿Cómo te quedó tu pedido ${order.id}?`,html:buildReviewRequestEmailHtml(order,settings)});
+    }
     if (!order.customerEmail) return { ok: false, error: "Este pedido no tiene mail cargado." };
     const result = await sendEmail({
       to: order.customerEmail,
@@ -21199,6 +21306,7 @@ export default function App() {
   // Se guarda aparte del descuento de bienvenida y el total se recalcula acá,
   // nunca en el componente, para que quede consistente pase lo que pase.
   const handleApplyDiscount = async (order, { mode, amount, percent, reason }) => {
+    if(PRIVATE_CHECKOUT_UI){window.alert("Los cambios de importe de un pedido confirmado requieren revisión manual para no alterar su recibo.");return false;}
     const manualDiscountAmount = Math.max(0, Number(amount) || 0);
     const newTotal = Math.max(0, order.subtotal - (order.discountAmount || 0) - (order.promoDiscount || 0) - manualDiscountAmount) + (order.shippingCost || 0);
     const updated = {
@@ -21214,6 +21322,7 @@ export default function App() {
   };
 
   const handleBulkComplete = async (ids) => {
+    if(PRIVATE_CHECKOUT_UI){for(const order of orders.filter(o=>ids.includes(o.id)))await commitPrivateAdminAction(order,"status","completado");return;}
     const targets = orders.filter((o) => ids.includes(o.id));
     const updates = await Promise.all(targets.map(async (o) => {
       const updated = { ...o, status: "completado" };
@@ -21224,6 +21333,7 @@ export default function App() {
   };
 
   const handleBulkArchive = async (ids, archived) => {
+    if(PRIVATE_CHECKOUT_UI){for(const order of orders.filter(o=>ids.includes(o.id)))await commitPrivateAdminAction(order,"archive",archived);return;}
     const targets = orders.filter((o) => ids.includes(o.id));
     const updates = await Promise.all(targets.map(async (o) => {
       const updated = { ...o, archived };
@@ -21234,11 +21344,23 @@ export default function App() {
   };
 
   const handleBulkDelete = async (ids) => {
+    if(PRIVATE_CHECKOUT_UI){window.alert("Los pedidos privados conservan su historial. Utiliza Archivar; la eliminación definitiva requiere revisión.");return;}
     await Promise.all(ids.map((id) => removeOrder(id)));
     setOrders((prev) => prev.filter((o) => !ids.includes(o.id)));
   };
 
+  const privateReviewAction=async(action,reviewId,direction=null)=>{
+    try{
+      const {data,error}=await supabase.auth.getSession();
+      if(error||!data?.session?.access_token)throw Error("Inicia sesión como administrador.");
+      const r=await fetch("/api/private-review",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",Authorization:"Bearer "+data.session.access_token},body:JSON.stringify({action,reviewId,direction})});
+      const body=await r.json().catch(()=>({}));
+      if(!r.ok||body.ok!==true)throw Error(body.error||"No se pudo guardar la reseña.");
+      setReviews(await loadReviews());return true;
+    }catch(e){window.alert(e.message);return false;}
+  };
   const handleSaveReview = async (review) => {
+    if(PRIVATE_CHECKOUT_UI)return privateReviewAction("approve",review.id);
     await persistReview(review);
     setReviews((prev) => {
       const exists = prev.some((r) => r.id === review.id);
@@ -21247,11 +21369,13 @@ export default function App() {
   };
 
   const handleDeleteReview = async (id) => {
+    if(PRIVATE_CHECKOUT_UI)return privateReviewAction("delete",id);
     await removeReview(id);
     setReviews((prev) => prev.filter((r) => r.id !== id));
   };
 
   const handleReorderReview = async (id, direction) => {
+    if(PRIVATE_CHECKOUT_UI)return privateReviewAction("reorder",id,direction);
     setReviews((prev) => {
       const idx = prev.findIndex((r) => r.id === id);
       const swapWith = idx + direction;
@@ -21489,6 +21613,8 @@ export default function App() {
               onBulkComplete={handleBulkComplete}
               onBulkArchive={handleBulkArchive}
               onBulkDelete={handleBulkDelete}
+              onCancelOrder={handleCancelOrder}
+              onRetryNotifications={handleRetryNotifications}
               onSaveReview={handleSaveReview}
               onDeleteReview={handleDeleteReview}
               onReorderReview={handleReorderReview}
