@@ -57,3 +57,6 @@ jobs:
 
       - name: Test order privacy cutover with synthetic auth roles
         run: psql -v ON_ERROR_STOP=1 -f docs/sql/private-order-access-cutover-test.sql
+
+      - name: Test simultaneous checkout from independent database sessions
+        run: bash docs/sql/private-checkout-concurrency-test.sh
