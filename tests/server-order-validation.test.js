@@ -64,3 +64,20 @@ test("design service uses trusted template price and fee",()=>{
   assert.throws(()=>run(item,{...p,tags:{}}),/Diseño no disponible/);
   assert.throws(()=>run({...item,designImage:"data:image/png;base64,abc"}),/Personalización requiere validación específica/);
 });
+
+test("custom artwork requires a verified manifest and eligible product",()=>{
+  const item={...line,designName:"Personalizado",privateArtwork:{designImage:{path:"verified-by-server"}}};
+  const verified=[{designImage:{path:"verified-by-server"}}];
+  const p={...product,tags:{customDesign:true}};
+  assert.throws(()=>validateOrderLines([item],[p],settings));
+  assert.equal(validateOrderLines([item],[p],settings,verified).lines[0].designName,"Personalizado");
+  assert.throws(()=>validateOrderLines([item],[product],settings,verified));
+  assert.throws(()=>validateOrderLines([{...item,unitPrice:1}],[p],settings,verified));
+});
+test("template artwork preserves configured base price, requires a verified preview",()=>{
+  const p={...product,price:null,subcategory:"Clásica",tags:{template:true}};
+  const item={...line,unitPrice:20,designName:"Personalizado",privateArtwork:{previewImageFront:{path:"verified"}}};
+  const config={...settings,personalizeSubcategoryPrices:{"Clásica":20}};
+  assert.equal(validateOrderLines([item],[p],config,[{previewImageFront:{path:"verified"}}]).subtotalCents,2000);
+  assert.throws(()=>validateOrderLines([item],[p],config,[{}]));
+});
