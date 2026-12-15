@@ -44,8 +44,19 @@ test("checkout refuses to confirm unpersisted orders and keeps retry identity", 
   assert.match(checkout,/checkoutLock\.current/);
   assert.match(checkout,/pendingOrderRef\.current/);
   assert.match(checkout,/Tu carrito se conserva/);
-  assert.ok(checkout.indexOf("await persistOrder(order)") < checkout.indexOf("sendEmail({"));
-  assert.ok(checkout.indexOf("await persistOrder(order)") < checkout.indexOf("setCart([])"));
+  const privateStart=checkout.indexOf("if (PRIVATE_CHECKOUT_UI)");
+  const legacyStart=checkout.indexOf("// El pedido ya NO depende",privateStart);
+  assert.ok(privateStart>=0 && legacyStart>privateStart);
+  const privateFlow=checkout.slice(privateStart,legacyStart);
+  const legacyFlow=checkout.slice(legacyStart);
+  for(const [flow,confirmation] of [[privateFlow,"await privateCheckoutAttemptRef.current.confirm()"],[legacyFlow,"await persistOrder(order)"]]){
+    assert.ok(flow.indexOf(confirmation)>=0);
+    assert.ok(flow.indexOf("setCart([])")>flow.indexOf(confirmation));
+  }
+  assert.ok(legacyFlow.indexOf("sendEmail({")>legacyFlow.indexOf("await persistOrder(order)"));
+  assert.doesNotMatch(privateFlow,/persistOrder\(|sendEmail\(/);
+  assert.match(privateFlow,/prior\?\.submitted/);
+  assert.match(privateFlow,/Tu carrito se conserva/);
 });
 test("email templates escape contact, customer, and product fields", () => {
   const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
