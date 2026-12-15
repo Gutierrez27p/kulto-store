@@ -1,4 +1,5 @@
 import PrivateOrderArtwork from "./PrivateOrderArtwork.jsx";
+import {adminOrderAction,retryOrderNotifications} from "./private-admin-order-client.js";
 import PrivateOrderLookup from "./PrivateOrderLookup.jsx";
 import {PRIVATE_CHECKOUT_UI,rememberCheckoutProof,getCheckoutProof,clearCheckoutProof,createPrivateCheckoutAttempt} from "./private-checkout-client.js";
 import { GARMENT_FAMILIES, GARMENT_MODEL_TYPES, garmentFamilyOf, garmentFitOf, modelMatchesProduct } from "./garment-families.js";
@@ -12155,7 +12156,7 @@ function AdminCustomers({ customers, onAdjustPoints, loyaltyThreshold, isOwner, 
   );
 }
 
-function AdminOrders({ orders, settings, onSetPaymentStatus, onSetLocalStatus, onSetLocalTracking, onToggleStatus, onUpdateTracking, onApplyDiscount, onRequestReview, onBulkComplete, onBulkArchive, onBulkDelete }) {
+function AdminOrders({ orders, settings, onSetPaymentStatus, onSetLocalStatus, onSetLocalTracking, onToggleStatus, onUpdateTracking, onApplyDiscount, onRequestReview, onBulkComplete, onBulkArchive, onBulkDelete, onCancelOrder, onRetryNotifications }) {
   const [openId, setOpenId] = useState(null);
   const [trackingDrafts, setTrackingDrafts] = useState({});
   const [savedId, setSavedId] = useState(null);
@@ -12185,7 +12186,7 @@ function AdminOrders({ orders, settings, onSetPaymentStatus, onSetLocalStatus, o
 
   const trackingFor = (o) => (o.id in trackingDrafts ? trackingDrafts[o.id] : (o.trackingNumber || ""));
   const saveTracking = async (o) => {
-    await onUpdateTracking(o, trackingFor(o));
+    if(await onUpdateTracking(o, trackingFor(o))===false)return;
     setSavedId(o.id);
     setTimeout(() => setSavedId(null), 1800);
   };
@@ -12204,12 +12205,12 @@ function AdminOrders({ orders, settings, onSetPaymentStatus, onSetLocalStatus, o
     const draft = discountDraftFor(o);
     const numValue = Number(draft.value) || 0;
     const amount = draft.mode === "porcentaje" ? Math.round(o.subtotal * (numValue / 100)) : Math.round(numValue);
-    await onApplyDiscount(o, { mode: draft.mode, amount, percent: draft.mode === "porcentaje" ? numValue : null, reason: draft.reason });
+    if(await onApplyDiscount(o, { mode: draft.mode, amount, percent: draft.mode === "porcentaje" ? numValue : null, reason: draft.reason })===false)return;
     setDiscountSavedId(o.id);
     setTimeout(() => setDiscountSavedId(null), 1800);
   };
   const removeDiscount = async (o) => {
-    await onApplyDiscount(o, { mode: null, amount: 0, percent: null, reason: "" });
+    if(await onApplyDiscount(o, { mode: null, amount: 0, percent: null, reason: "" })===false)return;
     setDiscountDrafts((d) => { const next = { ...d }; delete next[o.id]; return next; });
   };
 
@@ -12305,7 +12306,7 @@ function AdminOrders({ orders, settings, onSetPaymentStatus, onSetLocalStatus, o
                 className="kulto-btn text-xs font-semibold px-3 py-1.5 rounded-full shrink-0"
                 style={{ background: o.status === "completado" ? "var(--sun)" : "var(--ink-3)", color: o.status === "completado" ? "var(--ink)" : "var(--bone)" }}
               >
-                {o.status === "completado" ? "Completado" : "Pendiente"}
+                {o.status === "cancelado" ? "Cancelado" : o.status === "completado" ? "Completado" : "Pendiente"}
               </button>
             </div>
             {openId === o.id && (
@@ -12374,6 +12375,10 @@ function AdminOrders({ orders, settings, onSetPaymentStatus, onSetLocalStatus, o
                 </p>
                 {o.deliveryMethod === "envio" && o.address && <p className="text-xs" style={{ color: "var(--slate)" }}>Dirección: {formatAddress(o.address)}</p>}
                 {o.comment && <p className="text-xs" style={{ color: "var(--slate)" }}>Comentario: {o.comment}</p>}
+                {PRIVATE_CHECKOUT_UI && <div className="flex flex-wrap gap-2">
+                  {o.status==="pendiente" && <button type="button" className="kulto-btn text-xs underline" onClick={()=>{if(window.confirm("¿Cancelar este pedido? Solo se devolverá stock si no se ha pagado ni iniciado su preparación."))void onCancelOrder(o);}}>Cancelar pedido</button>}
+                  <button type="button" className="kulto-btn text-xs underline" onClick={()=>void onRetryNotifications(o)}>Comprobar / reenviar confirmaciones</button>
+                </div>}
 
                 {o.payment && (
                   <div className="mt-1 rounded-xl p-3 flex flex-wrap items-center gap-2" style={{ background: "var(--ink-3)", border: `1px solid ${o.paymentStatus === "pagado" || o.paymentStatus === "sena" ? "var(--sun)" : "var(--line)"}` }}>
@@ -17571,7 +17576,7 @@ function AdminPromotionsPanel({ products, settings, onSaveSettings }) {
   </section>;
 }
 
-function AdminPanel({ products, categories, groups, orders, customers, onAdjustCustomerPoints, onDeleteCustomer, onCreateCustomer, onUpdateCustomerInfo, onSetInstagramStatus, onSendPasswordHelp, reviews, settings, hasDraftChanges, publishing, onPublishChanges, onDiscardChanges, photoInbox, onAddToInbox, onCreateProductFromInbox, onAddInboxToExisting, onRemoveFromInbox, savedColors, onSaveColorToLibrary, onRemoveColorFromLibrary, designLibrary, onAddDesignToLibrary, onRemoveDesignFromLibrary, designFolders, onAddDesignFolder, onRenameDesignFolder, onRemoveDesignFolder, onToggleDesignFolderCover, onAssignDesignToFolder, onSetDesignFolderCategory, onSetDesignFolderGarments, customWorkGallery, onAddCustomWork, onRemoveCustomWork, onAddCategory, onRenameCategory, onDeleteCategory, onMergeCategoryAsType, onAddGroup, onRenameGroup, onDeleteGroup, onSaveProduct, onSaveProductVerbose, onSaveProductsBulk, onQuickRestock, onDeleteProduct, onToggleOrderStatus, onSetLocalStatus, onSetLocalTracking, onUpdateTracking, onApplyDiscount, onRequestReview, onBulkComplete, onBulkArchive, onBulkDelete, onSaveReview, onDeleteReview, onReorderReview, onSaveSettings, onSaveGarmentModels, onSetPaymentStatus, onLogout, permissions, isOwner, onSetAdminPermissions, jumpTo }) {
+function AdminPanel({ products, categories, groups, orders, customers, onAdjustCustomerPoints, onDeleteCustomer, onCreateCustomer, onUpdateCustomerInfo, onSetInstagramStatus, onSendPasswordHelp, reviews, settings, hasDraftChanges, publishing, onPublishChanges, onDiscardChanges, photoInbox, onAddToInbox, onCreateProductFromInbox, onAddInboxToExisting, onRemoveFromInbox, savedColors, onSaveColorToLibrary, onRemoveColorFromLibrary, designLibrary, onAddDesignToLibrary, onRemoveDesignFromLibrary, designFolders, onAddDesignFolder, onRenameDesignFolder, onRemoveDesignFolder, onToggleDesignFolderCover, onAssignDesignToFolder, onSetDesignFolderCategory, onSetDesignFolderGarments, customWorkGallery, onAddCustomWork, onRemoveCustomWork, onAddCategory, onRenameCategory, onDeleteCategory, onMergeCategoryAsType, onAddGroup, onRenameGroup, onDeleteGroup, onSaveProduct, onSaveProductVerbose, onSaveProductsBulk, onQuickRestock, onDeleteProduct, onToggleOrderStatus, onSetLocalStatus, onSetLocalTracking, onUpdateTracking, onApplyDiscount, onRequestReview, onBulkComplete, onBulkArchive, onBulkDelete, onCancelOrder, onRetryNotifications, onSaveReview, onDeleteReview, onReorderReview, onSaveSettings, onSaveGarmentModels, onSetPaymentStatus, onLogout, permissions, isOwner, onSetAdminPermissions, jumpTo }) {
   // El dueño (isOwner) siempre ve todas las pestañas. Una cuenta de admin con
   // permisos limitados solo ve — y solo puede abrir — las que le dieron.
   const allowedTabs = isOwner ? ADMIN_TAB_KEYS : (permissions || []);
@@ -18824,7 +18829,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
         </div>
       )}
 
-      {tab === "pedidos" && <AdminOrders orders={orders} settings={settings} onSetPaymentStatus={onSetPaymentStatus} onSetLocalStatus={onSetLocalStatus} onSetLocalTracking={onSetLocalTracking} onToggleStatus={onToggleOrderStatus} onUpdateTracking={onUpdateTracking} onApplyDiscount={onApplyDiscount} onRequestReview={onRequestReview} onBulkComplete={onBulkComplete} onBulkArchive={onBulkArchive} onBulkDelete={onBulkDelete} />}
+      {tab === "pedidos" && <AdminOrders orders={orders} settings={settings} onSetPaymentStatus={onSetPaymentStatus} onSetLocalStatus={onSetLocalStatus} onSetLocalTracking={onSetLocalTracking} onToggleStatus={onToggleOrderStatus} onUpdateTracking={onUpdateTracking} onApplyDiscount={onApplyDiscount} onRequestReview={onRequestReview} onBulkComplete={onBulkComplete} onBulkArchive={onBulkArchive} onBulkDelete={onBulkDelete} onCancelOrder={onCancelOrder} onRetryNotifications={onRetryNotifications} />}
       {tab === "ventas" && <AdminSalesPanel products={sellableProducts} orders={orders} settings={settings} onSaveSettings={onSaveSettings} />}
       {tab === "estadisticas" && <AdminAnalyticsPanel settings={settings} onSaveSettings={onSaveSettings} />}
       {tab === "costos" && isOwner && <AdminCostsPanel templates={templateProducts} settings={settings} />}
@@ -21171,7 +21176,22 @@ export default function App() {
     handleRemoveFromInbox(ids);
   };
 
+  const commitPrivateAdminAction=async(order,action,value=null)=>{
+    try{
+      const updated=await adminOrderAction(supabase,order.id,action,value);
+      setOrders(prev=>prev.map(o=>o.id===updated.id?updated:o));
+      return true;
+    }catch(e){window.alert(e.message||"No se pudo guardar el cambio.");return false;}
+  };
+  const handleCancelOrder=async(order)=>commitPrivateAdminAction(order,"cancel");
+  const handleRetryNotifications=async(order)=>{
+    try{
+      const result=await retryOrderNotifications(supabase,order.id);
+      window.alert("Confirmaciones: "+Object.entries(result||{}).map(([k,v])=>(k==="owner"?"Administrador":"Cliente")+": "+({sent:"Enviada",pending:"Pendiente",review:"Revisión manual"}[v]||"Pendiente")).join(" · "));
+    }catch(e){window.alert(e.message||"No se pudieron consultar las confirmaciones.");}
+  };
   const handleToggleOrderStatus = async (order) => {
+    if(PRIVATE_CHECKOUT_UI)return commitPrivateAdminAction(order,"status",order.status==="completado"?"pendiente":"completado");
     const updated = { ...order, status: order.status === "completado" ? "pendiente" : "completado" };
     await updateOrder(updated);
     setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
@@ -21181,6 +21201,7 @@ export default function App() {
   // (realizado → procesando → terminado → entregado). "Entregado" también lo
   // marca como completado; volver atrás lo deja pendiente otra vez.
   const handleSetLocalStatus = async (order, localStatus) => {
+    if(PRIVATE_CHECKOUT_UI)return commitPrivateAdminAction(order,"localStatus",localStatus);
     const updated = {
       ...order,
       localStatus,
@@ -21193,6 +21214,7 @@ export default function App() {
   // Marca si un pedido ya pagó la seña o el total (el admin lo controla a mano
   // al ver el pago con el código del pedido en el concepto).
   const handleSetPaymentStatus = async (order, paymentStatus) => {
+    if(PRIVATE_CHECKOUT_UI)return commitPrivateAdminAction(order,"paymentStatus",paymentStatus);
     const updated = { ...order, paymentStatus };
     await updateOrder(updated);
     setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
@@ -21201,12 +21223,14 @@ export default function App() {
   // Cambia un pedido de envío entre "entrego yo en persona" (etapas) y
   // "envío normal" (link de seguimiento), cuando la zona automática no acierta.
   const handleSetLocalTracking = async (order, flag) => {
+    if(PRIVATE_CHECKOUT_UI)return commitPrivateAdminAction(order,"localTracking",flag);
     const updated = { ...order, localTracking: flag };
     await updateOrder(updated);
     setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
   };
 
   const handleUpdateTracking = async (order, trackingNumber) => {
+    if(PRIVATE_CHECKOUT_UI)return commitPrivateAdminAction(order,"trackingNumber",trackingNumber);
     const updated = { ...order, trackingNumber };
     await updateOrder(updated);
     setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
@@ -21216,6 +21240,7 @@ export default function App() {
   // completado/entregado — manda el mail con el link y guarda cuándo se pidió
   // para que se vea en el panel (no bloquea poder pedirla de nuevo).
   const handleRequestReview = async (order) => {
+    if(PRIVATE_CHECKOUT_UI)return {ok:false,error:"Las reseñas privadas todavía requieren validación."};
     if (!order.customerEmail) return { ok: false, error: "Este pedido no tiene mail cargado." };
     const result = await sendEmail({
       to: order.customerEmail,
@@ -21234,6 +21259,7 @@ export default function App() {
   // Se guarda aparte del descuento de bienvenida y el total se recalcula acá,
   // nunca en el componente, para que quede consistente pase lo que pase.
   const handleApplyDiscount = async (order, { mode, amount, percent, reason }) => {
+    if(PRIVATE_CHECKOUT_UI){window.alert("Los cambios de importe de un pedido confirmado requieren revisión manual para no alterar su recibo.");return false;}
     const manualDiscountAmount = Math.max(0, Number(amount) || 0);
     const newTotal = Math.max(0, order.subtotal - (order.discountAmount || 0) - (order.promoDiscount || 0) - manualDiscountAmount) + (order.shippingCost || 0);
     const updated = {
@@ -21249,6 +21275,7 @@ export default function App() {
   };
 
   const handleBulkComplete = async (ids) => {
+    if(PRIVATE_CHECKOUT_UI){for(const order of orders.filter(o=>ids.includes(o.id)))await commitPrivateAdminAction(order,"status","completado");return;}
     const targets = orders.filter((o) => ids.includes(o.id));
     const updates = await Promise.all(targets.map(async (o) => {
       const updated = { ...o, status: "completado" };
@@ -21259,6 +21286,7 @@ export default function App() {
   };
 
   const handleBulkArchive = async (ids, archived) => {
+    if(PRIVATE_CHECKOUT_UI){for(const order of orders.filter(o=>ids.includes(o.id)))await commitPrivateAdminAction(order,"archive",archived);return;}
     const targets = orders.filter((o) => ids.includes(o.id));
     const updates = await Promise.all(targets.map(async (o) => {
       const updated = { ...o, archived };
@@ -21269,6 +21297,7 @@ export default function App() {
   };
 
   const handleBulkDelete = async (ids) => {
+    if(PRIVATE_CHECKOUT_UI){window.alert("Los pedidos privados conservan su historial. Utiliza Archivar; la eliminación definitiva requiere revisión.");return;}
     await Promise.all(ids.map((id) => removeOrder(id)));
     setOrders((prev) => prev.filter((o) => !ids.includes(o.id)));
   };
@@ -21524,6 +21553,8 @@ export default function App() {
               onBulkComplete={handleBulkComplete}
               onBulkArchive={handleBulkArchive}
               onBulkDelete={handleBulkDelete}
+              onCancelOrder={handleCancelOrder}
+              onRetryNotifications={handleRetryNotifications}
               onSaveReview={handleSaveReview}
               onDeleteReview={handleDeleteReview}
               onReorderReview={handleReorderReview}
