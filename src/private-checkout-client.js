@@ -44,7 +44,7 @@ export function createPrivateCheckoutAttempt(order,proof){
             }
             artwork[slot]=uploads.get(image);
           }
-          if(typeof item.previewImage==="string"&&item.previewImage.startsWith("data:")&&!slots.some(slot=>item[slot]===item.previewImage))throw Error("Hay una vista previa sin archivo asociado. Revisa la personalización.");
+          if(typeof item.designName==="string"&&item.designName.startsWith("Personalizado")&&typeof item.previewImage==="string"&&item.previewImage.startsWith("data:")&&!slots.some(slot=>item[slot]===item.previewImage))throw Error("Hay una vista previa sin archivo asociado. Revisa la personalización.");
           items.push({productId:item.productId,size:item.size??null,colorName:item.colorName,qty:item.qty,unitPrice:item.unitPrice,designName:item.designName??null,...(Object.keys(artwork).length?{privateArtwork:artwork}:{})});
         }
         payload={items,customerName:snapshot.customerName,customerPhone:snapshot.customerPhone,customerEmail:snapshot.customerEmail,comment:snapshot.comment,deliveryMethod:snapshot.deliveryMethod,address:snapshot.address,total:snapshot.total,discountAmount:snapshot.discountAmount||0,promoCode:snapshot.promoCode||null,customerAccountEmail:snapshot.customerAccountEmail||null,checkoutProof:proof};
