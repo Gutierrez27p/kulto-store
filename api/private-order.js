@@ -20,7 +20,10 @@ export default async function handler(req,res) {
   if(!verifyCheckoutProof(body.customerEmail,body.checkoutProof)){
     res.status(401).json({error:"Confirma tu correo para realizar el pedido."});return;
   }
-  const ids=Array.isArray(body.items)?[...new Set(body.items.map(i=>i?.productId))]:[];
+  if(!Array.isArray(body.items)||!body.items.length||body.items.length>100||body.items.some(i=>!i||typeof i!=="object"||Array.isArray(i)||typeof i.productId!=="string"||!i.productId||i.productId.length>120)){
+    res.status(400).json({error:"Carrito inválido"});return;
+  }
+  const ids=[...new Set(body.items.map(i=>i.productId))];
   if(!ids.length||ids.length>100||ids.some(id=>typeof id!=="string"||!id||id.length>120)){
     res.status(400).json({error:"Carrito inválido"});return;
   }
