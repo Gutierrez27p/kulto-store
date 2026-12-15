@@ -9,14 +9,25 @@
 // los demás mails) para firmar los códigos. Opcional: VERIFY_SECRET para usar
 // una clave de firma propia.
 import crypto from "crypto";
+import {createClient} from "@supabase/supabase-js";
 
 const TTL_MS = 10 * 60 * 1000; // el código vale 10 minutos
 
 function secret() {
   return "kulto-verify:" + (process.env.VERIFY_SECRET || process.env.RESEND_API_KEY || "");
 }
-function sign(email, code, exp) {
-  return crypto.createHmac("sha256", secret()).update(`${email}|${code}|${exp}`).digest("hex");
+function sign(email, code, exp, nonce=null) {
+  const message=nonce?JSON.stringify(["kulto-otp-v2",email,code,exp,nonce]):email+"|"+code+"|"+exp;
+  return crypto.createHmac("sha256", secret()).update(message).digest("hex");
+}
+function verificationHash(domain,value){
+  return crypto.createHmac("sha256",secret()).update(domain+":"+value).digest("hex");
+}
+async function claimVerification(db,action,email,token=null){
+  if(!db)return true; // legacy only; private mode fails closed without credentials
+  const {data,error}=await db.rpc("kulto_claim_verify_attempt",{p_action:action,p_email_hash:verificationHash("email",email),p_challenge_hash:token?verificationHash("challenge",token):null});
+  if(error)throw Error("Verification budget unavailable");
+  return data===true;
 }
 // Separate signing domain from OTP challenges. Never accept a missing key.
 const CHECKOUT_PROOF_TTL = 15 * 60 * 1000;
@@ -74,10 +85,19 @@ export default async function handler(req, res) {
       return;
     }
 
+    let db=null;
+    const privateMode=process.env.KULTO_PRIVATE_CHECKOUT_ENABLED==="true";
+    if(privateMode){
+      const url=process.env.SUPABASE_URL||process.env.VITE_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+      if(!url||!key){res.status(503).json({error:"Verificación no disponible."});return;}
+      db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+    }
     if (action === "send") {
+      if(!await claimVerification(db,"send",email)){res.status(429).json({error:"Demasiados intentos. Espera antes de solicitar otro código."});return;}
       const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
       const exp = Date.now() + TTL_MS;
-      const token = `${exp}.${sign(email, code, exp)}`;
+      const nonce=privateMode?crypto.randomBytes(16).toString("hex"):null;
+      const token=nonce?`${exp}.${nonce}.${sign(email,code,exp,nonce)}`:`${exp}.${sign(email,code,exp)}`;
       const storeLabel = String(storeName || "Kulto").replace(/[\x00-\x1f\x7f]/g, " ").slice(0, 80);
       const store = esc(storeLabel);
       const html = `
@@ -109,7 +129,11 @@ export default async function handler(req, res) {
 
     if (action === "check") {
       const { code, token } = req.body || {};
-      const [expStr, sig] = String(token || "").split(".");
+      const parts=typeof token==="string"&&token.length<=128?token.split("."):[];
+      const [expStr]=parts;
+      const nonce=privateMode?parts[1]:null;
+      const sig=privateMode?parts[2]:parts[1];
+      if(parts.length!==(privateMode?3:2)||(privateMode&&!/^[a-f0-9]{32}$/.test(nonce||""))){res.status(400).json({ok:false,error:"Código inválido."});return;}
       const exp = Number(expStr);
       if (!Number.isSafeInteger(exp) || exp > Date.now() + TTL_MS || !/^[a-f0-9]{64}$/.test(sig || "") || !/^\d{6}$/.test(String(code || "").trim())) {
         res.status(400).json({ ok: false, error: "Código inválido." });
@@ -119,10 +143,12 @@ export default async function handler(req, res) {
         res.status(200).json({ ok: false, error: "El código venció. Pida uno nuevo." });
         return;
       }
-      const expected = sign(email, String(code).trim(), exp);
+      if(!await claimVerification(db,"check",email,token)){res.status(429).json({ok:false,error:"Límite de intentos alcanzado. Solicita otro código más tarde."});return;}
+      const expected = sign(email, String(code).trim(), exp,nonce);
       const a = Buffer.from(expected);
       const b = Buffer.from(sig);
       const ok = a.length === b.length && crypto.timingSafeEqual(a, b);
+      if(ok&&!await claimVerification(db,"consume",email,token)){res.status(429).json({ok:false,error:"Código ya utilizado. Solicita otro."});return;}
       res.status(200).json(ok ? { ok: true, checkoutProof: issueCheckoutProof(email) } : { ok: false, error: "El código no es correcto." });
       return;
     }
