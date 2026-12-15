@@ -1,6 +1,6 @@
 import {createClient} from "@supabase/supabase-js";
-import {verifyArtworkOwner} from "../src/server-owner-artwork.js";
-import {deliverOrderNotifications} from "../src/server-order-notifications.js";
+import {verifyArtworkOwner} from "../server-owner-artwork.js";
+import {deliverOrderNotifications} from "../server-order-notifications.js";
 
 export default async function handler(req,res){
   res.setHeader("Cache-Control","no-store, max-age=0");

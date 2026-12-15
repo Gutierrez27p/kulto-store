@@ -1,11 +1,11 @@
 // Disabled until production checkout, payment and customer artwork are fully
 // migrated and the private RLS rules have been verified. Server credentials
 // must be configured outside Vite and never returned to the browser.
-import {deliverOrderNotifications} from "../src/server-order-notifications.js";
-import {verifyOrderArtworkManifest} from "../src/server-artwork-manifest.js";
+import {deliverOrderNotifications} from "../server-order-notifications.js";
+import {verifyOrderArtworkManifest} from "../server-artwork-manifest.js";
 import {createClient} from "@supabase/supabase-js";
-import {verifyCheckoutProof} from "./verify-email.js";
-import {preparePrivateGuestOrder,checkoutProofHash,checkoutRequestHash,readCheckoutReceipt} from "../src/server-private-order.js";
+import {verifyCheckoutProof} from "../../api/verify-email.js";
+import {preparePrivateGuestOrder,checkoutProofHash,checkoutRequestHash,readCheckoutReceipt} from "../server-private-order.js";
 
 async function notifyConfirmedOrder(db,receipt){
   try{

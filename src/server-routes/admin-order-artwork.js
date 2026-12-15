@@ -1,5 +1,5 @@
 import {createClient} from "@supabase/supabase-js";
-import {verifyArtworkOwner,validArtworkSelection,getOrderArtworkLink} from "../src/server-owner-artwork.js";
+import {verifyArtworkOwner,validArtworkSelection,getOrderArtworkLink} from "../server-owner-artwork.js";
 
 export default async function handler(req,res){
   res.setHeader("Cache-Control","no-store, max-age=0");

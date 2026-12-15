@@ -1,8 +1,8 @@
 // Deliberately disabled until the full private checkout rollout is ready.
 import {createClient} from "@supabase/supabase-js";
-import {verifyCheckoutProof} from "./verify-email.js";
-import {checkoutProofHash} from "../src/server-private-order.js";
-import {artworkEmailHash,processArtworkUpload} from "../src/server-artwork-upload.js";
+import {verifyCheckoutProof} from "../../api/verify-email.js";
+import {checkoutProofHash} from "../server-private-order.js";
+import {artworkEmailHash,processArtworkUpload} from "../server-artwork-upload.js";
 export default async function handler(req,res){
   res.setHeader("Cache-Control","no-store, max-age=0");
   if(req.method!=="POST"){res.status(405).json({error:"Método no permitido"});return;}

@@ -1,5 +1,5 @@
 import {createClient} from "@supabase/supabase-js";
-import {verifyArtworkOwner} from "../src/server-owner-artwork.js";
+import {verifyArtworkOwner} from "../server-owner-artwork.js";
 const actions=new Set(["status","localStatus","paymentStatus","localTracking","trackingNumber","archive","cancel"]);
 export default async function handler(req,res){
  res.setHeader("Cache-Control","no-store, max-age=0");

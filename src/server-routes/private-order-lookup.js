@@ -1,7 +1,7 @@
 // Disabled until order privacy policies and OTP throttling are deployed.
 import {createClient} from "@supabase/supabase-js";
-import {verifyCheckoutProof} from "./verify-email.js";
-import {validLookup,lookupVerifiedOrder} from "../src/server-order-lookup.js";
+import {verifyCheckoutProof} from "../../api/verify-email.js";
+import {validLookup,lookupVerifiedOrder} from "../server-order-lookup.js";
 export default async function handler(req,res){
  res.setHeader("Cache-Control","no-store, max-age=0");
  if(req.method!=="POST"){res.status(405).json({error:"Método no permitido"});return;}

@@ -1,6 +1,6 @@
 import {createClient} from "@supabase/supabase-js";
-import {verifyCheckoutProof} from "./verify-email.js";
-import {recoverCommittedOrder} from "../src/server-order-recovery.js";
+import {verifyCheckoutProof} from "../../api/verify-email.js";
+import {recoverCommittedOrder} from "../server-order-recovery.js";
 export default async function handler(req,res){
  res.setHeader("Cache-Control","no-store, max-age=0");
  if(req.method!=="POST"){res.status(405).json({error:"Método no permitido"});return;}
