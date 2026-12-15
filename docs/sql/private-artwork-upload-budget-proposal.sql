@@ -62,6 +62,32 @@ END;
 $fn$;
 REVOKE ALL ON FUNCTION public.kulto_claim_artwork_upload(text,text,integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.kulto_claim_artwork_upload(text,text,integer) TO service_role;
+-- Cheap count-only gate before decoding; separate from actual storage budget.
+CREATE OR REPLACE FUNCTION public.kulto_claim_artwork_processing(p_proof_hash text,p_email_hash text)
+RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path=''
+AS $fn$
+DECLARE day_key text; keys text[]; limits integer[]:=ARRAY[30,90,300]; counts integer[]:=ARRAY[]::integer[]; n integer; i integer;
+BEGIN
+ IF p_proof_hash IS NULL OR p_proof_hash !~ '^[a-f0-9]{64}$' OR p_email_hash IS NULL OR p_email_hash !~ '^[a-f0-9]{64}$' THEN RAISE EXCEPTION 'Invalid processing request'; END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(190624,28);
+ IF EXISTS(SELECT 1 FROM public.kulto_kv WHERE key='kulto:private:checkout-proof:'||p_proof_hash) THEN RETURN false; END IF;
+ day_key:=to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD');
+ keys:=ARRAY['kulto:private:artwork-upload:processing:proof:'||p_proof_hash,'kulto:private:artwork-upload:processing:email:'||day_key||':'||p_email_hash,'kulto:private:artwork-upload:processing:global:'||day_key];
+ FOR i IN 1..3 LOOP
+  SELECT value::integer INTO n FROM public.kulto_kv WHERE key=keys[i] FOR UPDATE;
+  IF NOT FOUND THEN n:=0; END IF;
+  IF n<0 OR n>=limits[i] THEN RETURN false; END IF;
+  counts:=array_append(counts,n+1);
+ END LOOP;
+ FOR i IN 1..3 LOOP
+  INSERT INTO public.kulto_kv(key,value,updated_at) VALUES(keys[i],counts[i]::text,now())
+  ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at;
+ END LOOP;
+ RETURN true;
+END;
+$fn$;
+REVOKE ALL ON FUNCTION public.kulto_claim_artwork_processing(text,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.kulto_claim_artwork_processing(text,text) TO service_role;
 COMMIT;
 -- Separate release gates: proof validation and OTP throttling, full image decoding,
 -- file ownership/existence checks, cleanup of orphaned objects and old counters.
