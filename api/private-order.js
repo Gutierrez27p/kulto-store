@@ -1,6 +1,7 @@
 // Disabled until production checkout, payment and customer artwork are fully
 // migrated and the private RLS rules have been verified. Server credentials
 // must be configured outside Vite and never returned to the browser.
+import {verifyOrderArtworkManifest} from "../src/server-artwork-manifest.js";
 import {createClient} from "@supabase/supabase-js";
 import {verifyCheckoutProof} from "./verify-email.js";
 import {preparePrivateGuestOrder,checkoutProofHash,checkoutRequestHash,readCheckoutReceipt} from "../src/server-private-order.js";
@@ -46,10 +47,13 @@ export default async function handler(req,res) {
     const settings=rows.get("kulto:settings");
     const products=ids.map(id=>rows.get("kulto:product:"+id));
     if(!settings||products.some((p,i)=>!p||p.id!==ids[i])){res.status(409).json({error:"El catálogo ha cambiado. Revisa tu carrito."});return;}
-    let prepared;
-    try{prepared=preparePrivateGuestOrder(body,products,settings);}
+    let prepared,artwork;
+    try{
+      artwork=await verifyOrderArtworkManifest(db,body.items,proofHash);
+      prepared=preparePrivateGuestOrder(body,products,settings,Date.now(),artwork);
+    }
     catch(e){res.status(422).json({error:e.message});return;}
-    const result=await db.rpc("kulto_create_private_guest_order_v3",{p_order:prepared.order,p_proof_hash:proofHash,p_request_hash:requestHash,p_catalog:catalogSnapshot});
+    const result=await db.rpc("kulto_create_private_guest_order_v4",{p_order:prepared.order,p_proof_hash:proofHash,p_request_hash:requestHash,p_catalog:catalogSnapshot,p_artwork:artwork});
     if(result.error||!result.data){res.status(409).json({error:"No se pudo confirmar el pedido. Conserva el carrito y contacta con KULTO antes de pagar."});return;}
     res.status(200).json(readCheckoutReceipt(result.data,requestHash));
   }catch{
