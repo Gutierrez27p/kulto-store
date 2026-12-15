@@ -87,7 +87,7 @@ BEGIN
   INSERT INTO public.kulto_kv(key,value,updated_at)
   VALUES ('kulto:private:stock-reservation:'||order_id,
     jsonb_build_object('orderId',order_id,'state','reserved','items',p_order->'items')::text,now());
-  receipt := jsonb_build_object('requestHash',p_request_hash,'orderId',order_id,'total',p_order->'total');
+  receipt := jsonb_build_object('requestHash',p_request_hash,'orderId',order_id,'total',p_order->'total','payment',coalesce(p_order->'payment','null'::jsonb));
   INSERT INTO public.kulto_kv(key,value,updated_at)
   VALUES (proof_key,receipt::text,now());
   RETURN receipt;
