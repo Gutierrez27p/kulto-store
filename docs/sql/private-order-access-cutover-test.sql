@@ -19,7 +19,24 @@ GRANT SELECT,INSERT,UPDATE,DELETE ON public.kulto_kv TO anon,authenticated,servi
 ALTER ROLE service_role BYPASSRLS;
 ALTER TABLE public.kulto_kv ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "synthetic public baseline" ON public.kulto_kv FOR ALL USING(true) WITH CHECK(true);
+DO $test$
+BEGIN
+ IF public.kulto_assert_private_checkout_ready() THEN RAISE EXCEPTION 'Readiness accepted public order access'; END IF;
+ BEGIN
+  PERFORM public.kulto_create_private_guest_order_v5('{}',repeat('a',64),repeat('b',64),'{}','[]');
+  RAISE EXCEPTION 'Checkout accepted missing policies';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM<>'Private checkout cutover not ready' THEN RAISE; END IF;
+ END;
+END;
+$test$;
 \ir private-order-access-cutover-proposal.sql
+DO $test$
+BEGIN
+ IF NOT public.kulto_assert_private_checkout_ready() THEN RAISE EXCEPTION 'Readiness rejected installed policies'; END IF;
+ IF has_function_privilege('anon','public.kulto_create_private_guest_order_v5(jsonb,text,text,jsonb,jsonb)','EXECUTE') OR has_function_privilege('authenticated','public.kulto_create_private_guest_order_v5(jsonb,text,text,jsonb,jsonb)','EXECUTE') THEN RAISE EXCEPTION 'Public access to gated checkout'; END IF;
+END;
+$test$;
 BEGIN;
 INSERT INTO public.kulto_kv(key,value) VALUES ('kulto:order:KULTO-261215-AAAA','{}'),('kulto:order-index','[]'),('kulto:product:test','{}');
 SET LOCAL ROLE anon;

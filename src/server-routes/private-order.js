@@ -40,6 +40,8 @@ export default async function handler(req,res) {
   }
   try{
     const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+    const ready=await db.rpc("kulto_assert_private_checkout_ready");
+    if(ready.error||ready.data!==true){res.status(503).json({error:"El sistema privado todavía no está disponible."});return;}
     const proofHash=checkoutProofHash(body.checkoutProof);
     const requestHash=checkoutRequestHash(body);
     const prior=await db.from("kulto_kv").select("value").eq("key","kulto:private:checkout-proof:"+proofHash).maybeSingle();
@@ -64,7 +66,7 @@ export default async function handler(req,res) {
       prepared=preparePrivateGuestOrder(body,products,settings,Date.now(),artwork);
     }
     catch(e){res.status(422).json({error:e.message});return;}
-    const result=await db.rpc("kulto_create_private_guest_order_v4",{p_order:prepared.order,p_proof_hash:proofHash,p_request_hash:requestHash,p_catalog:catalogSnapshot,p_artwork:artwork});
+    const result=await db.rpc("kulto_create_private_guest_order_v5",{p_order:prepared.order,p_proof_hash:proofHash,p_request_hash:requestHash,p_catalog:catalogSnapshot,p_artwork:artwork});
     if(result.error||!result.data){res.status(409).json({error:"No se pudo confirmar el pedido. Conserva el carrito y contacta con KULTO antes de pagar."});return;}
     const receipt=readCheckoutReceipt(result.data,requestHash);
     await notifyConfirmedOrder(db,receipt);
