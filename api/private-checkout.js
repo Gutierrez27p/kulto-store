@@ -13,6 +13,11 @@ const routes=Object.freeze({
 });
 export default async function handler(req,res){
  res.setHeader("Cache-Control","no-store, max-age=0");
+ if(req.method==="GET"&&req.query?.operation==="connection-health"){
+  const {checkSupabaseFederation}=await import("../src/server-federation-health.js");
+  const result=await checkSupabaseFederation(req);
+  res.status(result.ok?200:503).json(result);return;
+ }
  if(req.method!=="POST"){res.status(405).json({error:"Método no permitido"});return;}
  const operation=req.query?.operation;
  if(typeof operation!=="string"||!Object.hasOwn(routes,operation)){res.status(404).json({error:"Servicio no disponible"});return;}
