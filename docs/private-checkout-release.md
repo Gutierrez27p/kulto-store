@@ -9,7 +9,7 @@ The contact and review migration added three more service-only functions (13 tot
 The private checkout feature is still disabled. Nine new HTTP operations are dispatched by a single Vercel function; old paths are rewritten to it. This avoids the Hobby plan function-count limit while preserving the original per-operation authentication and validation.
 
 Required configuration (values must be entered directly in the dashboard, never committed or shared in chat):
-- Default production transport: short-lived Vercel OIDC, exact team/project/production validation in Supabase Edge Function; no service key transfer. Direct SUPABASE_SERVICE_ROLE_KEY is optional for isolated staging. Deploy and verify the backend bridge before activation.
+- Default production transport: short-lived Vercel OIDC, exact team/project/production validation in Supabase Edge Function; no service key transfer. Direct SUPABASE_SERVICE_ROLE_KEY is optional for isolated staging. Supabase Edge Functions `kulto-vercel-identity` and `kulto-private-backend` are deployed. The authenticated preview identity probe returned HTTP 200; production-only backend operations remain gated by the RLS cutover. Check `/api/private-checkout?operation=backend-health` before activation.
 - KULTO_OWNER_USER_ID (already configured in Vercel)
 - KULTO_ORDER_NOTIFICATION_EMAIL (already configured for production)
 - RESEND_API_KEY (already configured for production)
