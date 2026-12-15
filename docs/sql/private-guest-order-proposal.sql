@@ -27,6 +27,12 @@ BEGIN
   IF jsonb_typeof(p_order->'total') IS DISTINCT FROM 'number' OR (p_order->>'total')::numeric < 0 THEN
     RAISE EXCEPTION 'Invalid total';
   END IF;
+  -- Reject ID reuse before reserving inventory, even if an old order was deleted.
+  IF p_order->>'id' IS NULL OR p_order->>'id' !~ '^KULTO-[0-9]{6}-[A-Z0-9]{4}$'
+    OR EXISTS(SELECT 1 FROM public.kulto_kv WHERE key IN
+      ('kulto:order:'||(p_order->>'id'),'kulto:private:stock-reservation:'||(p_order->>'id'))) THEN
+    RAISE EXCEPTION 'Order identifier already used or invalid';
+  END IF;
   -- Lock the exact catalog snapshot validated by the server, including settings.
   -- If an admin or another checkout changed it, reject rather than charge stale prices.
   IF jsonb_typeof(p_order->'items') IS DISTINCT FROM 'array'
@@ -65,22 +71,7 @@ BEGIN
     IF product->>'id' IS DISTINCT FROM requested.product_id
       OR product->'hidden' = 'true'::jsonb
       OR jsonb_typeof(product->'stock') NOT IN ('number','string')
-      OR coalesce(product->>'stock','') !~ '^[0-9]+([.]0+)?
-  receipt := jsonb_build_object('requestHash',p_request_hash,'orderId',order_id,'total',p_order->'total');
-  INSERT INTO public.kulto_kv(key,value,updated_at)
-  VALUES (proof_key,receipt::text,now());
-  RETURN receipt;
-END;
-$fn$;
-REVOKE ALL ON FUNCTION public.kulto_create_private_guest_order_v3(jsonb,text,text,jsonb) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.kulto_create_private_guest_order_v3(jsonb,text,text,jsonb) TO service_role;
-COMMIT;
--- Release gate: coordinate admin inventory changes and disable legacy stock writers;
--- implement idempotent restock on cancellation before activation.
--- Restrict the order namespace to owner/service role, migrate
--- all writers, validate proof expiry before RPC, rate-limit OTP and verify
--- rollback and retry semantics. Keep proof records at least through proof TTL.
- THEN
+      OR coalesce(product->>'stock','') !~ '^[0-9]+([.]0+)?$' THEN
       RAISE EXCEPTION 'Invalid stock';
     END IF;
     stock := (product->>'stock')::numeric;
@@ -92,6 +83,10 @@ COMMIT;
   END LOOP;
   -- All stock writes, order, index and proof receipt roll back together on error.
   order_id := public.kulto_persist_order_atomic(p_order);
+  -- Immutable reservation ledger: cancellation must never rely on editable order lines.
+  INSERT INTO public.kulto_kv(key,value,updated_at)
+  VALUES ('kulto:private:stock-reservation:'||order_id,
+    jsonb_build_object('orderId',order_id,'state','reserved','items',p_order->'items')::text,now());
   receipt := jsonb_build_object('requestHash',p_request_hash,'orderId',order_id,'total',p_order->'total');
   INSERT INTO public.kulto_kv(key,value,updated_at)
   VALUES (proof_key,receipt::text,now());
