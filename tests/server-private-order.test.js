@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {preparePrivateGuestOrder,checkoutProofHash} from "../src/server-private-order.js";
+import {preparePrivateGuestOrder,checkoutProofHash,checkoutRequestHash,readCheckoutReceipt} from "../src/server-private-order.js";
 const p={id:"p",name:"Camiseta",sku:"SKU1",category:"Camisetas",sizes:["M"],colors:[{name:"01 Blanco",hex:"#fff"}],price:15,stock:5};
 const settings={checkoutDepositEnabled:false,freeShippingThreshold:60,shippingFlatRate:5};
 const input={items:[{productId:"p",size:"M",colorName:"01 Blanco",qty:2,unitPrice:15,name:"untrusted",sku:"bad"}],customerName:"Cliente",customerPhone:"600000000",customerEmail:"CLIENTE@example.com",deliveryMethod:"recogida",total:30,status:"pagado",paymentStatus:"pagado",subtotal:1};
@@ -52,4 +52,21 @@ test("guest free shipping code is calculated from trusted settings",()=>{
  const a=preparePrivateGuestOrder(q,[p],{...settings,promoCodes:[{code:"ENVIO",type:"freeShipping",active:true}]});
  assert.equal(a.order.shippingCost,0);
  assert.equal(a.order.promoFreeShipping,true);
+});
+
+test("checkout retry fingerprint ignores JSON object key order and proof but binds order details",()=>{
+ const a={customerEmail:"a@example.com",items:[{productId:"p",qty:2}],total:30,checkoutProof:"first"};
+ const b={total:30,items:[{qty:2,productId:"p"}],customerEmail:"a@example.com",checkoutProof:"second"};
+ assert.equal(checkoutRequestHash(a),checkoutRequestHash(b));
+ for(const patch of [{total:31},{items:[{productId:"p",qty:1}]},{customerEmail:"b@example.com"}]){
+  assert.notEqual(checkoutRequestHash(a),checkoutRequestHash({...a,...patch}));
+ }
+});
+test("retry returns the original receipt, not a recalculated total",()=>{
+ const h=checkoutRequestHash(input);
+ const receipt={requestHash:h,orderId:"KULTO-261215-ABCD",total:30};
+ assert.deepEqual(readCheckoutReceipt(receipt,h),{ok:true,id:receipt.orderId,total:30});
+ for(const bad of [{...receipt,requestHash:"different"},{...receipt,total:-1},{...receipt,total:"30"},{...receipt,orderId:"bad"},null]){
+  assert.throws(()=>readCheckoutReceipt(bad,h));
+ }
 });
