@@ -1,7 +1,7 @@
 import PrivateOrderArtwork from "./PrivateOrderArtwork.jsx";
 import {adminOrderAction,retryOrderNotifications} from "./private-admin-order-client.js";
 import PrivateOrderLookup from "./PrivateOrderLookup.jsx";
-import {PRIVATE_CHECKOUT_UI,rememberCheckoutProof,getCheckoutProof,clearCheckoutProof,createPrivateCheckoutAttempt} from "./private-checkout-client.js";
+import {PRIVATE_CHECKOUT_UI,rememberCheckoutProof,getCheckoutProof,clearCheckoutProof,createPrivateCheckoutAttempt,readPendingPrivateCheckout,clearPendingPrivateCheckout,recoverPendingPrivateCheckout} from "./private-checkout-client.js";
 import { GARMENT_FAMILIES, GARMENT_MODEL_TYPES, garmentFamilyOf, garmentFitOf, modelMatchesProduct } from "./garment-families.js";
 import { seasonalPricing, isOversizeGarment, discountableSubtotal } from "./promotion-pricing.js";
 import { backgroundSilhouette } from "./garment-mask.js";
@@ -20434,19 +20434,30 @@ export default function App() {
       // Never fall back to legacy browser writes after a private submission.
       const proof=getCheckoutProof(customerEmail);
       if(!proof){window.alert("Confirma el correo antes de comprar.");return;}
-      const next=createPrivateCheckoutAttempt(order,proof);
-      const prior=privateCheckoutAttemptRef.current;
-      if(prior?.submitted&&(prior.proof!==proof||prior.fingerprint!==next.fingerprint)){
-        window.alert("Hay una compra pendiente de confirmación. No hagas otro pedido ni pagues; contacta con KULTO para verificarla.");return;
-      }
-      if(!prior||prior.proof!==proof||prior.fingerprint!==next.fingerprint)privateCheckoutAttemptRef.current=next;
       try{
-        const receipt=await privateCheckoutAttemptRef.current.confirm();
+        const pending=readPendingPrivateCheckout();
+        const next=createPrivateCheckoutAttempt(order,proof);
+        const prior=privateCheckoutAttemptRef.current;
+        let receipt;
+        if(pending){
+          receipt=await recoverPendingPrivateCheckout(pending,customerEmail,proof);
+        }else{
+          if(prior?.submitted&&(prior.proof!==proof||prior.fingerprint!==next.fingerprint)){
+            throw Error("Hay una compra pendiente de confirmación. Contacta con KULTO.");
+          }
+          if(!prior||prior.proof!==proof||prior.fingerprint!==next.fingerprint)privateCheckoutAttemptRef.current=next;
+          receipt=await privateCheckoutAttemptRef.current.confirm();
+        }
         const confirmed={...order,id:receipt.id,total:receipt.total,payment:receipt.payment};
         privateCheckoutAttemptRef.current=null;
+        clearPendingPrivateCheckout();
         clearCheckoutProof();
+        if(receipt.status==="cancelado"){
+          window.alert("El pedido "+receipt.id+" está cancelado. No realices ningún pago.");
+          return;
+        }
         setCart([]);setComment("");setCartSavedAt(null);setShowAbandonedBanner(false);setCartOpen(false);
-        setConfirmedWhatsappText(buildOrderMessage(confirmed,settings));
+        setConfirmedWhatsappText(pending?`Hola KULTO, consulto mi pedido ${receipt.id}. Total: ${formatPrice(receipt.total)}.`:buildOrderMessage(confirmed,settings));
         setConfirmedIsLocal(isLocalOrder(confirmed,settings));
         setConfirmedPayment(receipt.payment||null);setConfirmedOrderId(receipt.id);
         setConfirmedHasCustom(order.items.some(it=>it.designName?.startsWith("Personalizado")));
