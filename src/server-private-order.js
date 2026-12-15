@@ -69,3 +69,19 @@ export function preparePrivateGuestOrder(request,products,settings,now=Date.now(
 export function checkoutProofHash(proof){
   return sha256(proof);
 }
+
+// Fingerprint the submitted JSON, not the current catalog or generated order ID.
+// A retry must send the same payload (property order is irrelevant).
+export function checkoutRequestHash(request){
+  function canonical(value){
+    if(Array.isArray(value))return "["+value.map(canonical).join(",")+"]";
+    if(value!==null&&typeof value==="object")return "{"+Object.keys(value).sort().map(k=>JSON.stringify(k)+":"+canonical(value[k])).join(",")+"}";
+    return JSON.stringify(value);
+  }
+  const {checkoutProof,...payload}=request;
+  return sha256(canonical(payload));
+}
+export function readCheckoutReceipt(record,requestHash){
+  if(!record||record.requestHash!==requestHash||typeof record.orderId!=="string"||!/^KULTO-[0-9]{6}-[A-Z0-9]{4}$/.test(record.orderId)||typeof record.total!=="number"||!Number.isFinite(record.total)||record.total<0)throw Error("El intento no coincide con el pedido confirmado");
+  return {ok:true,id:record.orderId,total:record.total};
+}
