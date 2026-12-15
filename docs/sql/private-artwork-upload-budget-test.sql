@@ -26,6 +26,10 @@ BEGIN
  IF public.kulto_claim_artwork_upload(repeat('e',64),e,1) THEN RAISE EXCEPTION 'Email quota exceeded'; END IF;
  UPDATE public.kulto_kv SET value='{"count":200,"bytes":100}' WHERE key=global_key;
  IF public.kulto_claim_artwork_upload(repeat('e',64),repeat('f',64),1) THEN RAISE EXCEPTION 'Global quota exceeded'; END IF;
+ FOR i IN 1..30 LOOP
+   IF NOT public.kulto_claim_artwork_processing(p,e) THEN RAISE EXCEPTION 'Processing attempt rejected too soon'; END IF;
+ END LOOP;
+ IF public.kulto_claim_artwork_processing(p,e) OR public.kulto_claim_artwork_processing(repeat('d',64),e) THEN RAISE EXCEPTION 'Processing quota or consumed proof bypass'; END IF;
 END;
 $test$;
 ROLLBACK;
