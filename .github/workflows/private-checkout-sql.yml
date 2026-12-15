@@ -45,10 +45,14 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f docs/sql/private-order-cancellation-proposal.sql
           psql -v ON_ERROR_STOP=1 -f docs/sql/private-order-artwork-proposal.sql
           psql -v ON_ERROR_STOP=1 -f docs/sql/private-artwork-upload-budget-proposal.sql
+          psql -v ON_ERROR_STOP=1 -f docs/sql/private-admin-order-proposal.sql
+          psql -v ON_ERROR_STOP=1 -f docs/sql/private-verification-budget-proposal.sql
       - name: Test stock, retry and cancellation
         run: |
           psql -v ON_ERROR_STOP=1 -f docs/sql/private-checkout-stock-test.sql
           psql -v ON_ERROR_STOP=1 -f docs/sql/private-artwork-upload-budget-test.sql
+          psql -v ON_ERROR_STOP=1 -f docs/sql/private-admin-order-test.sql
+          psql -v ON_ERROR_STOP=1 -f docs/sql/private-verification-budget-test.sql
 
       - name: Test order privacy cutover with synthetic auth roles
         run: psql -v ON_ERROR_STOP=1 -f docs/sql/private-order-access-cutover-test.sql
