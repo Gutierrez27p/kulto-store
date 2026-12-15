@@ -30,7 +30,7 @@ export function buildTrustedPayment(totalCents,deliveryMethod,address,settings){
   const local=deliveryMethod!=="envio"||(city.length>=3&&areas.some(a=>city.includes(a)||(city.length>=5&&a.includes(city))));
   return {percent,amount:amountCents/100,balance:(totalCents-amountCents)/100,immediate:!local,bizum:field(settings.payBizum,80),iban:field(settings.payIban,80),holder:field(settings.payHolder,120),note:field(settings.payNote,500)};
 }
-export function preparePrivateGuestOrder(request,products,settings,now=Date.now()){
+export function preparePrivateGuestOrder(request,products,settings,now=Date.now(),verifiedArtwork=null){
   if(!request||typeof request!=="object"||Array.isArray(request))throw Error("Pedido inválido");
   if(request.customerAccountEmail||Number(request.discountAmount||0)!==0)
     throw Error("Esta modalidad todavía requiere validación específica");
@@ -46,9 +46,9 @@ export function preparePrivateGuestOrder(request,products,settings,now=Date.now(
     if(!input||typeof input!=="object")throw Error("Dirección inválida");
     address={street:field(input.street,150,true),number:field(input.number,20),apartment:field(input.apartment,50),postalCode:field(input.postalCode,20,true),city:field(input.city,100,true),state:field(input.state,100,true),country:field(input.country,100,true),reference:field(input.reference,200)};
   }
-  if(!Array.isArray(request.items)||request.items.some(i=>i?.designImage||i?.previewImageFront||i?.previewImageBack||i?.previewImageSleeveLeft||i?.previewImageSleeveRight))
+  if(!Array.isArray(request.items)||request.items.some(i=>(i?.privateArtwork!=null&&verifiedArtwork===null)||i?.designImage||i?.previewImageFront||i?.previewImageBack||i?.previewImageSleeveLeft||i?.previewImageSleeveRight))
     throw Error("Imágenes personalizadas requieren validación específica");
-  const q=buildServerCheckoutQuote({items:request.items,deliveryMethod,region:address?.state},products,settings);
+  const q=buildServerCheckoutQuote({items:request.items,deliveryMethod,region:address?.state},products,settings,verifiedArtwork);
   const byId=new Map(products.map(p=>[p.id,p]));
   const items=q.lines.map(line=>{
     const p=byId.get(line.productId);
