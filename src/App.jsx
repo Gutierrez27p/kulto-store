@@ -1,4 +1,5 @@
 import PrivateOrderArtwork from "./PrivateOrderArtwork.jsx";
+import PrivateOrderLookup from "./PrivateOrderLookup.jsx";
 import {PRIVATE_CHECKOUT_UI,rememberCheckoutProof,getCheckoutProof,clearCheckoutProof,createPrivateCheckoutAttempt} from "./private-checkout-client.js";
 import { GARMENT_FAMILIES, GARMENT_MODEL_TYPES, garmentFamilyOf, garmentFitOf, modelMatchesProduct } from "./garment-families.js";
 import { seasonalPricing, isOversizeGarment, discountableSubtotal } from "./promotion-pricing.js";
@@ -8677,7 +8678,10 @@ function AccountPage({ registerIntent, customer, onClaimInstagram, onRegister, o
   );
 }
 
-function OrderLookupPage({ initialOrderId = "", settings }) {
+function OrderLookupPage(props) {
+  return PRIVATE_CHECKOUT_UI ? <PrivateOrderLookup key={props.initialOrderId||""} initialOrderId={props.initialOrderId} /> : <LegacyOrderLookupPage {...props} />;
+}
+function LegacyOrderLookupPage({ initialOrderId = "", settings }) {
   const [orderId, setOrderId] = useState(initialOrderId);
   const [result, setResult] = useState(null);
   const [status, setStatus] = useState("idle"); // idle | loading | notfound
