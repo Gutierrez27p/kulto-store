@@ -160,37 +160,38 @@
 .kulto-editorial-cat-fallback{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(150deg,#2b2b2e 0%,#171717 62%,#3a1710 130%);color:rgba(255,255,255,.34);font-size:44px;font-weight:900;font-style:italic;letter-spacing:-.05em}
 .kulto-editorial-cat img{position:absolute;inset:0}
 
-/* KULTO DARK STOREFRONT — identidad streetwear oscura en toda la portada.
-   Solo presentación: catálogo, carrito, personalizar y admin no cambian. */
-.kulto-editorial-home{--ink:#101013;--ink-2:#1a1a1e;--ink-3:#242429;--bone:#f5f0e9;--slate:#b9b3a9;--line:#2d2d33;--sun:#f4c430;--signal:#e8452c;background:#101013;color:#f5f0e9}
-.kulto-editorial-hero{background:#0c0c0e}
-.kulto-editorial-hero:before{background:linear-gradient(90deg,rgba(8,8,10,.92) 0%,rgba(8,8,10,.72) 46%,rgba(8,8,10,.18) 82%),linear-gradient(0deg,rgba(16,16,19,1),transparent 34%)}
-.kulto-editorial-eyebrow{display:inline-block;background:rgba(232,69,44,.16);border:1px solid rgba(232,69,44,.55);border-radius:999px;padding:7px 13px}
-.kulto-editorial-hero h1{text-shadow:0 4px 34px rgba(0,0,0,.55)}
+/* KULTO LIGHT STOREFRONT — portada clara y cálida con hero fotográfico
+   oscuro de contraste y acentos rojo/amarillo. Solo presentación. */
+.kulto-editorial-home{--ink:#faf7f1;--ink-2:#ffffff;--ink-3:#f1ece2;--bone:#1c1a17;--slate:#6b665d;--line:#e7e0d2;--sun:#b97d10;--signal:#e8452c;background:#faf7f1;color:#1c1a17}
+.kulto-editorial-hero{background:#161616;color:#fff}
+.kulto-editorial-hero:before{background:linear-gradient(90deg,rgba(10,10,10,.86) 0%,rgba(10,10,10,.58) 46%,rgba(10,10,10,.10) 82%),linear-gradient(0deg,rgba(250,247,241,1),transparent 22%)}
+.kulto-editorial-eyebrow{display:inline-block;background:rgba(232,69,44,.18);border:1px solid rgba(232,69,44,.6);border-radius:999px;padding:7px 13px;color:#fff!important}
+.kulto-editorial-hero h1{color:#fff;text-shadow:0 4px 34px rgba(0,0,0,.5)}
 .kulto-editorial-hero-actions .kulto-editorial-action:first-child{background:#e8452c;color:#fff;box-shadow:0 12px 30px rgba(232,69,44,.35)}
 .kulto-editorial-hero-actions .kulto-editorial-action:first-child:hover{background:#f2543a}
-.kulto-editorial-hero-actions .kulto-editorial-action-outline{background:rgba(255,255,255,.08);backdrop-filter:blur(6px)}
-.kulto-editorial-hero-trust{display:flex;flex-wrap:wrap;gap:8px 18px;list-style:none;margin:26px 0 0;padding:16px 0 0;border-top:1px solid rgba(255,255,255,.22);max-width:640px}
-.kulto-editorial-hero-trust li{font-size:12.5px;font-weight:700;letter-spacing:.02em;color:#f0eadf}
+.kulto-editorial-hero-actions .kulto-editorial-action-outline{background:rgba(255,255,255,.10);color:#fff;border:1.5px solid rgba(255,255,255,.85);backdrop-filter:blur(6px)}
+.kulto-editorial-hero-trust{display:flex;flex-wrap:wrap;gap:8px 18px;list-style:none;margin:26px 0 0;padding:16px 0 0;border-top:1px solid rgba(255,255,255,.28);max-width:640px}
+.kulto-editorial-hero-trust li{font-size:12.5px;font-weight:700;letter-spacing:.02em;color:#fff}
 .kulto-editorial-hero-trust li:before{content:"✓ ";color:#f4c430;font-weight:900}
-.kulto-editorial-section-head h2{color:#f5f0e9}
+.kulto-editorial-section-head h2{color:#1c1a17}
 .kulto-editorial-section-head h2 em{color:#e8452c}
-.kulto-editorial-textlink{color:#f5f0e9;border-bottom-color:#e8452c}
-.kulto-editorial-cat{background:#1d1d21;box-shadow:0 10px 26px rgba(0,0,0,.35)}
-.kulto-editorial-cat:hover,.kulto-editorial-cat:focus-visible{box-shadow:0 18px 38px rgba(0,0,0,.55),0 0 0 1px rgba(232,69,44,.65)}
-.kulto-editorial-home .kulto-card{background:#1a1a1e!important;border-color:#2d2d33!important}
-.kulto-editorial-home .kulto-card:hover{border-color:rgba(232,69,44,.7)!important;box-shadow:0 18px 38px rgba(0,0,0,.5)!important}
-.kulto-editorial-home .kulto-card>div:first-child{background:#232329!important}
-.kulto-editorial-home .kulto-card .font-bold{color:#f4c430!important}
+.kulto-editorial-textlink{color:#1c1a17;border-bottom-color:#e8452c}
+.kulto-editorial-cat{background:#e9e2d4;box-shadow:0 8px 22px rgba(60,45,25,.10)}
+.kulto-editorial-cat:hover,.kulto-editorial-cat:focus-visible{box-shadow:0 16px 34px rgba(60,45,25,.18),0 0 0 1px rgba(232,69,44,.55)}
+.kulto-editorial-cat-fallback{background:linear-gradient(150deg,#f3ead9 0%,#e3d7bd 58%,#cfe0d2 130%);color:rgba(28,26,23,.38)}
+.kulto-editorial-home .kulto-card{background:#ffffff!important;border-color:#e9e2d4!important}
+.kulto-editorial-home .kulto-card:hover{border-color:rgba(232,69,44,.55)!important;box-shadow:0 16px 34px rgba(60,45,25,.14)!important}
+.kulto-editorial-home .kulto-card>div:first-child{background:#f4f1ea!important}
+.kulto-editorial-home .kulto-card .font-bold{color:#1c1a17!important}
 .kulto-editorial-home .kulto-card button[title="Añadir al carrito"]{background:#e8452c!important;color:#fff!important}
-.kulto-editorial-custom{background:linear-gradient(118deg,#1c1c20 0%,#2a140f 78%,#3d1710 100%);border:1px solid rgba(232,69,44,.45);box-shadow:0 20px 46px rgba(0,0,0,.45)}
+.kulto-editorial-custom{background:linear-gradient(118deg,#fff8ec 0%,#fdeee4 72%,#fbe3d8 100%);border:1px solid rgba(232,69,44,.35);box-shadow:0 18px 40px rgba(120,70,35,.14);color:#1c1a17}
 .kulto-editorial-steps{display:flex;flex-wrap:wrap;gap:10px 22px;list-style:none;margin:20px 0 0;padding:0}
-.kulto-editorial-steps li{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:650;color:#f0eadf}
+.kulto-editorial-steps li{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:650;color:#3d382f}
 .kulto-editorial-steps strong{display:grid;place-items:center;width:26px;height:26px;border-radius:999px;background:#e8452c;color:#fff;font-size:13px}
-.kulto-editorial-trust .kulto-editorial-perks{background:#17171b;border-color:#2d2d33}
-.kulto-editorial-trust .kulto-editorial-perk{color:#f5f0e9}
-.kulto-editorial-trust .kulto-editorial-perk small{color:#b9b3a9}
-.kulto-editorial-extra{background:#101013}
+.kulto-editorial-trust .kulto-editorial-perks{background:#ffffff;border-color:#e7e0d2}
+.kulto-editorial-trust .kulto-editorial-perk{color:#1c1a17}
+.kulto-editorial-trust .kulto-editorial-perk small{color:#6b665d}
+.kulto-editorial-extra{background:#faf7f1}
 @media(max-width:640px){
   .kulto-editorial-hero-actions{flex-direction:column;align-items:stretch}
   .kulto-editorial-hero-actions .kulto-editorial-action{width:100%}
