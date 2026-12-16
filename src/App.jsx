@@ -3,13 +3,18 @@ import { seasonalPricing, isOversizeGarment, discountableSubtotal } from "./prom
 import { backgroundSilhouette } from "./garment-mask.js";
 import { growSilhouette } from "./garment-color.js";
 import { photoGalleryForColor } from "./storefront-photo-policy.js";
+import { productCardImageCandidates, nextProductCardImage } from "./product-card-images.js";
 import { isTshirtProduct } from "./shared-tshirt-mockup.js";
 import { availableMockupScopes, mockupScopeOfProduct, modelHasScope, resolveLibraryMockup, countMockupImpact } from "./mockup-routing.js";
 import { makeArtworkBatchPlan, applyArtworkBatch } from "./mockup-artwork-batch.js";
-import { coverForHomeCategory } from "./home-category-covers.js";
+import { coverForHomeCategory, categoryImageCandidates, nextCategoryImage } from "./home-category-covers.js";
+import { peninsularText, displayProductName } from "./peninsular-text.js";
 import { getDisplayMenuItems, getMegaMenuTiles, menuTileMedia, megaMenuImageStyle } from "./mega-menu-tiles.js";
 import "./editorial.css";
+import "./storefront.css";
+import "./admin.css";
 import { escapeEmailHtml, secureSixDigitCode } from "./email-safety.js";
+import { ownerAuthErrorMessage, ownerVerificationErrorMessage, isConfirmedOwnerUser } from "./owner-auth-errors.js";
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -106,6 +111,7 @@ const ADMIN_TABS = [
 const ADMIN_TAB_KEYS = ADMIN_TABS.map(([key]) => key);
 const ADMIN_TAB_META = {
   productos: { icon: Shirt, hint: "Fotos, precios y stock" },
+  "subir-producto": { icon: Upload, hint: "Nuevo producto paso a paso" },
   inicio: { icon: LayoutGrid, hint: "Portadas, categorías y banners" },
   mockups: { icon: Boxes, hint: "Modelos y asignación masiva" },
   promociones: { icon: Gift, hint: "Campañas y productos incluidos" },
@@ -113,8 +119,8 @@ const ADMIN_TAB_META = {
   pedidos: { icon: Package, hint: "Pedidos que llegan" },
   ventas: { icon: TrendingUp, hint: "Ofertas y ventas" },
   estadisticas: { icon: BarChart3, hint: "Visitas y números" },
-  compras: { icon: ShoppingBag, hint: "Reponer mercadería" },
-  costos: { icon: Calculator, hint: "Lo que compro y mi ganancia (privado)" },
+  compras: { icon: ShoppingBag, hint: "Reponer mercancía" },
+  costos: { icon: Calculator, hint: "Compras y ganancia (privado)" },
   clientes: { icon: UserPlus, hint: "Cuentas y puntos" },
   resenas: { icon: Star, hint: "Opiniones de clientes" },
   contacto: { icon: Mail, hint: "Mensajes recibidos" },
@@ -594,7 +600,7 @@ function composeDesignImage(garmentImage, garmentBg, designs) {
   });
 }
 
-// Seña al hacer el pedido: se calcula una vez al comprar y queda guardada en
+// Señal al hacer el pedido: se calcula una vez al comprar y queda guardada en
 // el pedido (así, si después se cambia el porcentaje, los pedidos viejos no
 // se alteran). Fuera de la zona local (Barcelona y alrededores) el pago es
 // obligatorio al momento, por Bizum o transferencia, con el código del pedido.
@@ -624,10 +630,10 @@ function paymentTextLines(order) {
     : `Para empezar a prepararlo pedimos el ${p.percent}%: ${formatPrice(p.amount)}.`);
   if (p.bizum) lines.push(`Bizum al ${p.bizum}`);
   if (p.iban) lines.push(`Transferencia a ${p.iban}${p.holder ? ` (titular: ${p.holder})` : ""}`);
-  if (!p.bizum && !p.iban) lines.push("Te enviamos los datos para pagar por mail o WhatsApp.");
+  if (!p.bizum && !p.iban) lines.push("Te enviamos los datos para pagar por correo o WhatsApp.");
   lines.push(`IMPORTANTE: poné como concepto el código ${order.id} para saber de quién es el pago.`);
   if (p.balance > 0) lines.push(`El resto (${formatPrice(p.balance)}) lo coordinamos antes de entregar el pedido.`);
-  if (!p.immediate) lines.push("Si preferís, también podemos coordinar la seña en persona.");
+  if (!p.immediate) lines.push("Si lo prefieres, también podemos coordinar la señal en persona.");
   if (p.note) lines.push(p.note);
   return lines;
 }
@@ -635,7 +641,7 @@ function paymentEmailHtml(order) {
   const lines = paymentTextLines(order);
   if (!lines.length) return "";
   return `<div style="margin:16px 0;padding:14px;border:1px solid ${order.payment.immediate ? "#E8452C" : "#2c2833"};border-radius:12px;background:#15131a;">
-    <p style="margin:0 0 8px;font-weight:bold;">${order.payment.immediate ? "Pagá ahora para que lo preparemos" : "Seña para empezar a prepararlo"}</p>
+    <p style="margin:0 0 8px;font-weight:bold;">${order.payment.immediate ? "Paga ahora para que lo preparemos" : "Señal para empezar a prepararlo"}</p>
     ${lines.map((l) => `<p style="margin:0 0 4px;font-size:13px;">${escapeEmailHtml(l)}</p>`).join("")}
   </div>`;
 }
@@ -651,7 +657,7 @@ function buildOrderMessage(order, settings) {
     lines.push(`   Categoría: ${it.category}`);
     if (it.subcategory) lines.push(`   Modelo: ${it.subcategory}`);
     lines.push(`   Color: ${it.colorName}`);
-    if (it.size) lines.push(`   Talle: ${it.size}`);
+    if (it.size) lines.push(`   Talla: ${it.size}`);
     if (it.designName) lines.push(`   Diseño: ${it.designName}`);
     if (it.designImage) lines.push(`   (subió una imagen de diseño — la ves en el panel o en el link de este pedido)`);
     if (it.previewImageFront || it.previewImageBack || it.previewImageSleeveLeft || it.previewImageSleeveRight) lines.push(`   (personalización con vista previa — la ves en el panel o en el link de este pedido)`);
@@ -687,11 +693,11 @@ function buildOrderMessage(order, settings) {
   const hasCustom = order.items.some((it) => it.designName?.startsWith("Personalizado"));
   if (hasCustom) {
     lines.push("");
-    lines.push("(Sé que los pedidos personalizados pueden demorar entre 3 y 7 días. Si llegara a necesitarlo antes, se los aviso por acá.)");
+    lines.push("(Sé que los pedidos personalizados pueden tardar entre 3 y 7 días. Si llegara a necesitarlo antes, os lo aviso por aquí.)");
     if (settings?.depositEnabled && !order.payment) {
       const depositAmount = order.subtotal * ((settings.depositPercent || 0) / 100);
       lines.push("");
-      lines.push(`Entiendo que para confirmar y empezar a producirlo mando una seña del ${settings.depositPercent}% (${formatPrice(depositAmount)}) por ${settings.depositInfo || "el medio que me indiquen"}, y el resto al recibirlo.`);
+      lines.push(`Entiendo que para confirmar y empezar a producirlo mando una señal del ${settings.depositPercent}% (${formatPrice(depositAmount)}) por ${settings.depositInfo || "el medio que me indiquen"}, y el resto al recibirlo.`);
     }
   }
   return lines.join("\n");
@@ -725,7 +731,7 @@ function buildVerificationEmailHtml(name, code, settings) {
     <p style="margin:0 0 12px;">Hola${name ? " " + escapeEmailHtml(name) : ""},</p>
     <p style="margin:0 0 20px;">Usá este código para confirmar tu cuenta:</p>
     <p style="font-size:32px;font-weight:bold;letter-spacing:8px;text-align:center;background:#15131a;border-radius:12px;padding:18px;margin:0 0 20px;">${escapeEmailHtml(code)}</p>
-    <p style="margin:0;color:#a9a2b0;font-size:13px;">Vale por 15 minutos. Si no pediste esto, podés ignorar este mail.</p>
+    <p style="margin:0;color:#a9a2b0;font-size:13px;">Vale por 15 minutos. Si no pediste esto, puedes ignorar este correo.</p>
   `);
 }
 
@@ -742,7 +748,7 @@ function buildPasswordResetEmailHtml(name, code, settings, email) {
       <a href="${escapeEmailHtml(link)}" style="display:inline-block;background:#E8452C;color:#fff;text-decoration:none;padding:12px 24px;border-radius:999px;font-weight:bold;">Elegir contraseña nueva</a>
     </p>
     ` : ""}
-    <p style="margin:0;color:#a9a2b0;font-size:13px;">Vale por 15 minutos. Si no pediste esto, podés ignorar este mail — tu contraseña actual sigue funcionando igual.</p>
+    <p style="margin:0;color:#a9a2b0;font-size:13px;">Vale por 15 minutos. Si no pediste esto, puedes ignorar este correo — tu contraseña actual sigue funcionando igual.</p>
   `);
 }
 
@@ -780,7 +786,7 @@ function buildContactReplyEmailHtml(ticket, replyText, settings) {
     <p style="margin:0 0 20px;white-space:pre-line;background:#15131a;border-radius:12px;padding:16px;">${escapeEmailHtml(replyText)}</p>
     ${decisionText ? `<p style="margin:0 0 12px;">${decisionText}</p>` : ""}
     ${discountText ? `<p style="margin:0 0 12px;background:#15131a;border-radius:12px;padding:16px;">${discountText}</p>` : ""}
-    <p style="margin:0;color:#a9a2b0;font-size:13px;">Si te queda alguna duda, respondé este mail o escribinos por WhatsApp.</p>
+    <p style="margin:0;color:#a9a2b0;font-size:13px;">Si te queda alguna duda, responde a este correo o escríbenos por WhatsApp.</p>
   `);
 }
 
@@ -801,13 +807,13 @@ function buildReviewRequestEmailHtml(order, settings) {
   try { link = `${window.location.origin}/?review=${encodeURIComponent(order.id)}`; } catch { /* sin window (no debería pasar, se llama desde el navegador) */ }
   return emailShell(storeName, `
     <p style="margin:0 0 12px;">¡Hola${order.customerName ? " " + escapeEmailHtml(order.customerName) : ""}!</p>
-    <p style="margin:0 0 20px;">Esperamos que estés disfrutando tu pedido <strong>${escapeEmailHtml(order.id)}</strong>. Si tenés un minuto, nos encantaría que nos cuentes cómo te fue — ayuda un montón a otros clientes a elegir.</p>
+    <p style="margin:0 0 20px;">Esperamos que estés disfrutando tu pedido <strong>${escapeEmailHtml(order.id)}</strong>. Si tienes un minuto, nos encantaría que nos cuentes cómo te fue — ayuda un montón a otros clientes a elegir.</p>
     ${link ? `
     <p style="margin:0 0 20px;text-align:center;">
       <a href="${escapeEmailHtml(link)}" style="display:inline-block;background:#E8452C;color:#fff;text-decoration:none;padding:12px 24px;border-radius:999px;font-weight:bold;">Dejar mi reseña</a>
     </p>
     ` : ""}
-    <p style="margin:0;color:#a9a2b0;font-size:13px;">Si el botón no funciona, entrá a la web y buscá tu pedido con el número ${escapeEmailHtml(order.id)} en "Mi pedido".</p>
+    <p style="margin:0;color:#a9a2b0;font-size:13px;">Si el botón no funciona, entrá a la web y busca tu pedido con el número ${escapeEmailHtml(order.id)} en "Mi pedido".</p>
   `);
 }
 
@@ -846,7 +852,7 @@ function buildOrderEmailHtml(order, settings) {
     ${order.promoCode ? `<p style="margin:0 0 4px;">${escapeEmailHtml(promoOrderSummary(order))}</p>` : ""}
     <p style="margin:0 0 4px;font-size:18px;font-weight:bold;">Total: ${formatPrice(order.total)}</p>
     ${paymentEmailHtml(order)}
-    <p style="margin:20px 0 0;color:#a9a2b0;font-size:13px;">Gracias por su compra. Su pedido se está procesando.${order.payment ? "" : " Nos pondremos en contacto con usted para coordinar el pago por Bizum o transferencia."}${isLocalOrder(order, settings) ? ` Podrá seguir cada etapa de su pedido en \"Mi pedido\" de nuestra web con su número de orden (${escapeEmailHtml(order.id)}).` : ""} Cualquier duda, responda este mismo mail o escríbanos por WhatsApp.</p>
+    <p style="margin:20px 0 0;color:#a9a2b0;font-size:13px;">Gracias por su compra. Su pedido se está procesando.${order.payment ? "" : " Nos pondremos en contacto con usted para coordinar el pago por Bizum o transferencia."}${isLocalOrder(order, settings) ? ` Podrá seguir cada etapa de su pedido en \"Mi pedido\" de nuestra web con su número de orden (${escapeEmailHtml(order.id)}).` : ""} Cualquier duda, responda este mismo correo o escríbanos por WhatsApp.</p>
   `);
 }
 
@@ -887,7 +893,7 @@ function buildAdminOrderEmailHtml(order, settings) {
 
   const hasCustom = order.items.some((it) => it.designName?.startsWith("Personalizado"));
   const depositHtml = hasCustom && settings?.depositEnabled && !order.payment
-    ? `<p style="margin:0 0 12px;color:#a9a2b0;font-size:13px;">Lleva seña del ${settings.depositPercent}% (${formatPrice(order.subtotal * ((settings.depositPercent || 0) / 100))}) por ${escapeEmailHtml(settings.depositInfo || "el medio que corresponda")}.</p>`
+    ? `<p style="margin:0 0 12px;color:#a9a2b0;font-size:13px;">Lleva señal del ${settings.depositPercent}% (${formatPrice(order.subtotal * ((settings.depositPercent || 0) / 100))}) por ${escapeEmailHtml(settings.depositInfo || "el medio que corresponda")}.</p>`
     : "";
 
   return emailShell(storeName, `
@@ -903,7 +909,7 @@ function buildAdminOrderEmailHtml(order, settings) {
     ${order.promoCode ? `<p style="margin:0 0 4px;">${escapeEmailHtml(promoOrderSummary(order))}</p>` : ""}
     <p style="margin:0 0 4px;font-size:18px;font-weight:bold;">Total: ${formatPrice(order.total)}</p>
     ${order.comment ? `<p style="margin:16px 0 4px;"><strong>Comentario del cliente:</strong></p><p style="margin:0 0 12px;white-space:pre-line;background:#15131a;border-radius:12px;padding:12px;">${escapeEmailHtml(order.comment)}</p>` : ""}
-    ${order.payment ? paymentEmailHtml(order) + `<p style="margin:0 0 12px;font-size:13px;">Estado del pago: pendiente — cuando llegue, buscá el código ${escapeEmailHtml(order.id)} en el concepto y marcalo en el panel.</p>` : ""}
+    ${order.payment ? paymentEmailHtml(order) + `<p style="margin:0 0 12px;font-size:13px;">Estado del pago: pendiente — cuando llegue, busca el código ${escapeEmailHtml(order.id)} en el concepto y marcalo en el panel.</p>` : ""}
     ${depositHtml}
     <p style="margin:20px 0 0;color:#a9a2b0;font-size:13px;">También lo vas a ver en el panel, pestaña "Pedidos".</p>
   `);
@@ -948,7 +954,7 @@ async function analyzeProductPhoto(imageBase64, categories) {
     try {
       image = await photoToSmallDataUrl(imageBase64);
     } catch {
-      return { ok: false, error: "No se pudo leer la foto para analizarla. Probá subir la foto de nuevo." };
+      return { ok: false, error: "No se pudo leer la foto para analizarla. Prueba subir la foto de nuevo." };
     }
     const res = await fetch("/api/analyze-product", {
       method: "POST",
@@ -961,7 +967,7 @@ async function analyzeProductPhoto(imageBase64, categories) {
     }
     return { ok: true, ...data };
   } catch {
-    return { ok: false, error: "No se pudo conectar con la IA. Revisá tu conexión o probá de nuevo." };
+    return { ok: false, error: "No se pudo conectar con la IA. Revisa tu conexión o prueba de nuevo." };
   }
 }
 
@@ -982,7 +988,7 @@ async function sendEmail({ to, subject, html }) {
       body: JSON.stringify({ to: finalTo, subject, html }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, error: data.error || "No se pudo enviar el mail." };
+    if (!res.ok) return { ok: false, error: data.error || "No se pudo enviar el correo." };
     return { ok: true };
   } catch {
     return { ok: false, error: "No se pudo conectar con el servidor de mails." };
@@ -2736,7 +2742,7 @@ const DEFAULT_SETTINGS = {
   theme: DEFAULT_THEME,
   designFeedbackOptions: [
     "Quiero el fondo de otro color",
-    "El diseño quedó muy chico",
+    "El diseño quedó muy pequeño",
     "El diseño quedó muy grande",
     "Se ve borrosa o pixelada",
     "Prefiero mandar otra foto",
@@ -2744,7 +2750,7 @@ const DEFAULT_SETTINGS = {
   depositEnabled: true,
   depositPercent: 50,
   depositInfo: "Bizum al +34662317094",
-  // Seña al hacer cualquier pedido (ver buildOrderPayment).
+  // Señal al hacer cualquier pedido (ver buildOrderPayment).
   checkoutDepositEnabled: true,
   checkoutDepositPercent: 50,
   payBizum: "+34662317094",
@@ -2755,8 +2761,8 @@ const DEFAULT_SETTINGS = {
   designServiceFee: 2,
   personalizedBasePrice: 20,
   printSizeGuideEnabled: true,
-  printSizeGuideFrontText: "El tamaño habitual para un diseño grande centrado en el pecho es de 25 a 30 cm de ancho por 30 a 38 cm de alto, empezando unos 5 a 8 cm por debajo del cuello. Si preferís un logo chico tipo pecho izquierdo, lo normal es de 8 a 12 cm de ancho y alto.",
-  printSizeGuideBackText: "En la espalda el diseño grande puede ser un poco más grande: entre 30 y 35 cm de ancho (hasta 40-45 cm en estilos oversize) por 30 a 38 cm de alto, empezando unos 6 a 9 cm por debajo del cuello. Si es solo un detalle chico arriba, ronda los 10 a 14 cm de ancho por 3 a 8 cm de alto.",
+  printSizeGuideFrontText: "El tamaño habitual para un diseño grande centrado en el pecho es de 25 a 30 cm de ancho por 30 a 38 cm de alto, empezando unos 5 a 8 cm por debajo del cuello. Si prefieres un logo pequeño tipo pecho izquierdo, lo normal es de 8 a 12 cm de ancho y alto.",
+  printSizeGuideBackText: "En la espalda el diseño grande puede ser un poco más grande: entre 30 y 35 cm de ancho (hasta 40-45 cm en estilos oversize) por 30 a 38 cm de alto, empezando unos 6 a 9 cm por debajo del cuello. Si es solo un detalle pequeño arriba, ronda los 10 a 14 cm de ancho por 3 a 8 cm de alto.",
   printSizeGuideFrontImage: null,
   printSizeGuideBackImage: null,
   qualityPolicyEnabled: true,
@@ -2786,14 +2792,14 @@ const DEFAULT_SETTINGS = {
     { id: "pc1", code: "KULTO10", label: "Ejemplo: 10% de descuento", type: "percent", value: 10, giftText: "", minSubtotal: 0, maxUses: 0, startsAt: "", endsAt: "", perCustomerOnce: false, color: "#2A9D8F", active: false },
   ],
   returnsPolicyEnabled: true,
-  returnsPolicyText: "Tenés 10 días desde que recibís tu pedido para pedir un cambio o la devolución, siempre que la prenda esté sin usar, sin lavar y con sus etiquetas. Las prendas personalizadas o hechas a medida no tienen cambio salvo falla de fabricación. Escribinos por WhatsApp contándonos qué pasó y coordinamos los pasos a seguir.",
+  returnsPolicyText: "Cada prenda se produce a pedido y, antes de estamparla, ves la vista previa y confirmas diseño, talla y color. Por eso no aceptamos cambios ni devoluciones por cambio de opinión o error de talla una vez confirmado el pedido. Si la prenda llega defectuosa o distinta de lo encargado, la reponemos o te devolvemos el importe.",
   // El bloque de preguntas frecuentes solo se muestra en el inicio (ver
   // FaqSection) — este tilde deja apagarlo del todo si no se quiere mostrar.
   faqEnabled: true,
   faqItems: [
-    { id: "faq1", question: "¿Cuánto tarda en llegar mi pedido?", answer: "Los productos normales salen en 3-5 días hábiles. Los personalizados pueden tardar entre 3 y 7 días porque se sublimman a pedido." },
-    { id: "faq2", question: "¿Puedo cambiar o devolver una prenda?", answer: "Sí, tenés 10 días desde que la recibís — mirá la sección de cambios y devoluciones más abajo para los detalles." },
-    { id: "faq3", question: "¿Cómo sé qué talle pedir?", answer: "Cada prenda tiene su guía de talles en la ficha de producto, justo debajo de las opciones de talle." },
+    { id: "faq1", question: "¿Cuánto tarda en llegar mi pedido?", answer: "Los productos normales salen en 3-5 días laborables. Los personalizados pueden tardar entre 3 y 7 días porque se subliman a pedido." },
+    { id: "faq2", question: "¿Puedo cambiar o devolver una prenda?", answer: "Cada prenda se produce a pedido y antes de estamparla ves la vista previa y confirmas diseño, talla y color, así que no aceptamos cambios ni devoluciones por cambio de opinión o error de talla. Si llega defectuosa o distinta de lo encargado, la reponemos o te devolvemos el importe." },
+    { id: "faq3", question: "¿Cómo sé qué talla pedir?", answer: "Cada prenda tiene su guía de tallas en la ficha de producto, justo debajo de las opciones de talla." },
     { id: "faq4", question: "¿Cómo pago mi pedido?", answer: "Coordinamos el pago por WhatsApp al confirmar la compra — aceptamos Bizum y transferencia." },
   ],
   socialInstagram: "https://www.instagram.com/kulto25",
@@ -2873,7 +2879,22 @@ async function loadSettings() {
   if (raw) {
     try {
       const parsed = JSON.parse(raw);
-      return { ...DEFAULT_SETTINGS, ...parsed, theme: { ...DEFAULT_THEME, ...(parsed.theme || {}) } };
+      // El Instagram oficial confirmado por el propietario es @kulto25; un
+      // ajuste guardado antiguo apuntaba a otra cuenta. La política de
+      // devoluciones antigua (10 días) tampoco debe pisar la actual: las
+      // prendas se producen a pedido tras confirmar la vista previa.
+      const faqItems = Array.isArray(parsed.faqItems)
+        ? parsed.faqItems.map((item) => /10 días/.test(item?.answer || "")
+          ? { ...item, answer: DEFAULT_SETTINGS.faqItems.find((f) => f.id === "faq2").answer }
+          : item)
+        : parsed.faqItems;
+      return {
+        ...DEFAULT_SETTINGS, ...parsed, faqItems, socialInstagram: INSTAGRAM_URL,
+        returnsPolicyText: /10 días/.test(parsed.returnsPolicyText || "")
+          ? DEFAULT_SETTINGS.returnsPolicyText
+          : (parsed.returnsPolicyText ?? DEFAULT_SETTINGS.returnsPolicyText),
+        theme: { ...DEFAULT_THEME, ...(parsed.theme || {}) },
+      };
     } catch { /* fall through */ }
   }
   return DEFAULT_SETTINGS;
@@ -3167,7 +3188,7 @@ function findPromo(code, settings, customer, usage) {
   if (p.endsAt && new Date(`${p.endsAt}T23:59:59`) < now) return { ok: false, error: "Este código ya venció." };
   if (Number(p.maxUses) > 0 && (usage?.[c] || 0) >= Number(p.maxUses)) return { ok: false, error: "Este código ya se agotó." };
   if (p.perCustomerOnce) {
-    if (!customer) return { ok: false, error: "Iniciá sesión para usar este código." };
+    if (!customer) return { ok: false, error: "Inicia sesión para usar este código." };
     if ((customer.usedPromoCodes || []).includes(c)) return { ok: false, error: "Ya usaste este código." };
   }
   return { ok: true, promo: { ...p, code: c, personal: false } };
@@ -3176,7 +3197,7 @@ function findPromo(code, settings, customer, usage) {
 function evalPromo(promo, subtotal, customer) {
   if (!promo) return { ok: false, error: "" };
   if (promo.personal && !(customer?.rewardCodes || []).some((r) => normalizePromoCode(r.code) === promo.code && !r.usedAt)) {
-    return { ok: false, error: "Iniciá sesión con la cuenta que canjeó este código." };
+    return { ok: false, error: "Inicia sesión con la cuenta que canjeó este código." };
   }
   const min = Number(promo.minSubtotal) || 0;
   if (min > 0 && subtotal < min) return { ok: false, error: `Este código pide una compra mínima de ${formatPrice(min)}.` };
@@ -3293,19 +3314,21 @@ function GlobalStyle({ colors }) {
       .kulto-banner-tile:hover .kulto-banner-tile-img{ transform:scale(1.06); }
       .kulto-tile-desc{ display:grid; grid-template-rows:0fr; opacity:0; transition:grid-template-rows .35s ease, opacity .35s ease; }
       .kulto-tile-desc > div{ overflow:hidden; min-height:0; }
-      .kulto-banner-tile:hover .kulto-tile-desc, .kulto-banner-tile:focus-within .kulto-tile-desc{ grid-template-rows:1fr; opacity:1; }
-      @media (hover:none){
-        .kulto-tile-desc{ grid-template-rows:1fr; opacity:1; }
-        .kulto-tile-desc-text{ display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden !important; }
-      }
+      .kulto-banner-tile:hover .kulto-tile-desc, .kulto-banner-tile:focus-within .kulto-tile-desc, .kulto-banner-tile.is-info-visible .kulto-tile-desc{ grid-template-rows:1fr; opacity:1; }
+      .kulto-banner-tile{ -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; touch-action:manipulation; }
+      .kulto-tile-desc-text{ display:-webkit-box; -webkit-line-clamp:6; -webkit-box-orient:vertical; overflow:hidden; }
       .kulto-banner-tile-img{ transition:transform .4s ease; }
       .kulto-banner-tile{ transition:transform .25s ease, box-shadow .25s ease; }
       .kulto-banner-clickable:hover{ transform:scale(1.012); box-shadow:0 0 0 3px var(--banner-glow, transparent), 0 18px 40px -14px var(--banner-glow, transparent); }
-      .kulto-flip-outer{ position:relative; perspective:1200px; }
-      .kulto-flip-inner{ position:absolute; inset:0; transition:transform .5s; transform-style:preserve-3d; }
-      .kulto-flip-face{ position:absolute; inset:0; width:100%; height:100%; backface-visibility:hidden; -webkit-backface-visibility:hidden; }
-      .kulto-flip-back{ transform:rotateY(180deg); }
-      .kulto-flip-inner.is-flipped{ transform:rotateY(180deg); }
+      /* Una sola cara cada vez, sin giro 3D: con rotateY/backface el texto
+         llegó a verse en espejo en móvil y la cara oculta seguía siendo
+         enfocable. Así el texto se lee siempre y solo existe una cara. */
+      .kulto-flip-outer{ position:relative; }
+      .kulto-flip-inner{ position:absolute; inset:0; }
+      .kulto-flip-face{ position:absolute; inset:0; width:100%; height:100%; animation:kulto-hero-fadein .25s ease; }
+      .kulto-flip-back{ display:none !important; }
+      .kulto-flip-inner.is-flipped .kulto-flip-back{ display:flex !important; }
+      .kulto-flip-inner.is-flipped .kulto-flip-face:not(.kulto-flip-back){ display:none !important; }
       .kulto-tip{ position:relative; }
       .kulto-tip:hover{ z-index:90; }
       .kulto-tip::after{ content:attr(data-tip); position:absolute; bottom:calc(100% + 8px); left:50%; transform:translateX(-50%) translateY(4px); background:rgba(0,0,0,.9); color:#fff; font-size:11px; font-weight:600; line-height:1; padding:6px 9px; border-radius:8px; white-space:nowrap; opacity:0; pointer-events:none; transition:opacity .15s ease, transform .15s ease; z-index:80; }
@@ -3319,7 +3342,7 @@ function GlobalStyle({ colors }) {
         .kulto-flip-outer:hover .kulto-float-img{ transform:translateY(-8px) scale(1.06); filter:drop-shadow(0 18px 16px rgba(0,0,0,.5)); }
       }
       @media (prefers-reduced-motion: reduce){
-        .kulto-flip-inner{ transition:none !important; }
+        .kulto-flip-face{ animation:none !important; }
       }
       @keyframes kulto-hero-fadein{ from{ opacity:0; transform:translateY(6px); } to{ opacity:1; transform:translateY(0); } }
       .kulto-hero-fade{ animation:kulto-hero-fadein .5s ease; }
@@ -3415,12 +3438,9 @@ function ColorSwatch({ hex, selected, onClick, title }) {
       data-tip={title}
       aria-label={title}
       onClick={onClick}
-      className="kulto-btn kulto-tip rounded-full"
-      style={{
-        width: 34, height: 34, background: hex,
-        border: "2px solid #737373",
-        boxShadow: selected ? "0 0 0 3px var(--sun), 0 0 0 5px var(--ink-2)" : "0 0 0 1px rgba(255,255,255,.6)",
-      }}
+      className={`kulto-btn kulto-tip kulto-color-swatch${selected ? " is-selected" : ""}`}
+      aria-pressed={selected}
+      style={{ background: hex }}
     />
   );
 }
@@ -3442,7 +3462,7 @@ function SizeGuideToggle({ sizeGuide, sizeGuideImage }) {
         className="kulto-btn text-xs font-semibold underline"
         style={{ color: "var(--slate)" }}
       >
-        {open ? "Ocultar guía de talles" : "Ver guía de talles"}
+        {open ? "Ocultar guía de tallas" : "Ver guía de tallas"}
       </button>
       {open && (
         <div className="mt-2 flex flex-col gap-2">
@@ -3464,7 +3484,7 @@ function SizeGuideToggle({ sizeGuide, sizeGuideImage }) {
             <img
               loading="lazy"
               src={sizeGuideImage}
-              alt="Guía de talles con las medidas de la prenda"
+              alt="Guía de tallas con las medidas de la prenda"
               className="w-full rounded-xl"
               style={{ border: "1px solid var(--line)" }}
             />
@@ -3521,7 +3541,7 @@ function PrintSizeGuide({ settings, zone }) {
 /*  Product card                                                       */
 /* ------------------------------------------------------------------ */
 
-function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCart }) {
+function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCart, priority = false }) {
   const colors = product.colors || [];
   // Armamos una sola lista con las fotos de TODOS los colores, una atrás de
   // la otra (o el pool general del producto si no hay fotos cargadas por
@@ -3559,8 +3579,17 @@ function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCar
   const bg = product.imageBackground || "var(--ink-3)";
   const selectedPhotos = selectedColorIdx !== null ? getColorImages(colors[selectedColorIdx]) : [];
   const referenceOnly = selectedColorIdx !== null && selectedPhotos.length === 0;
-  const fallbackImage = product.photoPool?.[0] || product.mockup?.cover || images[idx] || null;
-  const cardImage = referenceOnly ? fallbackImage : (images[idx] || product.photoPool?.[0] || product.mockup?.cover || null);
+  // Foto principal igual que en producción, pero con alternativas del mismo
+  // producto: si una imagen falla al cargar se prueba la siguiente de la
+  // galería (o photoPool/mockup/cardImage/diseño) en vez de dejar la
+  // tarjeta en blanco. El icono de reserva solo sale si ninguna carga.
+  const imageCandidates = productCardImageCandidates(product, { images, idx, referenceOnly });
+  const [failedCardImages, setFailedCardImages] = useState([]);
+  useEffect(() => { setFailedCardImages([]); }, [product.id, idx, selectedColorIdx]);
+  const cardImage = nextProductCardImage(imageCandidates, failedCardImages);
+  const handleCardImageError = () => {
+    if (cardImage) setFailedCardImages((prev) => (prev.includes(cardImage) ? prev : [...prev, cardImage]));
+  };
 
 
   const prev = (e) => { e.stopPropagation(); setSelectedColorIdx(null); setIdx((i) => (i - 1 + images.length) % images.length); };
@@ -3636,145 +3665,118 @@ function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCar
     setTimeout(() => { setQuickJustAdded(false); setQuickOpen(false); }, 1100);
   };
 
+  const discountPct = onSale && product.price > 0
+    ? Math.round((1 - product.salePrice / product.price) * 100)
+    : 0;
+  const isNewProduct = product.createdAt && (Date.now() - product.createdAt) < 30 * 24 * 3600 * 1000;
+  const sizeText = (product.sizes || []).map((sz) => audsOf(product).length > 1 ? sizeLabel(sz) : sz).join("  ");
   return (
     <div
       role="button"
       tabIndex={0}
+      aria-label={`Ver producto ${displayProductName(product) || product.name}`}
       onClick={openFromCard}
-      onKeyDown={(e) => e.key === "Enter" && openFromCard()}
-      className="kulto-card kulto-btn text-left rounded-2xl overflow-hidden flex flex-col w-full h-full cursor-pointer"
-      style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openFromCard(); }
+      }}
+      className="kulto-shop kulto-card kulto-product-card text-left flex flex-col w-full h-full cursor-pointer"
     >
-      <div
-        className="relative overflow-hidden"
-        style={{ background: bg, aspectRatio: "4 / 5" }}
-      >
+      <div className="kulto-product-media relative overflow-hidden" style={{ background: bg, aspectRatio: "3 / 3.9" }}>
         {cardImage ? (
-          <FastImg loading="lazy" src={cardImage} alt={product.name} className={`kulto-card-img w-full h-full ${isCover ? "object-cover" : "object-contain"}`} />
+          <FastImg
+            loading={priority ? "eager" : "lazy"}
+            {...(priority ? { fetchpriority: "high" } : {})}
+            src={cardImage}
+            alt={product.name}
+            onError={handleCardImageError}
+            className={`kulto-card-img w-full h-full ${isCover ? "object-cover" : "object-contain"}`}
+          />
         ) : (
           <div className="w-full h-full flex items-center justify-center">
-            <Shirt size={36} style={{ color: "rgba(243,239,230,0.35)" }} />
+            <Shirt size={40} style={{ color: "rgba(0,0,0,0.28)" }} />
           </div>
         )}
-        {referenceOnly && (
-          <div className="absolute bottom-2 left-2 right-2 rounded-md px-2 py-1 text-[10px] font-semibold text-center" style={{background:"rgba(21,19,26,.88)",color:"#fff"}}>
-            Foto de referencia · color elegido: {activeColor?.name}
-          </div>
-        )}
-        {(product.tags?.oferta || product.tags?.bestseller || (product.stock ?? 0) <= 0) && (
-          <div className="kulto-product-badges absolute top-2 left-2 flex flex-col gap-1 items-start max-w-[68%]">
-            {product.tags?.oferta && <Badge tone="signal">Oferta</Badge>}
-            {product.tags?.bestseller && <Badge tone="sun">Más vendido</Badge>}
-            {(product.stock ?? 0) <= 0 && <Badge tone="neutral">Sin stock</Badge>}
-          </div>
-        )}
+        <div className="kulto-product-badges">
+          {discountPct > 0 && <span className="kulto-product-badge kulto-product-badge-sale">-{discountPct}%</span>}
+          {isNewProduct && <span className="kulto-product-badge kulto-product-badge-new">Nuevo</span>}
+          {product.tags?.bestseller && <span className="kulto-product-badge kulto-product-badge-best">Más vendido</span>}
+          {outOfStock && <span className="kulto-product-badge kulto-product-badge-out">Sin stock</span>}
+        </div>
         {onToggleFavorite && (
           <button
+            type="button"
             onClick={(e) => { e.stopPropagation(); onToggleFavorite(product.id); }}
-            className="kulto-btn absolute top-2 right-2 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center"
-            style={{ background: "rgba(21,19,26,0.55)" }}
+            className="kulto-btn kulto-product-fav"
             title={isFavorite ? "Quitar de favoritos" : "Guardar en favoritos"}
+            aria-label={isFavorite ? "Quitar de favoritos" : "Guardar en favoritos"}
+            aria-pressed={!!isFavorite}
           >
-            <Heart size={16} style={{ color: isFavorite ? "var(--signal)" : "var(--bone)" }} fill={isFavorite ? "var(--signal)" : "none"} />
+            <Heart size={18} style={{ color: isFavorite ? "#e8452c" : "#000" }} fill={isFavorite ? "#e8452c" : "none"} />
           </button>
         )}
         {images.length > 1 && !referenceOnly && (
           <>
-            <button
-              onClick={prev}
-              className="kulto-btn absolute left-1 top-1/2 -translate-y-1/2 w-7 h-7 sm:w-9 sm:h-9 rounded-full flex items-center justify-center"
-              style={{ background: "rgba(21,19,26,0.55)", color: "var(--bone)" }}
-              aria-label="Foto anterior"
-            >
-              <ChevronLeft size={18} />
+            <button type="button" onClick={prev} className="kulto-btn kulto-product-arrow" style={{ left: 0 }} aria-label="Foto anterior">
+              <ChevronLeft size={19} />
             </button>
-            <button
-              onClick={next}
-              className="kulto-btn absolute right-1 top-1/2 -translate-y-1/2 w-7 h-7 sm:w-9 sm:h-9 rounded-full flex items-center justify-center"
-              style={{ background: "rgba(21,19,26,0.55)", color: "var(--bone)" }}
-              aria-label="Foto siguiente"
-            >
-              <ChevronRight size={18} />
+            <button type="button" onClick={next} className="kulto-btn kulto-product-arrow" style={{ right: 0 }} aria-label="Foto siguiente">
+              <ChevronRight size={19} />
             </button>
-            <div className="absolute bottom-1.5 left-0 right-0 flex items-center justify-center gap-1">
+            <div className="kulto-product-dots" aria-hidden="true">
               {images.map((_, i) => (
-                <span key={i} className="rounded-full" style={{ width: i === idx ? 12 : 5, height: 5, background: i === idx ? "var(--sun)" : "rgba(243,239,230,0.5)", transition: "width .15s" }} />
+                <span key={i} className={i === idx ? "is-active" : ""} style={{ width: i === idx ? 22 : 12 }} />
               ))}
             </div>
           </>
         )}
-      </div>
-      <div className="p-2.5 sm:p-3 flex flex-col gap-1.5 flex-1 min-w-0">
-        <span className="text-xs truncate" style={{ color: "var(--slate)" }}>{[product.category, ...(Array.isArray(product.garmentTypes) ? product.garmentTypes : [])].filter(Boolean).join(" · ")}</span>
-        <a href={`/producto/${encodeURIComponent(product.id)}`}
-          className="text-xs underline underline-offset-2 self-start"
-          style={{ color: "var(--slate)" }}
-          onClick={(event) => {
-            if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-              event.preventDefault(); event.stopPropagation(); openFromCard();
-            } else { event.stopPropagation(); }
-          }}
-          onKeyDown={(event) => event.stopPropagation()}
-          aria-label={`Ver ficha de ${product.name}`}>Ver ficha</a>
-        {!product.hideCardName && (
-        <span
-          className="font-semibold leading-snug text-sm sm:text-base"
-          style={{
-            color: "var(--bone)",
-            display: "-webkit-box",
-            WebkitLineClamp: 2,
-            WebkitBoxOrient: "vertical",
-            overflow: "hidden",
-            minHeight: "2.6em",
-          }}
-        >
-          {product.name}
-        </span>
+        {referenceOnly && (
+          <div className="absolute left-0 right-0 text-center" style={{ bottom: 48, background: "rgba(255,255,255,.94)", color: "#000", fontSize: 11, fontWeight: 700, padding: "6px 8px" }}>
+            Foto de referencia · color elegido: {activeColor?.name}
+          </div>
         )}
+        {canQuickAdd ? (
+          <button type="button" onClick={openQuickAdd} className="kulto-quick-bar" aria-label={`Añadir rápido ${product.name}`}>
+            Añadir rápido <Plus size={16} />
+          </button>
+        ) : needsDesignStep && !outOfStock ? (
+          <button type="button" onClick={(e) => { e.stopPropagation(); openFromCard(); }} className="kulto-quick-bar">
+            Personalizar <ArrowRight size={16} />
+          </button>
+        ) : outOfStock ? (
+          <button type="button" disabled className="kulto-quick-bar">Sin stock</button>
+        ) : null}
+      </div>
+      <div className="kulto-product-info">
+        <span className="kulto-product-name">{displayProductName(product) || product.name}</span>
+        <span className="kulto-product-cat">{[product.category, product.subcategory].filter(Boolean).join(" · ")}</span>
         {colors.length > 0 && (
-          <div className="flex items-center gap-1.5 mt-0.5">
-            {colors.slice(0, 5).map((c, i) => (
+          <div className="kulto-product-colors">
+            {colors.slice(0, 6).map((c, i) => (
               <button
                 key={i}
                 type="button"
                 onClick={(e) => pickColor(e, i)}
-                className="kulto-btn kulto-tip kulto-tip-l rounded-full shrink-0"
-                style={{
-                  width: 14,
-                  height: 14,
-                  background: c.hex,
-                  border: "1.5px solid #737373",
-                  boxShadow: i === activeColorIdx ? "0 0 0 2px var(--sun)" : "0 0 0 1px rgba(255,255,255,.55)",
-                }}
-                data-tip={c.name}
+                className={`kulto-product-color${i === activeColorIdx ? " is-active" : ""}`}
+                style={{ background: c.hex }}
+                title={c.name}
                 aria-label={`Seleccionar color ${c.name} de ${product.name}`}
+                aria-pressed={i === activeColorIdx}
               />
             ))}
-            {colors.length > 5 && (
-              <span className="text-xs" style={{ color: "var(--slate)" }}>+{colors.length - 5}</span>
-            )}
+            {colors.length > 6 && <span className="text-xs" style={{ color: "#767677" }}>+{colors.length - 6} colores</span>}
           </div>
         )}
-        <div className="flex items-center gap-2 mt-auto pt-1">
+        <span className="kulto-product-sizes" aria-hidden={!sizeText}>{sizeText || "\u00a0"}</span>
+        <div className="kulto-product-price">
           {onSale ? (
             <>
-              <span className="font-bold text-sm sm:text-base" style={{ color: "var(--sun)" }}>{formatPrice(product.salePrice)}</span>
-              <span className="text-sm line-through" style={{ color: "var(--slate)" }}>{formatPrice(product.price)}</span>
+              <span className="kulto-product-price-now">{formatPrice(product.salePrice)}</span>
+              <span className="kulto-product-price-was">{formatPrice(product.price)}</span>
+              {discountPct > 0 && <span className="kulto-product-price-off">-{discountPct}%</span>}
             </>
           ) : (
-            <span className="font-bold text-sm sm:text-base" style={{ color: "var(--sun)" }}>{formatPrice(product.price)}</span>
-          )}
-          {canQuickAdd && (
-            <button
-              type="button"
-              onClick={openQuickAdd}
-              className="kulto-btn ml-auto w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center shrink-0"
-              style={{ background: "var(--signal)", color: "var(--bone)" }}
-              title="Agregar al carrito"
-              aria-label={`Agregar ${product.name} al carrito`}
-            >
-              <ShoppingBag size={15} />
-            </button>
+            <span className="kulto-product-price-now">{formatPrice(product.price)}</span>
           )}
         </div>
       </div>
@@ -3784,7 +3786,7 @@ function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCar
           style={{ background: "rgba(0,0,0,0.65)" }}
           onClick={(e) => { e.stopPropagation(); setQuickOpen(false); }}
         >
-          <div onClick={(e) => e.stopPropagation()} data-mode={document.querySelector('.kulto-root[data-mode="light"]') ? "light" : "dark"} className="kulto-product-modal-panel rounded-2xl p-5 max-w-xs w-full" style={{ background: "var(--ink)", border: "1px solid var(--line)" }}>
+          <div onClick={(e) => e.stopPropagation()} data-mode={document.querySelector('.kulto-root[data-mode="light"]') ? "light" : "dark"} className="kulto-shop kulto-product-modal-panel p-5 max-w-xs w-full" style={{ background: "#fff", border: "1px solid #e5e5e5" }}>
             <div className="flex items-center justify-between mb-4">
               <p className="text-sm font-semibold pr-3" style={{ color: "var(--bone)" }}>{product.name}</p>
               <button onClick={() => setQuickOpen(false)} className="kulto-btn shrink-0" style={{ color: "var(--slate)" }}><X size={18} /></button>
@@ -3814,7 +3816,7 @@ function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCar
             )}
             {hasSizes && (
               <div className="mb-4">
-                <p className="text-xs mb-1.5" style={{ color: "var(--slate)" }}>Talle</p>
+                <p className="text-xs mb-1.5" style={{ color: "var(--slate)" }}>Talla</p>
                 <div className="flex flex-wrap gap-2">
                   {product.sizes.map((s, i) => {
                     const ok = true; if (audsOf(product).length > 1 && audOf(s) !== quickAud) return null;
@@ -3825,8 +3827,7 @@ function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCar
                       disabled={!ok}
                       title={ok ? undefined : "No disponible en este color"}
                       onClick={() => ok && setQuickSizeIdx(i)}
-                      className="kulto-btn text-xs font-semibold rounded-full px-3 py-1.5"
-                      style={{ background: quickSizeIdx === i && ok ? "var(--sun)" : "var(--ink-2)", color: quickSizeIdx === i && ok ? "var(--ink)" : "var(--bone)", border: "1px solid var(--line)", opacity: ok ? 1 : 0.35, textDecoration: ok ? "none" : "line-through", cursor: ok ? "pointer" : "not-allowed" }}
+                      className={`kulto-size-btn${quickSizeIdx === i && ok ? " is-selected" : ""}`}
                     >
                       {audsOf(product).length > 1 ? sizeLabel(s) : s}
                     </button>
@@ -3847,14 +3848,9 @@ function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCar
             <button
               onClick={handleQuickAdd}
               disabled={hasSizes && quickSizeIdx === null}
-              className="kulto-btn w-full rounded-full py-2 text-sm font-medium whitespace-nowrap"
-              style={{
-                background: quickJustAdded ? "var(--sun)" : (hasSizes && quickSizeIdx === null) ? "var(--ink-3)" : "var(--signal)",
-                color: quickJustAdded ? "var(--ink)" : (hasSizes && quickSizeIdx === null) ? "var(--slate)" : "var(--bone)",
-                cursor: (hasSizes && quickSizeIdx === null) ? "default" : "pointer",
-              }}
+className="kulto-pdp-add" style={{ minHeight: 52 }}
             >
-              {quickJustAdded ? "Añadido" : hasSizes && quickSizeIdx === null ? "Elegí un talle" : "Añadir al carrito"}
+              {quickJustAdded ? "Añadido" : hasSizes && quickSizeIdx === null ? "Elige una talla" : "Añadir al carrito"}
             </button>
           </div>
         </div>,
@@ -3928,7 +3924,7 @@ function RestockNotifyForm({ product }) {
   if (status === "ok" || status === "already") {
     return (
       <p className="text-xs mt-3 text-center" style={{ color: "var(--sun)" }}>
-        {status === "already" ? "Ya te tenemos anotado — te escribimos apenas vuelva." : "¡Listo! Te avisamos por mail apenas vuelva el stock."}
+        {status === "already" ? "Ya te tenemos anotado — te escribimos en cuanto vuelva." : "¡Listo! Te avisamos por correo en cuanto vuelva el stock."}
       </p>
     );
   }
@@ -3940,7 +3936,7 @@ function RestockNotifyForm({ product }) {
         required
         value={email}
         onChange={(e) => setEmail(e.target.value)}
-        placeholder="Tu mail para avisarte"
+        placeholder="Tu correo para avisarte"
         className="flex-1 rounded-full px-4 py-2.5 text-sm"
         style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}
       />
@@ -3952,7 +3948,7 @@ function RestockNotifyForm({ product }) {
       >
         Notificarme
       </button>
-      {status === "error" && <p className="text-xs" style={{ color: "var(--signal)" }}>No se pudo guardar, probá de nuevo.</p>}
+      {status === "error" && <p className="text-xs" style={{ color: "var(--signal)" }}>No se pudo guardar, prueba de nuevo.</p>}
     </form>
   );
 }
@@ -4119,12 +4115,12 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
 
   return (
     <>
-    <div className={compact ? "" : "grid md:grid-cols-2 gap-6"}>
+    <div className={`kulto-shop kulto-pdp ${compact ? "" : "grid md:grid-cols-[1.12fr_.88fr] gap-8 lg:gap-14"}`}>
       {/* Preview */}
       <div>
         <div
-          className="rounded-2xl relative overflow-hidden flex items-center justify-center"
-          style={{ background: previewBg, border: "1px solid var(--line)", aspectRatio: "4 / 5" }}
+          className="kulto-pdp-gallery-main relative overflow-hidden flex items-center justify-center"
+          style={{ background: previewBg, aspectRatio: "4 / 5" }}
           onTouchStart={(e) => { touchStartX.current = e.touches[0].clientX; }}
           onTouchEnd={(e) => {
             if (touchStartX.current === null || images.length < 2) return;
@@ -4210,14 +4206,15 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
           )}
         </div>
         {(images.length > 1 || (firstPhoto && firstPhoto !== images[0])) && (
-          <div className="flex gap-2 mt-2 overflow-x-auto kulto-scrollbar pb-1">
-            {firstPhoto && <button type="button" onClick={() => { setShowEntryCover(true); setHoverZoom(false); }} className="kulto-btn shrink-0 rounded-lg px-3 text-xs font-bold" style={{ minWidth: 82, height: 44, border: showEntryCover ? "2px solid var(--sun)" : "1px solid var(--line)", background: "var(--ink-3)", color: "var(--bone)" }}>Portada</button>}
+          <div className="kulto-pdp-thumbs kulto-scrollbar" aria-label="Fotos del producto">
+            {firstPhoto && <button type="button" onClick={() => { setShowEntryCover(true); setHoverZoom(false); }} className={`kulto-pdp-thumb${showEntryCover ? " is-active" : ""}`} style={{ display: "grid", placeItems: "center", fontSize: 11, fontWeight: 800, letterSpacing: ".06em", textTransform: "uppercase" }}>Portada</button>}
             {images.map((img, i) => (
               <button
                 key={i}
                 onClick={() => { setImgIdx(i); setShowEntryCover(false); setHoverZoom(false); }}
-                className="kulto-btn shrink-0 rounded-lg overflow-hidden"
-                style={{ width: 44, height: 44, border: i === imgIdx && !showEntryCover ? "2px solid var(--sun)" : "1px solid var(--line)", background: "var(--ink-3)" }}
+                className={`kulto-pdp-thumb${i === imgIdx && !showEntryCover ? " is-active" : ""}`}
+                aria-label={`Ver foto ${i + 1}`}
+                aria-pressed={i === imgIdx && !showEntryCover}
               >
                 <FastImg loading="lazy" src={img} className="w-full h-full object-contain" alt="" />
               </button>
@@ -4240,18 +4237,19 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
       )}
 
       {/* Options */}
-      <div className="flex flex-col gap-5 mt-5 md:mt-0">
+      <div className="kulto-pdp-buy mt-6 md:mt-0">
         <div>
-          <span className="text-xs" style={{ color: "var(--slate)" }}>{[product.category, ...(Array.isArray(product.garmentTypes) && product.garmentTypes.length ? product.garmentTypes : product.generatorModelId ? [product.subcategory] : [])].filter(Boolean).join(" · ")}</span>
-          <h3 className="kulto-display text-xl" style={{ color: "var(--bone)" }}>{product.name}</h3>
-          <div className="flex items-center gap-2 mt-1">
+          <span className="kulto-pdp-cat">{[product.category, ...(Array.isArray(product.garmentTypes) && product.garmentTypes.length ? product.garmentTypes : product.generatorModelId ? [product.subcategory] : [])].filter(Boolean).join(" · ")}</span>
+          <h3 className="kulto-pdp-name">{displayProductName(product) || product.name}</h3>
+          <div className="kulto-pdp-price">
             {product.tags?.oferta && product.salePrice ? (
               <>
-                <span className="font-bold text-lg" style={{ color: "var(--sun)" }}>{formatPrice(product.salePrice)}</span>
-                <span className="text-sm line-through" style={{ color: "var(--slate)" }}>{formatPrice(product.price)}</span>
+                <span className="kulto-pdp-price-now">{formatPrice(product.salePrice)}</span>
+                <span className="kulto-pdp-price-was">{formatPrice(product.price)}</span>
+                {product.price > 0 && <span className="kulto-pdp-price-off">-{Math.round((1 - product.salePrice / product.price) * 100)}%</span>}
               </>
             ) : (
-              <span className="font-bold text-lg" style={{ color: "var(--sun)" }}>{formatPrice(product.price)}</span>
+              <span className="kulto-pdp-price-now">{formatPrice(product.price)}</span>
             )}
           </div>
           {settings?.productionTimeNormal && (
@@ -4268,7 +4266,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
 
         {/* Step 1: color */}
         <div>
-          <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>1. Elige el color</p>
+          <p className="kulto-pdp-label">Color <span>{color?.name || ""}</span></p>
           {product.colors && product.colors.length > 0 ? (
             <div className="flex flex-wrap gap-2">
               {product.colors.map((c, i) => !colorOkForAud(product, c, aud) ? null : (
@@ -4286,8 +4284,8 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
         {/* Step 2: size */}
         {hasSizes && (
           <div>
-            <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>2. Elige el talle</p>
-            <div className="flex flex-wrap gap-2">
+            <p className="kulto-pdp-label">Talla <span>{size ? (audsOf(product).length > 1 ? sizeLabel(size) : size) : ""}</span></p>
+            <div className="kulto-size-grid">
               {product.sizes.map((s, i) => {
                 const ok = true; if (audsOf(product).length > 1 && audOf(s) !== aud) return null;
                 return (
@@ -4296,14 +4294,8 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
                   disabled={!ok}
                   title={ok ? undefined : "No disponible en este color"}
                   onClick={() => ok && setSizeIdx(i)}
-                  className="kulto-btn text-sm font-semibold rounded-full"
-                  style={{
-                    minWidth: 44, padding: "8px 12px",
-                    background: i === sizeIdx && ok ? "var(--signal)" : "var(--ink-3)",
-                    color: "var(--bone)",
-                    border: i === sizeIdx && ok ? "1px solid var(--signal)" : "1px solid var(--line)",
-                    opacity: ok ? 1 : 0.35, textDecoration: ok ? "none" : "line-through", cursor: ok ? "pointer" : "not-allowed",
-                  }}
+                  className={`kulto-size-btn${i === sizeIdx && ok ? " is-selected" : ""}`}
+                  aria-pressed={i === sizeIdx && ok}
                 >
                   {audsOf(product).length > 1 ? sizeLabel(s) : s}
                 </button>
@@ -4320,7 +4312,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
             cual está en la foto y este paso no aparece. */}
         {showDesignStep && (
         <div>
-          <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>{hasSizes ? "3" : "2"}. Elige el diseño</p>
+          <p className="kulto-pdp-label">Diseño</p>
           {hasPresetDesigns && allowCustomDesign && (
           <div className="flex gap-2 mb-3">
             <button
@@ -4376,7 +4368,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
                   style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}
                 >
                   <Upload size={22} style={{ color: "var(--sun)" }} />
-                  <span className="text-sm font-semibold" style={{ color: "var(--bone)" }}>Subí tu diseño (PNG o JPG)</span>
+                  <span className="text-sm font-semibold" style={{ color: "var(--bone)" }}>Sube tu diseño (PNG o JPG)</span>
                   <span className="text-xs" style={{ color: "var(--slate)" }}>Si tiene fondo, lo intentamos limpiar automáticamente y gratis.</span>
                   <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => handleCustomImageUpload(e.target.files[0])} />
                 </label>
@@ -4424,7 +4416,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
 
                   {!removingBg && (
                     <div>
-                      <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>¿La imagen quedó como la querés?</p>
+                      <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>¿La imagen quedó como la quieres?</p>
                       <div className="flex gap-2">
                         <button
                           onClick={() => { setQualityAnswer("yes"); setFeedbackSelected([]); }}
@@ -4467,7 +4459,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
                       <textarea
                         value={customNote}
                         onChange={(e) => setCustomNote(e.target.value)}
-                        placeholder="Contanos qué te gustaría cambiar..."
+                        placeholder="Cuéntanos qué te gustaría cambiar..."
                         rows={2}
                         className="w-full rounded-lg p-2.5 text-sm"
                         style={{ background: "var(--ink-2)", color: "var(--bone)", border: "1px solid var(--line)" }}
@@ -4487,11 +4479,11 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
               />
 
               <p className="text-xs" style={{ color: "var(--sun)" }}>
-                Los pedidos personalizados suelen demorar entre 3 y 7 días. Si lo necesitás antes, avisanos por WhatsApp apenas confirmes tu pedido.
+                Los pedidos personalizados suelen tardar entre 3 y 7 días. Si lo necesitas antes, avísanos por WhatsApp en cuanto confirmes tu pedido.
               </p>
               {settings?.depositEnabled && (
                 <p className="text-xs" style={{ color: "var(--sun)" }}>
-                  Para empezar a producirlo pedimos una seña del {settings.depositPercent}% por {settings.depositInfo || "el medio que te indiquemos"}, y el resto al recibirlo.
+                  Para empezar a producirlo pedimos una señal del {settings.depositPercent}% por {settings.depositInfo || "el medio que te indiquemos"}, y el resto al recibirlo.
                 </p>
               )}
             </div>
@@ -4501,8 +4493,8 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
 
         {/* Quantity */}
         <div>
-          <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Cantidad</p>
-          <div className="inline-flex items-center gap-3 rounded-full px-2 py-1" style={{ background: "var(--ink-3)", border: "1px solid var(--line)" }}>
+          <p className="kulto-pdp-label">Cantidad</p>
+          <div className="inline-flex items-center gap-3 px-2 py-1" style={{ background: "#fff", border: "1px solid #b9b9b9", minHeight: 50 }}>
             <button className="kulto-btn p-1.5 rounded-full" onClick={() => setQty((q) => Math.max(1, q - 1))} style={{ color: "var(--bone)" }}>
               <Minus size={16} />
             </button>
@@ -4517,19 +4509,24 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
           </div>
         </div>
 
-        <button
-          onClick={handleAdd}
-          disabled={outOfStock}
-          className="kulto-btn w-full rounded-full py-3 font-semibold flex items-center justify-center gap-2"
-          style={{
-            background: outOfStock ? "var(--ink-3)" : justAdded ? "var(--sun)" : "var(--signal)",
-            color: outOfStock ? "var(--slate)" : justAdded ? "var(--ink)" : "var(--bone)",
-            cursor: outOfStock ? "default" : "pointer",
-          }}
-        >
+        <button onClick={handleAdd} disabled={outOfStock} className="kulto-pdp-add">
           {outOfStock ? "Sin stock por ahora" : justAdded ? (<><Check size={18} /> Añadido al carrito</>) : (<><ShoppingBag size={18} /> Añadir al carrito</>)}
         </button>
         {outOfStock && <RestockNotifyForm product={product} />}
+        <ul className="kulto-pdp-info">
+          <li><Package size={17} style={{ flexShrink: 0, marginTop: 1 }} /><span><strong>Hecho a pedido.</strong> Producción habitual en {settings?.productionTimeNormal || "3-5 días laborables"} tras confirmar diseño, talla y color en la vista previa.</span></li>
+          <li><ArrowRight size={17} style={{ flexShrink: 0, marginTop: 1 }} /><span><strong>Envíos en España</strong> con tarifas por zona{Number(settings?.freeShippingThreshold) > 0 ? ` y envío gratis desde ${formatPrice(settings.freeShippingThreshold)}` : ""}. Recogida local disponible.</span></li>
+          <li><RotateCcw size={17} style={{ flexShrink: 0, marginTop: 1 }} /><span><strong>Sin cambios ni devoluciones</strong> por cambio de opinión o error de talla, porque cada prenda se produce para ti. Si llega defectuosa o distinta de lo encargado, la reponemos o te devolvemos el importe.</span></li>
+          <li><MessageCircle size={17} style={{ flexShrink: 0, marginTop: 1 }} /><span>El pedido se confirma por <strong>WhatsApp</strong> antes de producirlo.</span></li>
+        </ul>
+        {!compact && (
+          <div className="kulto-pdp-stickybar">
+            <span className="kulto-pdp-price-now" style={{ fontSize: 18 }}>{formatPrice(unitPrice)}</span>
+            <button onClick={handleAdd} disabled={outOfStock} className="kulto-pdp-add">
+              {outOfStock ? "Sin stock" : justAdded ? "Añadido" : "Añadir al carrito"}
+            </button>
+          </div>
+        )}
       </div>
     </div>
     <ProductReviewsBlock product={product} reviews={reviews} />
@@ -4658,8 +4655,8 @@ function ProductModal({ product, allProducts, settings, themeMode, onClose, onSw
       <div
         onClick={(e) => e.stopPropagation()}
         data-mode={themeMode}
-        className="kulto-product-modal-panel w-full md:max-w-3xl max-h-[92vh] overflow-y-auto kulto-scrollbar rounded-t-3xl md:rounded-3xl p-5 md:p-8"
-        style={{ background: "var(--ink)", border: "1px solid var(--line)" }}
+        className="kulto-shop kulto-product-modal-panel w-full md:max-w-6xl max-h-[94vh] overflow-y-auto kulto-scrollbar p-5 md:p-10"
+        style={{ background: "#fff", border: "1px solid #e5e5e5" }}
       >
         <div className="flex justify-between items-center mb-2">
           {onToggleFavorite ? (
@@ -4811,7 +4808,19 @@ function FocalCropImage({ src, box, focalX = 50, focalY = 50, zoom = 1, alt = ""
 }
 const BANNER_FOCUS_POSITIONS = { center: "center center", top: "center top", bottom: "center bottom", left: "left center", right: "right center" };
 
+const BANNER_HOLD_MS = 380;
+
 function PromoBanner({ banner, onGoCatalog, onGoWizard }) {
+  const [infoVisible, setInfoVisible] = useState(false);
+  const holdTimerRef = useRef(null);
+  const holdStartRef = useRef(null);
+  const holdingRef = useRef(false);
+  const suppressClickUntilRef = useRef(0);
+
+  useEffect(() => () => {
+    if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
+  }, []);
+
   if (!banner || banner.active === false) return null;
 
   const clickable = banner.ctaAction && banner.ctaAction !== "none";
@@ -4834,12 +4843,68 @@ function PromoBanner({ banner, onGoCatalog, onGoWizard }) {
       }
     : {};
 
+  // En móvil, como en la web original: la información del banner solo sale
+  // al mantener pulsado. Un toque corto navega; si la pulsación se mantiene
+  // (BANNER_HOLD_MS) se muestra la descripción mientras se mantiene y al
+  // soltar se oculta sin navegar. En escritorio manda el hover (CSS) y con
+  // teclado el foco (CSS :focus-within) + Enter para navegar.
+  const clearHoldTimer = () => {
+    if (holdTimerRef.current) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+  };
+  const endHold = () => {
+    clearHoldTimer();
+    holdStartRef.current = null;
+    if (holdingRef.current) {
+      holdingRef.current = false;
+      setInfoVisible(false);
+      // El clic que el navegador dispara al soltar no debe navegar.
+      suppressClickUntilRef.current = Date.now() + 600;
+    }
+  };
+  const handleTileClick = (e) => {
+    if (Date.now() < suppressClickUntilRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressClickUntilRef.current = 0;
+      return;
+    }
+    runCta();
+  };
+  const tileGestureProps = {
+    onClick: handleTileClick,
+    onPointerDown: (e) => {
+      if (!banner.subtitle || e.pointerType === "mouse") return;
+      holdStartRef.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+      clearHoldTimer();
+      holdTimerRef.current = window.setTimeout(() => {
+        holdingRef.current = true;
+        setInfoVisible(true);
+        try { navigator.vibrate?.(10); } catch { /* sin vibración, no pasa nada */ }
+      }, BANNER_HOLD_MS);
+    },
+    onPointerMove: (e) => {
+      const start = holdStartRef.current;
+      if (!start || start.id !== e.pointerId) return;
+      // Si el dedo se desplaza, es scroll o arrastre: se cancela el gesto.
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 12) endHold();
+    },
+    onPointerUp: endHold,
+    onPointerCancel: endHold,
+    onPointerLeave: endHold,
+    onContextMenu: (e) => { if (banner.subtitle) e.preventDefault(); },
+  };
+
   if (banner.layout === "tile") {
     const minHeight = BANNER_SIZES[banner.size] || BANNER_SIZES.md;
     return (
       <div
         {...interactiveProps}
-        className={`kulto-banner-tile relative rounded-2xl overflow-hidden flex items-end ${clickable ? "cursor-pointer kulto-banner-clickable" : ""}`}
+        {...tileGestureProps}
+        aria-label={clickable && banner.title ? `${banner.title}. Mantén pulsado para ver la información` : undefined}
+        className={`kulto-banner-tile kulto-banner-tile-card relative rounded-2xl overflow-hidden flex items-end ${clickable ? "cursor-pointer kulto-banner-clickable" : ""} ${infoVisible ? "is-info-visible" : ""}`}
         style={{ minHeight, background: "var(--ink-3)", border: "1px solid var(--line)", "--banner-glow": banner.highlightColor || "transparent" }}
       >
         {banner.image && (
@@ -4848,13 +4913,14 @@ function PromoBanner({ banner, onGoCatalog, onGoWizard }) {
             alt=""
             className="kulto-banner-tile-img absolute inset-0 w-full h-full object-cover"
             style={{ objectPosition }}
+            draggable={false}
           />
         )}
         <div className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(21,19,26,0) 45%, rgba(21,19,26,0.88))" }} />
         {/* El título siempre se ve (con el contorno que elige el admin); la
-            descripción sube desde abajo sobre un fondo negro translúcido al
-            pasar el mouse. En el celular, donde no hay mouse, queda a la vista
-            en 3 líneas. */}
+            información sube desde abajo sobre un fondo negro translúcido al
+            pasar el ratón en escritorio, al mantener pulsado en móvil o al
+            recibir foco con teclado. En reposo no ocupa la tarjeta. */}
         <div className="absolute left-0 right-0 bottom-0 flex flex-col">
           {banner.title && (
             <h3 className="kulto-display text-xl md:text-2xl leading-[0.95] whitespace-pre-line px-5 pt-5 pb-4" style={{ color: "var(--bone)", ...textOutlineStyle(banner.textOutlineWidth, banner.textOutlineColor) }}>
@@ -4864,7 +4930,7 @@ function PromoBanner({ banner, onGoCatalog, onGoWizard }) {
           {banner.subtitle && (
             <div className="kulto-tile-desc">
               <div>
-                <p className="kulto-tile-desc-text text-xs md:text-sm px-5 py-3 whitespace-pre-line" style={{ color: "#fff", background: "rgba(0,0,0,0.72)", maxHeight: "9rem", overflowY: "auto", ...subtitleOutline(banner) }}>
+                <p className="kulto-tile-desc-text text-xs md:text-sm px-5 py-3 whitespace-pre-line" style={{ color: "#fff", background: "rgba(0,0,0,0.78)", ...subtitleOutline(banner) }}>
                   {banner.subtitle}
                 </p>
               </div>
@@ -4886,7 +4952,7 @@ function PromoBanner({ banner, onGoCatalog, onGoWizard }) {
   return (
     <section
       {...interactiveProps}
-      className={`kulto-banner-tile relative w-full overflow-hidden flex items-center ${rounded ? "rounded-2xl" : ""} ${clickable ? "cursor-pointer kulto-banner-clickable" : ""}`}
+      className={`kulto-banner-tile kulto-banner-tile-wide relative w-full overflow-hidden flex items-center ${rounded ? "rounded-2xl" : ""} ${clickable ? "cursor-pointer kulto-banner-clickable" : ""}`}
       style={{ minHeight, background: "var(--ink-2)", border: rounded ? "1px solid var(--line)" : "none", "--banner-glow": banner.highlightColor || "transparent" }}
     >
       {banner.image && (
@@ -5002,7 +5068,7 @@ function ReviewsCarousel({ reviews }) {
         >
           <Quote size={22} style={{ color: "var(--slate)" }} />
           <p className="text-sm" style={{ color: "var(--bone)" }}>Todavía no tenemos reseñas — ¡sé el primero en contarnos qué te pareció!</p>
-          <p className="text-xs" style={{ color: "var(--slate)" }}>Buscá tu pedido en "Mi pedido" para dejar la tuya.</p>
+          <p className="text-xs" style={{ color: "var(--slate)" }}>Busca tu pedido en "Mi pedido" para dejar la tuya.</p>
         </div>
       )}
     </section>
@@ -5166,28 +5232,64 @@ function CustomWorkCarousel({ items = [], speed = 0.5 }) {
 
 /* Editorial home: only catalogue data is used; no products, names or prices
    are replaced. The existing product editor and cart continue to own state. */
+// Portada de categoría: prueba las candidatas en orden (configurada,
+// fotos de productos de la categoría…) y solo deja el fallback «K.» si
+// ninguna carga. Carga prioritaria: son las primeras imágenes de la
+// portada, no deben esperar al lazy como el resto.
+function CategoryCoverImage({ candidates }) {
+  const [failed, setFailed] = useState([]);
+  const src = nextCategoryImage(candidates, failed);
+  if (!src) return null;
+  return (
+    <FastImg
+      key={src}
+      src={src}
+      alt=""
+      loading="eager"
+      fetchpriority="high"
+      onError={() => setFailed((prev) => (prev.includes(src) ? prev : [...prev, src]))}
+    />
+  );
+}
+
 function EditorialHomeIntro({ products, settings, onGoCatalog, onGoWizard }) {
   const uniqueCategories = [...new Set((products || []).flatMap(p => [p.category, ...(p.extraCategories || [])]).filter(Boolean))];
   const categories = [...GARMENT_FAMILIES.filter(f=>products.some(p=>garmentFamilyOf(p)===f.id)), {id:"personalizar",title:"Personaliza",subtitle:"Crea tu propio diseño"}].map(({id,title,subtitle}) => {
-    const item = products.find(p => garmentFamilyOf(p) === id && (p.photoPool?.[0] || getColorImages(p.colors?.[0])[0]));
-    return {id,label:title,hint:subtitle,image:coverForHomeCategory(settings?.homeCategoryCovers,id,item?.photoPool?.[0] || getColorImages(item?.colors?.[0])[0] || null)};
+    const familyProducts = products.filter(p => garmentFamilyOf(p) === id);
+    // «Personaliza» no es una familia de prenda: sus candidatas salen de
+    // las prendas personalizables/base, o de cualquier producto si no hay.
+    const coverSource = id === "personalizar"
+      ? (products.filter(p => p.tags?.customDesign || p.tags?.template).length
+          ? products.filter(p => p.tags?.customDesign || p.tags?.template)
+          : products)
+      : familyProducts;
+    return {id,label:title,hint:subtitle,count:familyProducts.length,images:categoryImageCandidates(settings?.homeCategoryCovers,id,coverSource)};
   });
   const fallbackHero = "https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=1800&q=85";
   const hero = settings?.heroImage || settings?.heroImages?.[0] || fallbackHero;
   const heroMedia = settings?.editorialHeroMedia || {};
   const customBackground = settings?.editorialCustomBackground;
+  const prices = (products || []).map(p => Number(p.tags?.oferta && p.salePrice ? p.salePrice : p.price)).filter(v => Number.isFinite(v) && v > 0);
+  const minPrice = prices.length ? Math.min(...prices) : null;
+  const freeShipping = Number(settings?.freeShippingThreshold);
   return (
     <>
       <section className="kulto-editorial-hero" aria-label="Colección KULTO" style={{minHeight:`${Math.max(420,Math.min(1100,Number(heroMedia.height)||700))}px`}}>
         <img className="kulto-editorial-hero-photo" src={hero} alt="Moda urbana KULTO" style={{objectPosition:`${heroMedia.x ?? 50}% ${heroMedia.y ?? 50}%`,transform:`scale(${Math.max(50,Math.min(250,Number(heroMedia.zoom)||100))/100})`}} />
         <div className="kulto-editorial-hero-inner">
-          <p className="kulto-editorial-eyebrow">KULTO STORE <span>·</span> MODA URBANA</p>
+          <p className="kulto-editorial-eyebrow">KULTO STORE <span>·</span> MODA URBANA · ESPAÑA</p>
           <h1 style={{whiteSpace:"pre-line"}}>{settings?.editorialHeroTitle || "STREETWEAR\nSIN LÍMITES"}</h1>
-          <p>{settings?.editorialHeroSubtitle || "Camisetas, oversize y sudaderas con diseños únicos. Moda urbana creada en España."}</p>
+          <p>{peninsularText(settings?.editorialHeroSubtitle) || "Camisetas, oversize y sudaderas con diseños únicos. Moda urbana creada en España."}</p>
           <div className="kulto-editorial-hero-actions">
             <button type="button" className="kulto-editorial-action" onClick={() => onGoCatalog({})}>Ver colección <ArrowRight size={16} /></button>
             <button type="button" className="kulto-editorial-action kulto-editorial-action-outline" onClick={onGoWizard}>Personalizar tu prenda <Sparkles size={16}/></button>
           </div>
+          <ul className="kulto-editorial-hero-trust" aria-label="Ventajas de comprar en KULTO">
+            {minPrice !== null && <li>Diseños desde {formatPrice(minPrice)}</li>}
+            <li>Producción en 3-5 días laborables</li>
+            {Number.isFinite(freeShipping) && freeShipping > 0 && <li>Envío gratis desde {formatPrice(freeShipping)}</li>}
+            <li>Pedido confirmado por WhatsApp</li>
+          </ul>
         </div>
       </section>
       <section className="kulto-editorial-section" aria-label="Explora nuestras categorías">
@@ -5196,12 +5298,18 @@ function EditorialHomeIntro({ products, settings, onGoCatalog, onGoWizard }) {
           <button type="button" className="kulto-editorial-textlink" onClick={() => onGoCatalog({})}>Ver todas las categorías →</button>
         </div>
         <div className="kulto-editorial-cats">
-          {categories.map(({ id, label, hint, image }) => (
+          {categories.map(({ id, label, hint, count, images }) => (
             <button type="button" key={label} className="kulto-editorial-cat"
               onClick={() => id === "personalizar" ? onGoWizard() : onGoCatalog({ category:"__family_" + id })}
               aria-label={`Explorar ${label}`}>
-              {image ? <img src={image} alt="" loading="lazy"/> : <span aria-hidden="true" style={{fontSize:34,position:"absolute",inset:0,display:"grid",placeItems:"center",opacity:.22}}>K.</span>}
-              <span>{label} <ArrowRight size={13} style={{display:"inline"}}/><small className="kulto-editorial-cat-hint">{hint}</small></span>
+              <span className="kulto-editorial-cat-media">
+                <span aria-hidden="true" className="kulto-editorial-cat-fallback">K.</span>
+                <CategoryCoverImage candidates={images} />
+              </span>
+              <span className="kulto-editorial-cat-label">
+                <span className="kulto-editorial-cat-title"><span>{label}</span><ArrowRight size={15} aria-hidden="true"/></span>
+                <small className="kulto-editorial-cat-hint">{hint}</small>
+              </span>
             </button>
           ))}
         </div>
@@ -5236,10 +5344,10 @@ function Home({ products, settings, reviews, customWorkGallery, onOpen, onGoCata
   // todo" lleva al catálogo con todos los de esa colección.
   const FeaturedGrid = ({ list, collection }) => (
     <>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {list.slice(0, 4).map((p) => <ProductCard key={p.id} product={p} onOpen={onOpen} isFavorite={favorites?.includes(p.id)} onToggleFavorite={onToggleFavorite} onAddToCart={onAddToCart} />)}
+      <div className="kulto-product-rail">
+        {list.slice(0, 8).map((p, i) => <ProductCard key={p.id} product={p} priority={i < 4} onOpen={onOpen} isFavorite={favorites?.includes(p.id)} onToggleFavorite={onToggleFavorite} onAddToCart={onAddToCart} />)}
       </div>
-      {list.length > 4 && (
+      {list.length > 8 && (
         <div className="flex justify-center mt-6">
           <button
             onClick={() => onGoCatalog({ collection })}
@@ -5416,12 +5524,12 @@ function Home({ products, settings, reviews, customWorkGallery, onOpen, onGoCata
           <h2>Novedades</h2>
           <button type="button" className="kulto-editorial-textlink" onClick={() => onGoCatalog({})}>Ver novedades →</button>
         </div>
-        <FeaturedGrid list={dedupeByDesign([...products].reverse()).slice(0, 4)} collection="novedades" />
+        <FeaturedGrid list={dedupeByDesign([...products].reverse()).slice(0, 8)} collection="novedades" />
       </section>
       <section className="kulto-editorial-section" aria-label="Personaliza tu prenda">
         <div className="kulto-editorial-custom" style={settings?.editorialCustomBackground ? {backgroundImage:`linear-gradient(90deg,rgba(12,12,14,.83),rgba(12,12,14,.60)),url("${settings.editorialCustomBackground}")`,backgroundSize:"cover",backgroundPosition:"center"} : undefined}>
           <div><small>HECHO A TU MANERA</small><h2>Tu idea. Tu prenda.</h2>
-            <p>Elegí la prenda y subí tu diseño. Nosotros nos encargamos de darle forma.</p>
+            <p>Elige la prenda y sube tu diseño. Nosotros nos encargamos de darle forma.</p>
           </div>
           <button type="button" className="kulto-editorial-action" onClick={onGoWizard}>Crear mi diseño <ArrowRight size={16}/></button>
         </div>
@@ -5439,8 +5547,8 @@ function Home({ products, settings, reviews, customWorkGallery, onOpen, onGoCata
           {(() => {
             const promo = settings.storefrontPromotion;
             const selection = products.filter(p => (promo.productIds || []).includes(p.id) && (!promo.excludeOversize || !/oversize/i.test([p.name,p.category,p.subcategory,p.garmentType,p.model].filter(Boolean).join(" "))));
-            return selection.length ? <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-5">{selection.slice(0,4).map(p =>
-              <ProductCard key={p.id} product={p} onOpen={onOpen} isFavorite={favorites?.includes(p.id)} onToggleFavorite={onToggleFavorite} onAddToCart={onAddToCart}/>
+            return selection.length ? <div className="kulto-product-rail mt-5">{selection.slice(0,8).map((p, i) =>
+              <ProductCard key={p.id} product={p} priority={i < 4} onOpen={onOpen} isFavorite={favorites?.includes(p.id)} onToggleFavorite={onToggleFavorite} onAddToCart={onAddToCart}/>
             )}</div> : null;
           })()}
         </section>
@@ -5660,7 +5768,7 @@ function buildComparison(list) {
     lines.push(`${label}: ${[...parts, ...missing].join("; ")}${inAll.length ? `. En común: ${inAll.join(", ")}` : ""}.`);
   };
   listCompare("Colores", (p) => [...new Set((p.colors || []).map((c) => c.name).filter(Boolean))], "Sin colores");
-  listCompare("Talles", (p) => p.sizes || [], "Sin talles");
+  listCompare("Tallas", (p) => p.sizes || [], "Sin tallas");
 
   return { names, lines, rows };
 }
@@ -5728,6 +5836,7 @@ function Catalog({ settings, initialCollection, products, categories, groups, on
   const [priceMax, setPriceMax] = useState("");
   const [selectedSizes, setSelectedSizes] = useState([]);
   const [selectedColors, setSelectedColors] = useState([]);
+  const [gridDensity, setGridDensity] = useState(4);
 
   const allCatalogProducts = products;
   // Paginado y comparador
@@ -5741,7 +5850,7 @@ function Catalog({ settings, initialCollection, products, categories, groups, on
     setCompareNotice("");
     setCompareIds((prev) => {
       if (prev.includes(id)) return prev.filter((x) => x !== id);
-      if (prev.length >= 3) { setCompareNotice("Podés comparar hasta 3 productos a la vez."); return prev; }
+      if (prev.length >= 3) { setCompareNotice("Puedes comparar hasta 3 productos a la vez."); return prev; }
       return [...prev, id];
     });
   };
@@ -5848,7 +5957,7 @@ function Catalog({ settings, initialCollection, products, categories, groups, on
   const anyActive = activeCollection !== "Todas" || activeFilterCount > 0 || activeGroup !== "Todas" || activeCat !== "Todas" || activeSubcat !== "Todas";
 
   return (
-    <div className="max-w-6xl mx-auto px-4 md:px-6 py-10">
+    <div className="kulto-shop kulto-catalog max-w-[1440px] mx-auto px-4 md:px-8 py-8 md:py-12">
       <Breadcrumbs
         steps={[
           { label: "Inicio", onClick: onGoHome },
@@ -5859,10 +5968,10 @@ function Catalog({ settings, initialCollection, products, categories, groups, on
           ...(activeSubcat !== "Todas" ? [{ label: activeSubcat }] : []),
         ]}
       />
-      <SectionTitle eyebrow={onlyFavorites ? "Guardado por vos" : "Todo Kulto"} title={onlyFavorites ? "Tus favoritos" : (activeCollection !== "Todas" ? COLLECTION_LABELS[activeCollection] : "Catálogo")} />
+      <SectionTitle eyebrow={onlyFavorites ? "Guardado por ti" : "Todo Kulto"} title={onlyFavorites ? "Tus favoritos" : (activeCollection !== "Todas" ? COLLECTION_LABELS[activeCollection] : "Catálogo")} />
 
       <div className="flex flex-col lg:flex-row gap-8 mt-4">
-        {/* Filtros a la izquierda (en el celular se abren con el botón "Filtros") */}
+        {/* Filtros a la izquierda (en el móvil se abren con el botón "Filtros") */}
         <aside className={`${showFilters ? "block" : "hidden"} lg:block lg:w-60 shrink-0`}>
           <div className="lg:sticky lg:top-24">
             {!onlyFavorites && (
@@ -5919,7 +6028,7 @@ function Catalog({ settings, initialCollection, products, categories, groups, on
               </FilterAccordion>
             )}
             {availableSizes.length > 0 && (
-              <FilterAccordion title="Talle" badge={selectedSizes.length ? String(selectedSizes.length) : null}>
+              <FilterAccordion title="Talla" badge={selectedSizes.length ? String(selectedSizes.length) : null}>
                 <div className="flex flex-wrap gap-2 px-1 pt-1">
                   {availableSizes.map((s) => (
                     <button
@@ -5950,19 +6059,32 @@ function Catalog({ settings, initialCollection, products, categories, groups, on
         </aside>
 
         <div className="flex-1 min-w-0">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2 mb-4">
+          <div className="kulto-catalog-toolbar">
+            <div className="kulto-chip-row" aria-label="Colecciones y categorías">
+              <button type="button" className={`kulto-chip${activeCollection === "Todas" && activeCat === "Todas" ? " is-active" : ""}`} onClick={() => { setActiveCollection("Todas"); setActiveCat("Todas"); setActiveFit("Todas"); setActiveSubcat("Todas"); }}>Todo</button>
+              {Object.entries(COLLECTION_LABELS).map(([k, label]) => (
+                <button key={k} type="button" className={`kulto-chip${activeCollection === k ? " is-active" : ""}`} aria-pressed={activeCollection === k} onClick={() => setActiveCollection(activeCollection === k ? "Todas" : k)}>{label}</button>
+              ))}
+              {GARMENT_FAMILIES.filter(f=>products.some(p=>garmentFamilyOf(p)===f.id)).map(f=>(
+                <button key={f.id} type="button" className={`kulto-chip${activeCat === "__family_"+f.id ? " is-active" : ""}`} aria-pressed={activeCat === "__family_"+f.id} onClick={() => { setActiveCat(activeCat === "__family_"+f.id ? "Todas" : "__family_"+f.id); setActiveFit("Todas"); setActiveSubcat("Todas"); }}>{f.title}</button>
+              ))}
+              {anyActive && <button type="button" className="kulto-chip kulto-chip-clear" onClick={clearAll}>Limpiar filtros ×</button>}
+            </div>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Buscar productos..."
-              className="flex-1 rounded-xl p-2.5 text-sm"
-              style={{ background: "var(--ink-2)", color: "var(--bone)", border: "1px solid var(--line)" }}
+              aria-label="Buscar productos"
+              className="flex-1 p-3 text-sm"
+              style={{ background: "#fff", color: "#000", border: "1px solid #b9b9b9", borderRadius: 0 }}
             />
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="rounded-xl p-2.5 text-sm"
-              style={{ background: "var(--ink-2)", color: "var(--bone)", border: "1px solid var(--line)" }}
+              aria-label="Ordenar productos"
+              className="p-3 text-sm"
+              style={{ background: "#fff", color: "#000", border: "1px solid #b9b9b9", borderRadius: 0 }}
             >
               <option value="relevancia">Orden: relevancia</option>
               <option value="vendido">Más vendido</option>
@@ -5990,29 +6112,34 @@ function Catalog({ settings, initialCollection, products, categories, groups, on
             >
               <SlidersHorizontal size={16} /> Filtros{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
             </button>
-            <span className="hidden lg:block text-xs shrink-0" style={{ color: "var(--slate)" }}>{filtered.length} producto{filtered.length === 1 ? "" : "s"}</span>
+            <span className="kulto-catalog-count">{filtered.length} producto{filtered.length === 1 ? "" : "s"}</span>
+            <div className="kulto-density hidden md:flex" role="group" aria-label="Densidad de la rejilla">
+              {[2, 4].map((n) => (
+                <button key={n} type="button" className={gridDensity === n ? "is-active" : ""} aria-pressed={gridDensity === n} aria-label={`${n} columnas`} onClick={() => setGridDensity(n)}>{n}</button>
+              ))}
+            </div>
           </div>
           {fitChoices.length > 0 && (
-            <div className="flex flex-wrap gap-2 mb-5" aria-label="Tipo de prenda">
+            <div className="flex flex-wrap gap-2 mt-3" aria-label="Tipo de prenda">
               {["Todas",...fitChoices].map(f => <button key={f} type="button" onClick={() => { setActiveFit(f); setPage(1); }}
-                 className="kulto-btn px-4 py-2 rounded-full text-sm font-semibold" aria-pressed={activeFit===f}
-                 style={{background:activeFit===f?"var(--signal)":"var(--ink-2)",color:"var(--bone)",border:"1px solid var(--line)"}}>{f==="Todas"?"Todos los modelos":f}</button>)}
+                 className={`kulto-chip${activeFit===f ? " is-active" : ""}`} aria-pressed={activeFit===f}>{f==="Todas"?"Todos los modelos":f}</button>)}
             </div>
           )}
-          <div ref={gridTopRef} style={{ scrollMarginTop: 96 }} />
+          </div>
+          <div ref={gridTopRef} style={{ scrollMarginTop: 170 }} />
           {compareMode && (
             <p className="text-xs mb-3" style={{ color: "var(--slate)" }}>
-              Modo comparar: tocá las tarjetas de los productos que quieras comparar (hasta 3) y después "Ver diferencias".
+              Modo comparar: toca las tarjetas de los productos que quieras comparar (hasta 3) y después "Ver diferencias".
             </p>
           )}
           {filtered.length ? (
             <>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                {pagedItems.map((p) => {
+              <div className={`kulto-catalog-grid is-density-${gridDensity}`}>
+                {pagedItems.map((p, itemIndex) => {
                   const picked = compareIds.includes(p.id);
                   return (
                     <div key={p.id} className="relative" style={compareMode ? { borderRadius: 16, outline: picked ? "3px solid var(--signal)" : "none", outlineOffset: 2 } : undefined}>
-                      <ProductCard product={p} onOpen={onOpen} isFavorite={favorites?.includes(p.id)} onToggleFavorite={onToggleFavorite} onAddToCart={onAddToCart} />
+                      <ProductCard product={p} priority={itemIndex < 4} onOpen={onOpen} isFavorite={favorites?.includes(p.id)} onToggleFavorite={onToggleFavorite} onAddToCart={onAddToCart} />
                       {compareMode && (
                         <button
                           type="button"
@@ -6034,7 +6161,7 @@ function Catalog({ settings, initialCollection, products, categories, groups, on
               <Paginator page={safePage} total={totalPages} onChange={goToPage} />
             </>
           ) : (
-            <EmptyState text={onlyFavorites ? "Todavía no guardaste ningún producto — tocá el corazón en cualquier producto para guardarlo acá." : "No hay productos con estos filtros todavía."} />
+            <EmptyState text={onlyFavorites ? "Aún no has guardado ningún producto — toca el corazón en cualquier producto para guardarlo aquí." : "No hay productos con estos filtros todavía."} />
           )}
         </div>
       </div>
@@ -6049,7 +6176,7 @@ function Catalog({ settings, initialCollection, products, categories, groups, on
             ))}
           </div>
           <div className="text-xs" style={{ color: "var(--bone)" }}>
-            {comparedProducts.length < 2 ? "Elegí al menos 2" : `${comparedProducts.length} elegidos`}
+            {comparedProducts.length < 2 ? "Elige al menos 2" : `${comparedProducts.length} elegidos`}
             {compareNotice && <span className="block" style={{ color: "var(--signal)" }}>{compareNotice}</span>}
           </div>
           <button
@@ -6268,7 +6395,7 @@ function DesignPlacer({ garmentImage, designs, setDesigns, sideLabel, mode = "se
   if (!garmentImage) {
     return (
       <p className="text-sm text-center" style={{ color: "var(--signal)" }}>
-        Todavía no hay foto de {sideLabel} cargada para esta prenda en este color. Escribinos por WhatsApp y lo coordinamos.
+        Todavía no hay foto de {sideLabel} cargada para esta prenda en este color. Escríbenos por WhatsApp y lo coordinamos.
       </p>
     );
   }
@@ -6299,7 +6426,7 @@ function DesignPlacer({ garmentImage, designs, setDesigns, sideLabel, mode = "se
 
       {designs.length > 0 && (
         <p className="text-xs text-center mt-2" style={{ color: "var(--slate)" }}>
-          Tocá una imagen para seleccionarla. Arrastrala para moverla, la manija de arriba para inclinarla y la de la esquina para agrandarla o achicarla.
+          Toca una imagen para seleccionarla. Arrastrala para moverla, la manija de arriba para inclinarla y la de la esquina para agrandarla o achicarla.
         </p>
       )}
 
@@ -6361,7 +6488,7 @@ function DesignPlacer({ garmentImage, designs, setDesigns, sideLabel, mode = "se
               <X size={18} />
             </button>
             <p className="text-xs text-center mt-3" style={{ color: "#fff" }}>
-              {zoom > 1 ? "Recorré la tela con scroll — arrastrá el diseño para ubicarlo." : designs.length > 0 ? "Usá +/- para acercarte, o arrastrá el diseño para ubicarlo." : "Tocá afuera para cerrar"}
+              {zoom > 1 ? "Recorre la tela con scroll — arrastra el diseño para ubicarlo." : designs.length > 0 ? "Usa +/- para acercarte, o arrastra el diseño para ubicarlo." : "Toca fuera para cerrar"}
             </p>
           </div>
         </div>,
@@ -6418,7 +6545,7 @@ function DesignPlacer({ garmentImage, designs, setDesigns, sideLabel, mode = "se
             <div className="w-full">
               {visibleFolders.length > 0 && activeLibraryFolder === null ? (
                 <>
-                  <p className="text-xs text-center mb-2" style={{ color: "var(--slate)" }}>Elegí una carpeta</p>
+                  <p className="text-xs text-center mb-2" style={{ color: "var(--slate)" }}>Elige una carpeta</p>
                   <div className="flex flex-wrap justify-center gap-2">
                     {visibleFolders.map((f) => (
                       <button
@@ -6454,7 +6581,7 @@ function DesignPlacer({ garmentImage, designs, setDesigns, sideLabel, mode = "se
                       <ArrowLeft size={12} /> Carpetas
                     </button>
                   )}
-                  <p className="text-xs text-center mb-2" style={{ color: "var(--slate)" }}>Elegí uno de nuestros diseños</p>
+                  <p className="text-xs text-center mb-2" style={{ color: "var(--slate)" }}>Elige uno de nuestros diseños</p>
                   {(() => {
                     // Si no hay ninguna carpeta en todo el sistema, se ve todo
                     // suelto como antes. Si hay carpetas pero ninguna aplica a
@@ -6488,7 +6615,7 @@ function DesignPlacer({ garmentImage, designs, setDesigns, sideLabel, mode = "se
                         ))}
                       </div>
                     ) : (
-                      <p className="text-xs text-center" style={{ color: "var(--signal)" }}>Todavía no hay diseños acá.</p>
+                      <p className="text-xs text-center" style={{ color: "var(--signal)" }}>Todavía no hay diseños aquí.</p>
                     );
                   })()}
                 </>
@@ -6504,12 +6631,12 @@ function DesignPlacer({ garmentImage, designs, setDesigns, sideLabel, mode = "se
               className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full flex items-center gap-2"
               style={{ background: "var(--signal)", color: "var(--bone)" }}
             >
-              <Plus size={16} /> {designs.length ? "Agregar otro diseño" : "Elegir un diseño"}
+              <Plus size={16} /> {designs.length ? "Añadir otro diseño" : "Elegir un diseño"}
             </button>
           )
         ) : (
           <label className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full cursor-pointer flex items-center gap-2" style={{ background: "var(--signal)", color: "var(--bone)" }}>
-            <Upload size={16} /> {designs.length ? "Agregar otra imagen" : "Subir imagen"}
+            <Upload size={16} /> {designs.length ? "Añadir otra imagen" : "Subir imagen"}
             <input type="file" accept="image/png, image/jpeg" className="hidden" onChange={(e) => handleUpload(e.target.files?.[0])} />
           </label>
         )}
@@ -6552,12 +6679,12 @@ function TemplateProductCard({ product, onSelect, bg }) {
               {AUDIENCE_LABELS[product.audience] || product.audience}
             </span>
           )}
-          {!product.hideCardName && (
+          {displayProductName(product) && (
           <span
             className="font-semibold text-sm py-2 px-2"
             style={{ color: "var(--bone)", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", minHeight: "2.6em" }}
           >
-            {product.name}
+            {displayProductName(product)}
           </span>
           )}
           {hasBackInfo && (
@@ -6582,7 +6709,7 @@ function TemplateProductCard({ product, onSelect, bg }) {
           >
             <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>{product.name}</p>
             <p className="text-xs flex-1 overflow-y-auto kulto-scrollbar" style={{ color: "var(--slate)" }}>
-              {product.description?.trim() || "Elegí esta prenda para personalizarla."}
+              {product.description?.trim() || "Elige esta prenda para personalizarla."}
             </p>
             {colors.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
@@ -6677,7 +6804,7 @@ function PickFlipCard({ title, hideName = false, thumb, thumbFill = false, bg, d
           <div className="text-xs flex-1 overflow-y-auto kulto-scrollbar flex flex-col gap-1" style={{ color: "var(--slate)" }}>
             {description ? <p>{description}</p> : null}
             {details.map((d, i) => <p key={i}>{d}</p>)}
-            {!description && !details.length && <p>Elegí esta opción para personalizarla.</p>}
+            {!description && !details.length && <p>Elige esta opción para personalizarla.</p>}
           </div>
           {shown.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
@@ -6712,7 +6839,12 @@ function PickFlipCard({ title, hideName = false, thumb, thumbFill = false, bg, d
 }
 
 function Wizard({ products, categories, settings, designLibrary, designFolders, onAddToCart, onOpenProduct, favorites, onToggleFavorite, onGoHome }) {
-  const [step, setStep] = useState(1); // 1 prenda, 2 color, 3 talla, 4 diseño (fuente/adelante/atrás/vista final)
+  const [step, setStep] = useState(1);
+  // Colores guardados: la librería puede tener cientos; por defecto se ven
+  // los ya elegidos y unos pocos habituales, con buscador y «ver todos».
+  const [savedColorQuery, setSavedColorQuery] = useState("");
+  const [showAllSavedColors, setShowAllSavedColors] = useState(false);
+  const [mockupOpen, setMockupOpen] = useState(null); // 1 prenda, 2 color, 3 talla, 4 diseño (fuente/adelante/atrás/vista final)
   const [prod, setProd] = useState(null);
   const [colorIdx, setColorIdx] = useState(0);
   const [colorConfirm, setColorConfirm] = useState(null);
@@ -7005,12 +7137,12 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
         ))}
       </div>
 
-      {/* Paso 1: elegí grupo → subgrupo (si aplica) → modelo, estilo "elegí tu personaje" */}
+      {/* Paso 1: elige grupo → subgrupo (si aplica) → modelo, estilo "elige tu personaje" */}
       {step === 1 && (
         <div>
           {pickStage === "group" && (
             <div>
-              <p className="text-sm mb-4" style={{ color: "var(--slate)" }}>1. Elegí qué querés personalizar</p>
+              <p className="text-sm mb-4" style={{ color: "var(--slate)" }}>1. Elige qué quieres personalizar</p>
               {templateGroups.length ? (
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                   {templateGroups.map((g) => {
@@ -7045,7 +7177,7 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
               <button onClick={backToGroups} className="kulto-btn text-sm flex items-center gap-1 mb-5" style={{ color: "var(--slate)" }}>
                 <ChevronLeft size={16} /> Elegir otro grupo
               </button>
-              <p className="text-sm mb-4" style={{ color: "var(--slate)" }}>1. Elegí el estilo de {groupSel}</p>
+              <p className="text-sm mb-4" style={{ color: "var(--slate)" }}>1. Elige el estilo de {groupSel}</p>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 {subgroupsInGroup.map((sg) => {
                   const sgProducts = productsInGroup.filter((p) => p.subcategory === sg);
@@ -7092,7 +7224,7 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
               >
                 <ChevronLeft size={16} /> {needsSubgroupStep ? "Elegir otro estilo" : "Elegir otro grupo"}
               </button>
-              <p className="text-sm mb-4" style={{ color: "var(--slate)" }}>1. Elegí el modelo</p>
+              <p className="text-sm mb-4" style={{ color: "var(--slate)" }}>1. Elige el modelo</p>
               {showAudienceFilter && (
                 <div className="flex flex-wrap gap-2 mb-4">
                   {["todos", ...AUDIENCE_OPTIONS].map((a) => (
@@ -7117,7 +7249,7 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
                   ))}
                 </div>
               ) : (
-                <EmptyState text="Todavía no hay modelos cargados acá." />
+                <EmptyState text="Todavía no hay modelos cargados aquí." />
               )}
             </div>
           )}
@@ -7130,7 +7262,7 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
           <button onClick={() => setStep(1)} className="kulto-btn text-sm flex items-center gap-1 mb-5" style={{ color: "var(--slate)" }}>
             <ChevronLeft size={16} /> Elegir otra prenda
           </button>
-          <p className="text-sm mb-4" style={{ color: "var(--slate)" }}>2. Elegí el color de {prod.name}</p>
+          <p className="text-sm mb-4" style={{ color: "var(--slate)" }}>2. Elige el color de {prod.name}</p>
           <div className="flex flex-wrap gap-3">
             {colorsForProduct.map((c, i) => (
               <button
@@ -7187,7 +7319,7 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
           <button onClick={() => setStep(2)} className="kulto-btn text-sm flex items-center gap-1 mb-5" style={{ color: "var(--slate)" }}>
             <ChevronLeft size={16} /> Elegir otro color
           </button>
-          <p className="text-sm mb-4" style={{ color: "var(--slate)" }}>3. Elegí el talle</p>
+          <p className="text-sm mb-4" style={{ color: "var(--slate)" }}>3. Elige la talla</p>
           {hasSizes ? (
             <>
             {audsOf(prod).length > 1 && (
@@ -7217,7 +7349,7 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
             <KidColorsNote product={prod} />
             </>
           ) : (
-            <EmptyState text="Esta prenda no tiene talles configurados." />
+            <EmptyState text="Esta prenda no tiene tallas configurados." />
           )}
           <SizeGuideToggle sizeGuide={prod.sizeGuide} sizeGuideImage={prod.sizeGuideImage} />
         </div>
@@ -7266,7 +7398,7 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
 
           {source === null && (
             <div className="max-w-md mx-auto text-center">
-              <p className="text-sm mb-5" style={{ color: "var(--slate)" }}>4. ¿Cómo querés tu diseño?</p>
+              <p className="text-sm mb-5" style={{ color: "var(--slate)" }}>4. ¿Cómo quieres tu diseño?</p>
               <div className="flex flex-col gap-3">
                 <button
                   onClick={() => setSource("self")}
@@ -7274,7 +7406,7 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
                   style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}
                 >
                   <span className="font-semibold text-sm block" style={{ color: "var(--bone)" }}>Subir mi propia imagen</span>
-                  <span className="text-xs" style={{ color: "var(--slate)" }}>La subís vos y la ubicás como quieras.</span>
+                  <span className="text-xs" style={{ color: "var(--slate)" }}>La subes tú y la colocas como quieras.</span>
                 </button>
                 {designLibrary && designLibrary.length > 0 && (
                   <button
@@ -7283,7 +7415,7 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
                     style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}
                   >
                     <span className="font-semibold text-sm block" style={{ color: "var(--bone)" }}>Elegir un diseño de Kulto</span>
-                    <span className="text-xs" style={{ color: "var(--slate)" }}>Usás uno de nuestros diseños y lo ubicás donde quieras.</span>
+                    <span className="text-xs" style={{ color: "var(--slate)" }}>Usa uno de nuestros diseños y colócalo donde quieras.</span>
                   </button>
                 )}
                 {settings?.designServiceEnabled && (
@@ -7315,7 +7447,7 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
               </div>
               <label className="flex items-start gap-2 text-xs text-left mb-4" style={{ color: "var(--bone)" }}>
                 <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5" />
-                Entiendo que me van a contactar por WhatsApp para coordinar el diseño y que se pide una seña del {settings?.depositPercent || 50}% del pedido antes de empezarlo.
+                Entiendo que me van a contactar por WhatsApp para coordinar el diseño y que se pide una señal del {settings?.depositPercent || 50}% del pedido antes de empezarlo.
               </label>
               <button
                 disabled={!consent}
@@ -7331,7 +7463,7 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
           {(source === "self" || source === "library") && side !== "preview" && availableZones.length === 0 && (
             <div className="max-w-md mx-auto text-center">
               <p className="text-sm mb-4" style={{ color: "var(--slate)" }}>
-                Este color todavía no tiene fotos cargadas para personalizar. Elegí otro color, o escribinos por WhatsApp y lo coordinamos.
+                Este color todavía no tiene fotos cargadas para personalizar. Elige otro color, o escríbenos por WhatsApp y lo coordinamos.
               </p>
               <button onClick={() => setStep(2)} className="kulto-btn text-sm font-semibold px-5 py-2.5 rounded-full" style={{ background: "var(--signal)", color: "var(--bone)" }}>
                 Elegir otro color
@@ -7456,7 +7588,7 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
               <div className="max-w-[420px] mx-auto mt-6">
                 <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>{prod.name}</p>
                 <p className="text-xs mb-3" style={{ color: "var(--slate)" }}>
-                  {color.name}{size ? ` · Talle ${size}` : ""} · {formatPrice(unitPrice + designServiceFee)}
+                  {color.name}{size ? ` · Talla ${size}` : ""} · {formatPrice(unitPrice + designServiceFee)}
                   {designServiceFee > 0 && <span> (incluye {formatPrice(designServiceFee)} de diseño)</span>}
                 </p>
                 <div className="flex items-center justify-between">
@@ -7470,7 +7602,7 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
                     className="kulto-btn text-sm font-semibold px-5 py-2.5 rounded-full flex items-center gap-2"
                     style={{ background: justAdded ? "var(--sun)" : "var(--signal)", color: justAdded ? "var(--ink)" : "var(--bone)" }}
                   >
-                    {justAdded ? <><Check size={16} /> ¡Agregado!</> : "Agregar al carrito"}
+                    {justAdded ? <><Check size={16} /> ¡Añadido!</> : "Añadir al carrito"}
                   </button>
                 </div>
               </div>
@@ -7634,22 +7766,30 @@ function CartDrawer({ themeMode, cart, products, onClose, onUpdateQty, onRemove,
       <div
         onClick={(e) => e.stopPropagation()}
         data-mode={themeMode}
-        className="kulto-product-modal-panel w-full sm:w-[420px] h-full overflow-y-auto kulto-scrollbar p-5 flex flex-col"
-        style={{ background: "var(--ink)", borderLeft: "1px solid var(--line)" }}
+        className="kulto-shop kulto-cart kulto-product-modal-panel w-full sm:w-[460px] h-full overflow-y-auto kulto-scrollbar p-5 md:p-7 flex flex-col"
+        style={{ background: "#fff", borderLeft: "1px solid #e5e5e5" }}
       >
         <div className="flex items-center justify-between mb-5">
           <h3 className="kulto-display text-xl" style={{ color: "var(--bone)" }}>Tu carrito</h3>
           <button onClick={onClose} className="kulto-btn p-1.5 rounded-full" style={{ color: "var(--slate)" }} aria-label="Cerrar carrito"><X size={22} /></button>
         </div>
 
+        {cart.length > 0 && Number(settings.freeShippingThreshold) > 0 && (
+          <div className="kulto-cart-progress" role="status">
+            <p>{freeShipping ? "Ya tienes envío gratis" : `Te faltan ${formatPrice(settings.freeShippingThreshold - subtotal)} para envío gratis`}</p>
+            <div className="kulto-cart-progress-track" aria-hidden="true">
+              <div className="kulto-cart-progress-fill" style={{ width: `${Math.min(100, Math.max(0, (subtotal / settings.freeShippingThreshold) * 100))}%` }} />
+            </div>
+          </div>
+        )}
         {cart.length === 0 ? (
           <EmptyState text="Tu carrito está vacío. Explora el catálogo o personaliza una prenda." />
         ) : (
           <>
             <div className="flex flex-col gap-4 flex-1">
               {cart.map((it, idx) => (
-                <div key={it.cartId} className="flex gap-3 rounded-2xl p-3" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
-                  <div className="w-16 h-16 rounded-xl overflow-hidden shrink-0 flex items-center justify-center" style={{ background: it.colorHex }}>
+                <div key={it.cartId} className="kulto-cart-item flex gap-4">
+                  <div className="w-20 h-24 overflow-hidden shrink-0 flex items-center justify-center" style={{ background: "#eceff1" }}>
                     {it.previewImage ? <FastImg loading="lazy" src={it.previewImage} className="w-full h-full object-contain p-1" alt={it.name} /> : <Shirt size={22} color="rgba(243,239,230,0.5)" />}
                   </div>
                   <div className="flex-1 min-w-0">
@@ -7658,7 +7798,7 @@ function CartDrawer({ themeMode, cart, products, onClose, onUpdateQty, onRemove,
                       <button onClick={() => onRemove(it.cartId)} className="kulto-btn" style={{ color: "var(--slate)" }}><Trash2 size={15} /></button>
                     </div>
                     <p className="font-semibold text-sm truncate" style={{ color: "var(--bone)" }}>{it.name}</p>
-                    <p className="text-xs" style={{ color: "var(--slate)" }}>{it.colorName}{it.size ? ` · Talle ${it.size}` : ""}{it.designName ? ` · ${it.designName}` : ""}</p>
+                    <p className="text-xs" style={{ color: "var(--slate)" }}>{it.colorName}{it.size ? ` · Talla ${it.size}` : ""}{it.designName ? ` · ${it.designName}` : ""}</p>
                     <div className="flex items-center justify-between mt-2">
                       <div className="inline-flex items-center gap-2 rounded-full px-2 py-0.5" style={{ background: "var(--ink-3)" }}>
                         <button onClick={() => onUpdateQty(it.cartId, Math.max(1, it.qty - 1))} className="kulto-btn" style={{ color: "var(--bone)" }}><Minus size={13} /></button>
@@ -7915,13 +8055,13 @@ function CartDrawer({ themeMode, cart, products, onClose, onUpdateQty, onRemove,
               </div>
               {verify ? (
                 <div className="rounded-2xl p-4 flex flex-col gap-3" style={{ background: "var(--ink-2)", border: "1px solid var(--sun)" }}>
-                  <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>Confirme su mail para finalizar la compra</p>
+                  <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>Confirme su correo para finalizar la compra</p>
                   {verify.busy && !verify.token && !verify.error ? (
                     <p className="text-xs flex items-center gap-2" style={{ color: "var(--slate)" }}><Loader2 size={14} className="animate-spin" /> Enviando el código…</p>
                   ) : verify.token ? (
                     <>
                       <p className="text-xs" style={{ color: "var(--slate)" }}>
-                        Le enviamos un código de 6 dígitos a <span style={{ color: "var(--bone)" }}>{customerEmail}</span>. Escríbalo acá para confirmar su pedido (revise también la carpeta de spam).
+                        Le enviamos un código de 6 dígitos a <span style={{ color: "var(--bone)" }}>{customerEmail}</span>. Escríbalo aquí para confirmar su pedido (revise también la carpeta de spam).
                       </p>
                       <input
                         value={verify.code}
@@ -7951,7 +8091,7 @@ function CartDrawer({ themeMode, cart, products, onClose, onUpdateQty, onRemove,
                       {verify.token ? "Reenviar código" : "Reintentar"}
                     </button>
                     <button onClick={() => setVerify(null)} className="kulto-btn rounded-full px-4 py-2.5 text-xs" style={{ color: "var(--slate)" }}>
-                      Cambiar mail
+                      Cambiar correo
                     </button>
                   </div>
                 </div>
@@ -7970,22 +8110,24 @@ function CartDrawer({ themeMode, cart, products, onClose, onUpdateQty, onRemove,
                   if (isCheckoutEmailVerified(customerEmail, customer)) onCheckout(args);
                   else startVerification(args);
                 }}
-                className="kulto-btn w-full rounded-full py-3 font-semibold flex items-center justify-center gap-2"
-                style={{ background: !canCheckout ? "var(--ink-3)" : "var(--signal)", color: !canCheckout ? "var(--slate)" : "var(--bone)", cursor: !canCheckout ? "not-allowed" : "pointer" }}
+                className="kulto-cart-checkout"
               >
-                {sending ? <Loader2 size={18} className="animate-spin" /> : <ShoppingBag size={18} />}
-                Comprar
+                {sending ? <Loader2 size={18} className="animate-spin" /> : <MessageCircle size={18} />}
+                Finalizar pedido
               </button>
+              <p className="text-xs text-center" style={{ color: "var(--slate)" }}>
+                Te confirmamos el pedido por WhatsApp antes de producirlo.
+              </p>
               {settings?.checkoutDepositEnabled && Number(settings.checkoutDepositPercent) > 0 && (
                 <p className="text-xs text-center" style={{ color: "var(--sun)" }}>
                   Para prepararlo pedimos el {settings.checkoutDepositPercent}% ({formatPrice((total * settings.checkoutDepositPercent) / 100)}).{" "}
                   {isLocalOrder({ deliveryMethod, address }, settings)
-                    ? "Lo pagás por Bizum o transferencia con el código del pedido, o coordinamos en persona."
+                    ? "Lo pagas por Bizum o transferencia con el código del pedido, o coordinamos en persona."
                     : "Como enviamos fuera de Barcelona, se paga al terminar la compra por Bizum o transferencia, con el código del pedido."}
                 </p>
               )}
               <p className="text-xs text-center" style={{ color: "var(--slate)" }}>
-                No hace falta tener cuenta. Antes de registrar el pedido le pedimos confirmar su mail con un código que le enviamos.
+                No hace falta tener cuenta. Antes de registrar el pedido le pedimos confirmar su correo con un código que le enviamos.
               </p>
               </>
               )}
@@ -8057,13 +8199,13 @@ function OrderConfirm({ orderId, hasCustom, whatsappText, whatsappNumber, onClos
         <p className="font-bold text-lg mb-5" style={{ color: "var(--sun)" }}>{orderId}</p>
         {payment ? (
           <div className="text-left rounded-2xl p-4 mb-4 flex flex-col gap-2" style={{ background: "var(--ink-2)", border: `1px solid ${payment.immediate ? "var(--signal)" : "var(--line)"}` }}>
-            <p className="text-sm font-bold" style={{ color: "var(--bone)" }}>{payment.immediate ? "Pagá ahora para que lo preparemos" : "Seña para empezar a prepararlo"}</p>
+            <p className="text-sm font-bold" style={{ color: "var(--bone)" }}>{payment.immediate ? "Paga ahora para que lo preparemos" : "Señal para empezar a prepararlo"}</p>
             <p className="text-2xl font-extrabold" style={{ color: "var(--sun)" }}>
               {formatPrice(payment.amount)} <span className="text-xs font-normal" style={{ color: "var(--slate)" }}>({payment.percent}% del pedido)</span>
             </p>
             {payment.bizum && <p className="text-sm" style={{ color: "var(--bone)" }}>Bizum: <b>{payment.bizum}</b></p>}
             {payment.iban && <p className="text-sm" style={{ color: "var(--bone)" }}>Transferencia: <b className="break-all">{payment.iban}</b>{payment.holder ? ` · ${payment.holder}` : ""}</p>}
-            {!payment.bizum && !payment.iban && <p className="text-xs" style={{ color: "var(--slate)" }}>Te enviamos los datos para pagar por mail o WhatsApp.</p>}
+            {!payment.bizum && !payment.iban && <p className="text-xs" style={{ color: "var(--slate)" }}>Te enviamos los datos para pagar por correo o WhatsApp.</p>}
             <div className="rounded-xl p-3 flex items-center justify-between gap-2" style={{ background: "var(--ink-3)" }}>
               <div className="min-w-0">
                 <p className="text-xs" style={{ color: "var(--slate)" }}>Concepto o mensaje del pago (obligatorio)</p>
@@ -8080,7 +8222,7 @@ function OrderConfirm({ orderId, hasCustom, whatsappText, whatsappNumber, onClos
             <p className="text-xs" style={{ color: "var(--slate)" }}>
               Sin este código no sabemos de quién es el pago.
               {payment.balance > 0 ? ` El resto (${formatPrice(payment.balance)}) lo coordinamos antes de entregarlo.` : ""}
-              {!payment.immediate ? " También podés coordinar la seña en persona." : ""}
+              {!payment.immediate ? " También puedes coordinar la señal en persona." : ""}
             </p>
             {payment.note && <p className="text-xs" style={{ color: "var(--slate)" }}>{payment.note}</p>}
           </div>
@@ -8095,7 +8237,7 @@ function OrderConfirm({ orderId, hasCustom, whatsappText, whatsappNumber, onClos
         )}
         {hasCustom && (
           <p className="text-sm mb-6" style={{ color: "var(--sun)" }}>
-            Como incluye una prenda personalizada, puede demorar entre 3 y 7 días. Si la necesitás antes, escribinos.
+            Como incluye una prenda personalizada, puede tardar entre 3 y 7 días. Si la necesitas antes, escríbenos.
           </p>
         )}
         {whatsappText && whatsappNumber && (
@@ -8214,7 +8356,7 @@ function LeaveReviewSection({ order }) {
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Contanos qué te pareció"
+            placeholder="Cuéntanos qué te pareció"
             rows={3}
             className="rounded-xl p-3 text-sm"
             style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}
@@ -8407,7 +8549,7 @@ function AccountPage({ registerIntent, customer, onClaimInstagram, onRegister, o
             <p className="text-sm" style={{ color: customer.firstDiscountUsed ? "var(--slate)" : "var(--sun)" }}>
               {customer.firstDiscountUsed
                 ? "Ya usaste tu descuento de bienvenida."
-                : `Tenés ${getWelcomePercent(settings, customer)}% de descuento disponible — se aplica automáticamente en tu próxima compra.`}
+                : `Tienes ${getWelcomePercent(settings, customer)}% de descuento disponible — se aplica automáticamente en tu próxima compra.`}
             </p>
           )}
           {settings?.signupDiscountEnabled && settings?.instagramDiscountEnabled && !customer.firstDiscountUsed && (
@@ -8418,7 +8560,7 @@ function AccountPage({ registerIntent, customer, onClaimInstagram, onRegister, o
                 </p>
               ) : customer.instagramStatus === "pending" ? (
                 <p className="text-sm" style={{ color: "var(--slate)" }}>
-                  Estamos verificando que nos seguís (@{customer.instagramHandle}). Apenas lo confirmemos, tu descuento sube a {Number(settings.instagramDiscountPercent) || 0}%.
+                  Estamos verificando que nos sigues (@{customer.instagramHandle}). Apenas lo confirmemos, tu descuento sube a {Number(settings.instagramDiscountPercent) || 0}%.
                 </p>
               ) : (
                 <>
@@ -8426,7 +8568,7 @@ function AccountPage({ registerIntent, customer, onClaimInstagram, onRegister, o
                     Seguinos en Instagram y tu descuento sube a {Number(settings.instagramDiscountPercent) || 0}%
                   </p>
                   {customer.instagramStatus === "rejected" && (
-                    <p className="text-xs" style={{ color: "var(--signal)" }}>No pudimos verlo entre nuestros seguidores. Seguinos y probá de nuevo con tu usuario.</p>
+                    <p className="text-xs" style={{ color: "var(--signal)" }}>No pudimos verlo entre nuestros seguidores. Seguinos y prueba de nuevo con tu usuario.</p>
                   )}
                   {settings.socialInstagram && (
                     <a href={settings.socialInstagram} target="_blank" rel="noreferrer" className="kulto-btn text-sm font-semibold rounded-full py-2 px-4 w-fit flex items-center gap-2" style={{ background: "var(--signal)", color: "var(--bone)" }}>
@@ -8463,7 +8605,7 @@ function AccountPage({ registerIntent, customer, onClaimInstagram, onRegister, o
                 <div className="h-full" style={{ width: `${Math.min(100, (progressInCycle / threshold) * 100)}%`, background: "var(--sun)" }} />
               </div>
               {_rewards.length > 0
-                ? <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>Próximo premio: {_next.name} ({_next.pointsCost} puntos). Canjealo con el botón «{settings.rewardsButtonLabel || "Recompensas"}».</p>
+                ? <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>Próximo premio: {_next.name} ({_next.pointsCost} puntos). Canjéalo con el botón «{settings.rewardsButtonLabel || "Recompensas"}».</p>
                 : settings.loyaltyRewardDescription && <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>{settings.loyaltyRewardDescription}</p>}
             </div>
           )}
@@ -8478,8 +8620,8 @@ function AccountPage({ registerIntent, customer, onClaimInstagram, onRegister, o
   const submit = async () => {
     setError("");
     setInfo("");
-    if (!email.trim() || !password) { setError("Completá email y contraseña."); return; }
-    if (!isValidEmail(email.trim())) { setError("Ingresá un email válido."); return; }
+    if (!email.trim() || !password) { setError("Completa email y contraseña."); return; }
+    if (!isValidEmail(email.trim())) { setError("Introduce un correo válido."); return; }
     setLoading(true);
     const result = mode === "register" ? await onRegister({ name, email, password, instagram: igInput }) : await onLogin({ email, password });
     setLoading(false);
@@ -8493,7 +8635,7 @@ function AccountPage({ registerIntent, customer, onClaimInstagram, onRegister, o
 
   const submitCode = async () => {
     setError("");
-    if (!code.trim()) { setError("Ingresá el código que te mandamos por mail."); return; }
+    if (!code.trim()) { setError("Introduce el código que te mandamos por correo."); return; }
     setLoading(true);
     const result = await onVerifyEmail({ email, code });
     setLoading(false);
@@ -8506,14 +8648,14 @@ function AccountPage({ registerIntent, customer, onClaimInstagram, onRegister, o
     setResending(true);
     const result = await onResendVerification({ email });
     setResending(false);
-    if (result.ok) setInfo("Te mandamos un código nuevo — revisá tu casilla (y spam, por las dudas).");
+    if (result.ok) setInfo("Te hemos enviado un código nuevo: revisa tu bandeja de entrada (y la carpeta de spam).");
     else setError(result.error);
   };
 
   const submitForgot = async () => {
     setError("");
     setInfo("");
-    if (!email.trim() || !isValidEmail(email.trim())) { setError("Ingresá un email válido."); return; }
+    if (!email.trim() || !isValidEmail(email.trim())) { setError("Introduce un correo válido."); return; }
     setLoading(true);
     const result = await onRequestPasswordReset({ email });
     setLoading(false);
@@ -8529,14 +8671,14 @@ function AccountPage({ registerIntent, customer, onClaimInstagram, onRegister, o
     setResending(true);
     const result = await onRequestPasswordReset({ email });
     setResending(false);
-    if (result.ok) setInfo("Te mandamos un código nuevo — revisá tu casilla (y spam, por las dudas).");
+    if (result.ok) setInfo("Te hemos enviado un código nuevo: revisa tu bandeja de entrada (y la carpeta de spam).");
     else setError(result.error);
   };
 
   const submitReset = async () => {
     setError("");
     setInfo("");
-    if (!code.trim()) { setError("Ingresá el código que te mandamos por mail."); return; }
+    if (!code.trim()) { setError("Introduce el código que te mandamos por correo."); return; }
     if (!newPassword || newPassword.length < 6) { setError("La contraseña nueva debe tener al menos 6 caracteres."); return; }
     setLoading(true);
     const result = await onResetPassword({ email, code, newPassword });
@@ -8549,7 +8691,7 @@ function AccountPage({ registerIntent, customer, onClaimInstagram, onRegister, o
       <div className="max-w-md mx-auto px-4 md:px-6 py-10">
         <SectionTitle eyebrow="Tu cuenta" title="Recuperar contraseña" />
         <p className="text-sm mt-3" style={{ color: "var(--slate)" }}>
-          Ingresá el mail de tu cuenta y te mandamos un código para elegir una contraseña nueva.
+          Introduce el correo de tu cuenta y te mandamos un código para elegir una contraseña nueva.
         </p>
         <div className="flex flex-col gap-3 mt-4">
           <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} className="rounded-xl p-3 text-sm" style={inputStyle} />
@@ -8568,7 +8710,7 @@ function AccountPage({ registerIntent, customer, onClaimInstagram, onRegister, o
   if (mode === "resetPassword") {
     return (
       <div className="max-w-md mx-auto px-4 md:px-6 py-10">
-        <SectionTitle eyebrow="Tu cuenta" title="Elegí una contraseña nueva" />
+        <SectionTitle eyebrow="Tu cuenta" title="Elige una contraseña nueva" />
         <p className="text-sm mt-3" style={{ color: "var(--slate)" }}>
           Te mandamos un código de 6 dígitos a <strong style={{ color: "var(--bone)" }}>{email}</strong>. Ingresalo junto con tu contraseña nueva.
         </p>
@@ -8601,9 +8743,9 @@ function AccountPage({ registerIntent, customer, onClaimInstagram, onRegister, o
   if (mode === "verify") {
     return (
       <div className="max-w-md mx-auto px-4 md:px-6 py-10">
-        <SectionTitle eyebrow="Tu cuenta" title="Confirmá tu mail" />
+        <SectionTitle eyebrow="Tu cuenta" title="Confirma tu correo" />
         <p className="text-sm mt-3" style={{ color: "var(--slate)" }}>
-          Te mandamos un código de 6 dígitos a <strong style={{ color: "var(--bone)" }}>{email}</strong>. Ingresalo acá para activar tu cuenta.
+          Te mandamos un código de 6 dígitos a <strong style={{ color: "var(--bone)" }}>{email}</strong>. Introdúcelo aquí para activar tu cuenta.
         </p>
         <div className="flex flex-col gap-3 mt-4">
           <input
@@ -8640,7 +8782,7 @@ function AccountPage({ registerIntent, customer, onClaimInstagram, onRegister, o
       </div>
       {mode === "register" && settings?.signupDiscountEnabled && (
         <p className="text-xs mb-3 rounded-xl p-3" style={{ background: "var(--ink-2)", color: "var(--sun)" }}>
-          Registrate y llevate {settings.signupDiscountPercent}% de descuento en tu primera compra{settings.instagramDiscountEnabled ? ` (y ${settings.instagramDiscountPercent}% si además nos seguís en Instagram)` : ""}.
+          Registrate y llevate {settings.signupDiscountPercent}% de descuento en tu primera compra{settings.instagramDiscountEnabled ? ` (y ${settings.instagramDiscountPercent}% si además nos sigues en Instagram)` : ""}.
         </p>
       )}
       <div className="flex flex-col gap-3">
@@ -8651,7 +8793,7 @@ function AccountPage({ registerIntent, customer, onClaimInstagram, onRegister, o
           <div className="flex flex-col gap-1">
             <input placeholder="Tu usuario de Instagram (opcional, ej: @tuusuario)" value={igInput} onChange={(e) => setIgInput(e.target.value)} autoComplete="off" className="rounded-xl p-3 text-sm" style={inputStyle} />
             <p className="text-xs" style={{ color: "var(--slate)" }}>
-              Si nos seguís en Instagram{settings.socialInstagram ? ` (@${instagramHandleFromUrl(settings.socialInstagram) || "kulto"})` : ""}, escribí tu usuario: lo verificamos y tu descuento sube a {Number(settings.instagramDiscountPercent) || 0}%.
+              Si nos sigues en Instagram{settings.socialInstagram ? ` (@${instagramHandleFromUrl(settings.socialInstagram) || "kulto"})` : ""}, escribí tu usuario: lo verificamos y tu descuento sube a {Number(settings.instagramDiscountPercent) || 0}%.
             </p>
           </div>
         )}
@@ -8718,7 +8860,7 @@ function OrderLookupPage({ initialOrderId = "", settings }) {
 
       {status === "loading" && <p className="text-sm" style={{ color: "var(--slate)" }}>Buscando...</p>}
       {status === "notfound" && (
-        <p className="text-sm" style={{ color: "var(--signal)" }}>No encontramos un pedido con ese número. Revisá que esté bien escrito.</p>
+        <p className="text-sm" style={{ color: "var(--signal)" }}>No encontramos un pedido con ese número. Comprueba que esté bien escrito.</p>
       )}
 
       {result && (
@@ -8845,7 +8987,7 @@ function KidSizesPicker({ sizes, onChange, inputStyle, colors = [], kidColors = 
       </label>
       {open && (
         <div className="mt-2">
-          <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Tildá los talles de niños que hay. En la tienda el cliente elige Hombre / Mujer / Niño y ve solo los talles (solo el número, ej. 8, 10) y colores de cada uno.</p>
+          <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Marca las tallas de niños que hay. En la tienda el cliente elige Hombre / Mujer / Niño y ve solo las tallas (solo el número, ej. 8, 10) y colores de cada uno.</p>
           <div className="flex flex-wrap gap-2 mb-2">
             {[...KID_SIZE_PRESETS, ...kids.map((k) => k.replace(/^niñ[oa]\s+/i, "")).filter((n) => !KID_SIZE_PRESETS.includes(n))].map((n) => {
               const label = `Niño ${n}`;
@@ -8858,13 +9000,13 @@ function KidSizesPicker({ sizes, onChange, inputStyle, colors = [], kidColors = 
             })}
           </div>
           <div className="flex items-center gap-2">
-            <input placeholder="Otro talle de niño (ej. 2, 18)" value={custom} onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustom(); } }} className="rounded-xl p-2 text-sm flex-1" style={inputStyle} />
-            <button type="button" onClick={addCustom} className="kulto-btn text-xs font-semibold rounded-xl px-3 py-2" style={{ background: "var(--sun)", color: "var(--ink)" }}>Agregar</button>
+            <input placeholder="Otra talla de niño (ej. 2, 18)" value={custom} onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustom(); } }} className="rounded-xl p-2 text-sm flex-1" style={inputStyle} />
+            <button type="button" onClick={addCustom} className="kulto-btn text-xs font-semibold rounded-xl px-3 py-2" style={{ background: "var(--sun)", color: "var(--ink)" }}>Añadir</button>
           </div>
           {kids.length > 0 && onChangeKidColors && colors.length > 0 && (
             <div className="mt-3">
               <p className="text-xs font-semibold mb-1" style={{ color: "var(--bone)" }}>Colores disponibles para niños</p>
-              <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Tildá solo los colores en que hay talle de niño. Si no tildás ninguno, se ofrecen en todos los colores.</p>
+              <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Tildá solo los colores en que hay talla de niño. Si no marcas ninguno, se ofrecen en todos los colores.</p>
               <div className="flex flex-wrap gap-2">
                 {colors.map((c, i) => {
                   const nm = (c.name || "").trim() || "Único";
@@ -8910,7 +9052,7 @@ function WomanSizesPicker({ sizes, onChange, inputStyle, colors = [], womanColor
       </label>
       {open && (
         <div className="mt-2">
-          <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Tildá los talles de mujer que hay. En la tienda el cliente elige Hombre / Mujer / Niño y ve solo los talles de cada uno.</p>
+          <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Marca las tallas de mujer que hay. En la tienda el cliente elige Hombre / Mujer / Niño y ve solo las tallas de cada uno.</p>
           <div className="flex flex-wrap gap-2 mb-2">
             {[...WOMAN_SIZE_PRESETS, ...kids.map((k) => k.replace(/^mujer\s+/i, "")).filter((n) => !WOMAN_SIZE_PRESETS.includes(n))].map((n) => {
               const label = `Mujer ${n}`;
@@ -8923,13 +9065,13 @@ function WomanSizesPicker({ sizes, onChange, inputStyle, colors = [], womanColor
             })}
           </div>
           <div className="flex items-center gap-2">
-            <input placeholder="Otro talle de mujer (ej. 3XL)" value={custom} onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustom(); } }} className="rounded-xl p-2 text-sm flex-1" style={inputStyle} />
-            <button type="button" onClick={addCustom} className="kulto-btn text-xs font-semibold rounded-xl px-3 py-2" style={{ background: "var(--sun)", color: "var(--ink)" }}>Agregar</button>
+            <input placeholder="Otra talla de mujer (ej. 3XL)" value={custom} onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustom(); } }} className="rounded-xl p-2 text-sm flex-1" style={inputStyle} />
+            <button type="button" onClick={addCustom} className="kulto-btn text-xs font-semibold rounded-xl px-3 py-2" style={{ background: "var(--sun)", color: "var(--ink)" }}>Añadir</button>
           </div>
           {kids.length > 0 && onChangeWomanColors && colors.length > 0 && (
             <div className="mt-3">
               <p className="text-xs font-semibold mb-1" style={{ color: "var(--bone)" }}>Colores disponibles para mujer</p>
-              <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Tildá solo los colores en que hay talle de mujer. Si no tildás ninguno, se ofrecen en todos los colores.</p>
+              <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Tildá solo los colores en que hay talla de mujer. Si no marcas ninguno, se ofrecen en todos los colores.</p>
               <div className="flex flex-wrap gap-2">
                 {colors.map((c, i) => {
                   const nm = (c.name || "").trim() || "Único";
@@ -8960,7 +9102,7 @@ const CROP_FRAME_H = 375; // 4:5, matches how photos are shown across the site
 const CROP_OUT_W = 1000;
 const CROP_OUT_H = 1250;
 
-function CropModal({ source, onConfirm, onCancel, frameW = CROP_FRAME_W, frameH = CROP_FRAME_H, outW = CROP_OUT_W, outH = CROP_OUT_H, title = "Elegí qué parte de la foto se ve", fitMode = "cover", maxZoom = 3 }) {
+function CropModal({ source, onConfirm, onCancel, frameW = CROP_FRAME_W, frameH = CROP_FRAME_H, outW = CROP_OUT_W, outH = CROP_OUT_H, title = "Elige qué parte de la foto se ve", fitMode = "cover", maxZoom = 3 }) {
   const [img, setImg] = useState(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -9081,7 +9223,7 @@ function CropModal({ source, onConfirm, onCancel, frameW = CROP_FRAME_W, frameH 
     try {
       onConfirm(canvas.toDataURL(mimeType, quality));
     } catch {
-      alert("No se pudo procesar esta foto. Probá subiéndola de nuevo desde el archivo original.");
+      alert("No se pudo procesar esta foto. Prueba subiéndola de nuevo desde el archivo original.");
     }
   };
 
@@ -9139,9 +9281,9 @@ function CropModal({ source, onConfirm, onCancel, frameW = CROP_FRAME_W, frameH 
 const emptyDraft = {
   id: null, name: "", description: "", material: "", category: "", subcategory: "", group: "", price: "", salePrice: "", stock: "", points: "", sku: "",
   tags: { bestseller: false, oferta: false, tendencia: false, template: false, customDesign: false },
-  colors: [], designs: [], sizes: [], kidColors: [], womanColors: [], garmentTypes: [], photoPool: [],
+  colors: [], designs: [], sizes: ["S", "M", "L", "XL"], kidColors: [], womanColors: [], garmentTypes: [], photoPool: [],
   imageFit: "contain", imageBackground: null,
-  sizeGuide: [], // [{ size, measurements }] — guía de talles opcional, por prenda
+  sizeGuide: [], // [{ size, measurements }] — guía de tallas opcional, por prenda
   sizeGuideImage: null, // alternativa (o complemento) a la tabla: una foto con las medidas
   designGroup: "", // opcional: mismo texto en varios productos = "mismo diseño, otro estilo"
   // Categorías ADEMÁS de la principal donde este MISMO producto (mismo id,
@@ -9166,7 +9308,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
   const [colorDraft, setColorDraft] = useState({ name: "", hex: "#E8452C", images: [], frontImage: null, backImage: null, sleeveLeftImage: null, sleeveRightImage: null });
   const [colorError, setColorError] = useState("");
   // Cola de colores de Roly cargados por número, esperando su foto — ver
-  // "Agregar por número de Roly" más abajo.
+  // "Añadir por número de Roly" más abajo.
   const [rolyInput, setRolyInput] = useState("");
   const [rolyQueue, setRolyQueue] = useState([]);
   const [rolyNotFound, setRolyNotFound] = useState([]);
@@ -9175,7 +9317,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
   const [editingDesignIdx, setEditingDesignIdx] = useState(null);
   const [customSize, setCustomSize] = useState("");
   const [saving, setSaving] = useState(false);
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [formError, setFormError] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState("");
   // Foto base (frente/espalda) para generar automáticamente los demás
@@ -9184,14 +9326,13 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
   const [removingBaseBg, setRemovingBaseBg] = useState(false);
   const [autoGenerating, setAutoGenerating] = useState(false);
   const [autoFromBase, setAutoFromBase] = useState(true);
-  // Al crear una prenda nueva, la mostramos paso a paso (como Personalizar) en
-  // vez de un formulario larguísimo de una — más fácil de seguir sin perderse.
-  // Al editar una ya existente dejamos todo visible junto, como hasta ahora,
-  // para poder retocar cualquier cosa sin ir paso por paso de nuevo.
+  // Flujo tipo Wallapop, igual al crear que al editar: fotos primero y un
+  // paso cada vez, con resumen de cada paso para saltar sin abrirlo todo.
+  // Ninguna opción desaparece: lo avanzado vive en desplegables cerrados.
   const [step, setStep] = useState(1);
   const isNew = !draft.id;
-  const TOTAL_STEPS = 4;
-  const showStep = (n) => !isNew || step === n;
+  const TOTAL_STEPS = 5;
+  const showStep = (n) => step === n;
 
   useEffect(() => {
     if (editing) {
@@ -9217,7 +9358,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
     setColorDraft({ name: "", hex: "#E8452C", images: [], frontImage: null, backImage: null, sleeveLeftImage: null, sleeveRightImage: null });
     setDesignDraft({ name: "", image: "" });
     setCustomSize("");
-    setShowAdvanced(false);
+    setFormError("");
     setAiError("");
     setBaseImagesForColors({ frontImage: editing?.baseImages?.frontImage || null, backImage: editing?.baseImages?.backImage || null });
     setStep(1);
@@ -9309,7 +9450,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
       return next;
     });
   };
-  // Subida directa: tocás el recuadro "Adelante"/"Atrás"/etc. y elegís la foto
+  // Subida directa: tocas el recuadro "Adelante"/"Atrás"/etc. y eliges la foto
   // de una — sin tener que subirla primero arriba y después ir a marcarla.
   const ZONE_UPLOAD_DEFS = [
     { key: "frontImage", label: "Adelante" },
@@ -9348,7 +9489,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
 
   // Foto base para generar colores solos (ver sección "Generar colores
   // automáticamente" más abajo) — misma técnica que usa Personalizar, pero
-  // acá solo con frente/espalda (sin mangas por separado).
+  // aquí solo con frente/espalda (sin mangas por separado).
   const hasBaseImagesForColors = !!baseImagesForColors.frontImage;
   const handleBaseColorZoneUpload = (zone, file) => {
     if (!file) return;
@@ -9394,9 +9535,9 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
   };
 
   const addColor = async () => {
-    // La foto ya no es obligatoria para agregar un color: así podés primero
+    // La foto ya no es obligatoria para añadir un color: así puedes primero
     // elegir/cargar todos los colores disponibles de la prenda (por nombre o
-    // por número de Roly) y después volver, de a uno, a anclarle su foto —
+    // por número de Roly) y después volver, de uno en uno, a anclarle su foto —
     // en vez de tener que subir la foto en el momento sí o sí. Un color sin
     // foto todavía se ve marcado como "Sin foto" en la lista de abajo.
     setColorError("");
@@ -9475,7 +9616,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
       tags: { ...draft.tags, oferta: hasSalePrice },
       stock: Number(draft.stock) || 0,
       // Vacío = usa el puntaje general de Ajustes → Fidelización para esta
-      // prenda; un número acá lo pisa (ver handleCheckout, que suma esto por
+      // prenda; un número aquí lo pisa (ver handleCheckout, que suma esto por
       // cada prenda del pedido en vez de una sola cifra fija para todo).
       points: draft.points === "" || draft.points === null || draft.points === undefined ? null : Number(draft.points) || 0,
       // Código corto de referencia (ej: "BEAGLE-001") en vez del id interno —
@@ -9495,8 +9636,18 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
     };
   };
 
+  const missingBasics = [
+    !draft.name.trim() && "el nombre",
+    !draft.category && "la categoría",
+    !String(draft.price).trim() && "el precio",
+  ].filter(Boolean);
   const handleSave = async () => {
-    if (!draft.name || !draft.category || !draft.price) return;
+    if (missingBasics.length) {
+      setFormError(`Te falta ${missingBasics.join(", ")} para publicar. Te lo dejo en «Lo básico».`);
+      setStep(2);
+      return;
+    }
+    setFormError("");
     setSaving(true);
     const product = buildProductObject();
     const savedOk = await onSave(product);
@@ -9508,8 +9659,8 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
 
   // Duplicar en otras categorías: para no tener que subir 1000 diseños 3
   // veces cada uno cuando la misma foto sirve para varias prendas (ej: la
-  // misma estampa en Oversize, Remera normal y Buzo) — reusa las mismas
-  // fotos/colores/talles del producto actual, crea una copia por cada
+  // misma estampa en Oversize, Camiseta normal y Sudadera) — reusa las mismas
+  // fotos/colores/tallas del producto actual, crea una copia por cada
   // categoría elegida, y las vincula todas con "Vincular con otro estilo"
   // (designGroup) para que en la ficha se vea "también disponible en".
   const [dupCats, setDupCats] = useState([]);
@@ -9565,7 +9716,22 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
   };
 
   const inputStyle = { background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" };
-  const step1Ready = draft.name.trim() && draft.category && String(draft.price).trim();
+  const goNextStep = () => {
+    if (step === 2 && missingBasics.length) {
+      setFormError(`Te falta ${missingBasics.join(", ")} para publicar. Puedes seguir y volver luego, pero sin eso no se puede guardar.`);
+    } else {
+      setFormError("");
+    }
+    setStep((n) => Math.min(TOTAL_STEPS, n + 1));
+  };
+  const productSteps = [
+    { n: 1, label: "Fotos", summary: draft.photoPool.length ? `${draft.photoPool.length} foto${draft.photoPool.length === 1 ? "" : "s"}` : "Sin fotos", done: draft.photoPool.length > 0 },
+    { n: 2, label: "Lo básico", summary: missingBasics.length ? `Falta ${missingBasics[0]}` : `${draft.category} · ${draft.price} €`, done: missingBasics.length === 0 },
+    { n: 3, label: "Prenda y variantes", summary: `${draft.colors.length} color${draft.colors.length === 1 ? "" : "es"} · ${draft.sizes.length} talla${draft.sizes.length === 1 ? "" : "s"}`, done: draft.sizes.length > 0 || draft.colors.length > 0 },
+    { n: 4, label: "Diseño", summary: draft.designs.length ? `${draft.designs.length} diseño${draft.designs.length === 1 ? "" : "s"}` : draft.tags.customDesign ? "Personalizable" : "Tal cual la foto", done: draft.designs.length > 0 || draft.tags.customDesign },
+    { n: 5, label: "Publicación", summary: draft.tags.template ? "Solo personalizar" : draft.tags.bestseller ? "Más vendido" : "Extras opcionales", done: false },
+  ];
+  const previewImage = draft.photoPool[0] || draft.colors.find((c) => c.images?.[0])?.images?.[0] || draft.mockup?.cover || null;
   // Sugerencias para "vincular con otro estilo": todos los textos ya usados
   // en otros productos, así el admin puede reusar exactamente el mismo en
   // vez de tener que escribirlo igual a mano cada vez.
@@ -9579,37 +9745,41 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
   );
 
   return (
-    <div className="rounded-2xl p-5 flex flex-col gap-4" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
-      <h4 className="font-semibold" style={{ color: "var(--bone)" }}>{draft.id ? "Editar producto" : "Nuevo producto"}</h4>
-
-      {isNew && (
-        <div className="flex items-center gap-1.5 mb-1 flex-wrap">
-          {[
-            { n: 1, label: "Datos y fotos" },
-            { n: 2, label: "Etiquetas y talles" },
-            { n: 3, label: "Fotos por color" },
-            { n: 4, label: "Diseños y publicar" },
-          ].map((s, i, arr) => (
-            <div key={s.n} className="flex items-center gap-1.5">
-              <div
-                className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold shrink-0"
-                style={{ background: step >= s.n ? "var(--signal)" : "var(--ink-3)", color: "var(--bone)" }}
-              >
-                {s.n}
-              </div>
-              <span className="text-xs" style={{ color: step >= s.n ? "var(--bone)" : "var(--slate)" }}>{s.label}</span>
-              {i < arr.length - 1 && <div className="w-4 h-px" style={{ background: "var(--line)" }} />}
-            </div>
-          ))}
+    <div className="kulto-product-editor rounded-2xl p-5" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
+      <div className="kulto-product-editor-head">
+        <div>
+          <h4 className="font-semibold" style={{ color: "var(--bone)" }}>{draft.id ? "Editar producto" : "Nuevo producto"}</h4>
+          <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>Como subir un anuncio: fotos primero y un paso cada vez. Toca cualquier paso para saltar a él.</p>
         </div>
-      )}
+        {draft.id && (
+          <button type="button" onClick={() => { setDraft({ ...emptyDraft, tags: { ...emptyDraft.tags, template: defaultTemplate } }); setStep(1); onCancelEdit(); }} className="kulto-btn rounded-full px-4 py-2 text-sm" style={{ background: "var(--ink-3)", color: "var(--bone)" }}>
+            Cancelar
+          </button>
+        )}
+      </div>
 
+      <nav className="kulto-product-steps" aria-label="Pasos del producto">
+        {productSteps.map((s) => (
+          <button key={s.n} type="button" onClick={() => setStep(s.n)} aria-current={step === s.n ? "step" : undefined}
+            className={`kulto-product-step-tab${step === s.n ? " is-active" : ""}${s.done ? " is-done" : ""}`}>
+            <span className="kulto-product-step-num">{s.done && step !== s.n ? "✓" : s.n}</span>
+            <span className="kulto-product-step-tab-text"><strong>{s.label}</strong><small>{s.summary}</small></span>
+          </button>
+        ))}
+      </nav>
+
+      {formError && <p role="alert" className="kulto-product-form-error">{formError}</p>}
+
+      <div className="kulto-product-editor-layout">
+        <div className="kulto-product-editor-main">
       {showStep(1) && (
-      <>
+      <section className="kulto-product-step" aria-label="1 · Fotos">
+        <h5 className="kulto-product-step-title">1 · Fotos</h5>
+        <p className="kulto-product-step-hint">Sube las fotos como en Wallapop: la primera es la portada. Puedes reordenarlas o marcar otra de portada.</p>
       {/* Photos — first and prominent, like listing an item on a marketplace app */}
       <div>
         <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Fotos</p>
-        <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>La primera es la portada. Usá las flechas para ordenarlas, o la estrella para poner una de portada.</p>
+        <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>La primera es la portada. Usa las flechas para ordenarlas, o la estrella para poner una de portada.</p>
         {draft.photoPool.length > 0 ? (
           <div className="flex flex-wrap gap-2 mb-2">
             {draft.photoPool.map((img, i) => (
@@ -9665,7 +9835,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
               style={{ background: "var(--ink-3)", border: "1px dashed var(--line)", color: "var(--slate)" }}
             >
               <Upload size={18} />
-              <span className="text-[10px]">Agregar</span>
+              <span className="text-[10px]">Añadir</span>
               <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { if (e.target.files.length) addPhotosToPool(e.target.files); e.target.value = ""; }} />
             </label>
           </div>
@@ -9675,7 +9845,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
             style={{ background: "var(--ink-3)", border: "1px dashed var(--line)", color: "var(--slate)" }}
           >
             <Upload size={24} />
-            <span className="text-sm">Tocá para subir las fotos de esta prenda</span>
+            <span className="text-sm">Toca para subir las fotos de esta prenda</span>
             <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { if (e.target.files.length) addPhotosToPool(e.target.files); e.target.value = ""; }} />
           </label>
         )}
@@ -9699,13 +9869,16 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
           {aiError && <p className="text-xs mt-1" style={{ color: "var(--signal)" }}>{aiError}</p>}
         </div>
       )}
+      </section>
+      )}
 
+      {showStep(2) && (
+      <section className="kulto-product-step" aria-label="2 · Lo básico">
+        <h5 className="kulto-product-step-title">2 · Lo básico</h5>
+        <p className="kulto-product-step-hint">Solo lo imprescindible para publicar: nombre, categoría y precio. El resto es opcional.</p>
+      <label className="flex flex-col gap-1 text-xs font-semibold" style={{ color: "var(--slate)" }}>Nombre del producto
       <input placeholder="Nombre del producto" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className="rounded-xl p-3 text-sm" style={inputStyle} />
-      <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: "var(--bone)" }}>
-        <input type="checkbox" checked={!draft.hideCardName} onChange={(e) => setDraft({ ...draft, hideCardName: !e.target.checked })} />
-        Mostrar el nombre en la tienda (si lo desmarcás, se ve solo la prenda)
       </label>
-
       <textarea
         placeholder="Descripción breve (opcional)"
         value={draft.description}
@@ -9714,7 +9887,44 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
         className="rounded-xl p-3 text-sm"
         style={inputStyle}
       />
-
+      <div className="flex gap-2">
+        <select value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} className="flex-1 rounded-xl p-3 text-sm" style={inputStyle}>
+          <option value="">Selecciona categoría</option>
+          {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+      </div>
+      <div className="flex gap-2">
+        <input placeholder="Nueva categoría" value={newCat} onChange={(e) => setNewCat(e.target.value)} className="flex-1 rounded-xl p-3 text-sm" style={inputStyle} />
+        <button
+          className="kulto-btn rounded-xl px-4 text-sm font-semibold"
+          style={{ background: "var(--ink-3)", color: "var(--bone)" }}
+          onClick={() => { if (newCat.trim()) { onAddCategory(newCat.trim()); setDraft({ ...draft, category: newCat.trim() }); setNewCat(""); } }}
+        >
+          Añadir
+        </button>
+      </div>
+      <label className="flex flex-col gap-1 text-xs font-semibold" style={{ color: "var(--slate)" }}>Precio (€)
+        <input type="number" inputMode="decimal" placeholder="Ej: 18" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} className="rounded-xl p-3 text-sm" style={inputStyle} />
+      </label>
+          <div>
+            <label className="text-xs mb-1 block" style={{ color: "var(--slate)" }}>
+              Precio de oferta (opcional) — si pones uno, esta prenda pasa automáticamente a la sección "En oferta" de la web, con el precio tachado y el nuevo precio al lado. Déjalo vacío para venderla al precio normal.
+            </label>
+            <input
+              type="number"
+              placeholder="Ej: 15.99"
+              value={draft.salePrice}
+              onChange={(e) => {
+                const val = e.target.value;
+                setDraft({ ...draft, salePrice: val, tags: { ...draft.tags, oferta: !!val.trim() } });
+              }}
+              className="rounded-xl p-3 text-sm w-full"
+              style={inputStyle}
+            />
+          </div>
+      <details className="kulto-product-advanced">
+        <summary>Opciones avanzadas: descripción detallada, grupo y subcategoría</summary>
+        <div className="kulto-product-advanced-body">
       <div>
         <input
           placeholder="Tela / composición (ej: 100% algodón peinado, 220 g/m²)"
@@ -9723,9 +9933,8 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
           className="w-full rounded-xl p-3 text-sm"
           style={inputStyle}
         />
-        <p className="text-[11px] mt-1" style={{ color: "var(--slate)" }}>Opcional. Si lo dejás vacío, usa la tela de su tipo de prenda (Productos → "Telas por categoría"). Si lo escribís acá, esta tela gana. Se usa para que los clientes puedan comparar productos en el catálogo.</p>
+        <p className="text-[11px] mt-1" style={{ color: "var(--slate)" }}>Opcional. Si lo dejas vacío, usa la tela de su tipo de prenda (Productos → "Telas por categoría"). Si lo escribes aquí, esta tela gana. Se usa para que los clientes puedan comparar productos en el catálogo.</p>
       </div>
-
       <div>
         <label className="text-xs mb-1 block" style={{ color: "var(--slate)" }}>Grupo / temática (opcional — ej: Anime, Diseños Kulto, Música)</label>
         <div className="flex gap-2">
@@ -9745,24 +9954,6 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
           </button>
         </div>
       </div>
-
-      <div className="flex gap-2">
-        <select value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} className="flex-1 rounded-xl p-3 text-sm" style={inputStyle}>
-          <option value="">Selecciona categoría</option>
-          {categories.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-      </div>
-      <div className="flex gap-2">
-        <input placeholder="Nueva categoría" value={newCat} onChange={(e) => setNewCat(e.target.value)} className="flex-1 rounded-xl p-3 text-sm" style={inputStyle} />
-        <button
-          className="kulto-btn rounded-xl px-4 text-sm font-semibold"
-          style={{ background: "var(--ink-3)", color: "var(--bone)" }}
-          onClick={() => { if (newCat.trim()) { onAddCategory(newCat.trim()); setDraft({ ...draft, category: newCat.trim() }); setNewCat(""); } }}
-        >
-          Añadir
-        </button>
-      </div>
-
       {draft.category && (
         <div>
           <label className="text-xs mb-1 block" style={{ color: "var(--slate)" }}>Subcategoría dentro de "{draft.category}" (opcional)</label>
@@ -9778,11 +9969,19 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
             {subcategorySuggestionsProd.map((s) => <option key={s} value={s} />)}
           </datalist>
           <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-            Sirve para separar modelos o variantes dentro de la misma categoría (ej: en "Sudaderas", separar "Con capucha" de "Sin capucha"; en "Camisetas", separar por modelo como "Beagle" u "Oversize"). El cliente los va a ver agrupados en el menú "Productos" del header. Dejalo vacío si esta categoría no necesita esa división.
+            Sirve para separar modelos o variantes dentro de la misma categoría (ej: en "Sudaderas", separar "Con capucha" de "Sin capucha"; en "Camisetas", separar por modelo como "Beagle" u "Oversize"). El cliente los va a ver agrupados en el menú "Productos" del header. Déjalo vacío si esta categoría no necesita esa división.
           </p>
         </div>
       )}
+        </div>
+      </details>
+      </section>
+      )}
 
+      {showStep(3) && (
+      <section className="kulto-product-step" aria-label="3 · Prenda y variantes">
+        <h5 className="kulto-product-step-title">3 · Prenda y variantes</h5>
+        <p className="kulto-product-step-hint">Tallas, colores y stock. Si la prenda se hace bajo pedido, puedes dejarlo casi todo vacío.</p>
       {draft.category && garmentTypesOf(draft.category).length > 0 && (
         <div>
           <label className="text-xs mb-1 block" style={{ color: "var(--slate)" }}>¿En qué tipo de {draft.category.toLowerCase()} se vende? (sirve para mostrar la tela correcta al comparar)</label>
@@ -9798,190 +9997,10 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
           </div>
         </div>
       )}
-      <div>
-        <label className="text-xs mb-1 block" style={{ color: "var(--slate)" }}>Vincular con otro estilo del mismo diseño (opcional)</label>
-        <input
-          list="design-group-options"
-          placeholder='Ej: "Dragón Ancestral" — poné el mismo texto en cada estilo (Beagle, Oversize, etc.)'
-          value={draft.designGroup}
-          onChange={(e) => setDraft({ ...draft, designGroup: e.target.value })}
-          className="w-full rounded-xl p-3 text-sm"
-          style={inputStyle}
-        />
-        <datalist id="design-group-options">
-          {designGroupSuggestions.map((g) => <option key={g} value={g} />)}
-        </datalist>
-        <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Si vendés el mismo diseño en varias prendas a distinto precio, escribí el mismo texto acá en cada una — el cliente va a ver un botón para pasar de un estilo al otro sin perder el diseño que le gustó.
-        </p>
-      </div>
-
-      {categories.filter((c) => c !== draft.category).length > 0 && (
-        <div className="rounded-2xl p-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
-          <label className="text-xs mb-1 block font-semibold" style={{ color: "var(--bone)" }}>También listar en otras categorías (opcional)</label>
-          <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-            Es el MISMO producto (misma foto, mismo precio, mismo stock) — tildá en qué otras categorías también querés que aparezca. Si cambiás el precio o el stock, se actualiza en todas a la vez porque es uno solo. (Distinto de "Duplicar", más abajo, que crea copias independientes.)
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {categories.filter((c) => c !== draft.category).map((c) => {
-              const checked = (draft.extraCategories || []).includes(c);
-              return (
-                <label
-                  key={c}
-                  className="kulto-btn text-xs font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5 cursor-pointer"
-                  style={{ background: checked ? "var(--sun)" : "var(--ink)", color: checked ? "var(--ink)" : "var(--bone)", border: "1px solid var(--line)" }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() =>
-                      setDraft((d) => ({
-                        ...d,
-                        extraCategories: (d.extraCategories || []).includes(c)
-                          ? d.extraCategories.filter((x) => x !== c)
-                          : [...(d.extraCategories || []), c],
-                      }))
-                    }
-                    className="hidden"
-                  />
-                  {c}
-                </label>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {categories.filter((c) => c !== draft.category).length > 0 && (
-        <div className="rounded-2xl p-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
-          <label className="text-xs mb-1 block font-semibold" style={{ color: "var(--bone)" }}>Duplicar este diseño en otras categorías (opcional)</label>
-          <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-            Para no tener que subir la misma foto varias veces: elegí en qué otras categorías también se vende este mismo diseño (ej: Oversize, Remera normal, Buzo) y se crea una copia en cada una, con las mismas fotos y colores, ya vinculadas entre sí.
-          </p>
-          <div className="flex flex-wrap gap-2 mb-2">
-            {categories.filter((c) => c !== draft.category).map((c) => (
-              <label
-                key={c}
-                className="kulto-btn text-xs font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5 cursor-pointer"
-                style={{ background: dupCats.includes(c) ? "var(--signal)" : "var(--ink)", color: "var(--bone)", border: "1px solid var(--line)" }}
-              >
-                <input type="checkbox" checked={dupCats.includes(c)} onChange={() => toggleDupCat(c)} className="hidden" />
-                {c}
-              </label>
-            ))}
-          </div>
-          {dupCats.length > 0 && (
-            <div className="flex flex-col gap-2 mb-3">
-              <p className="text-xs" style={{ color: "var(--slate)" }}>Para cada prenda elegida, indicá qué tipo es (carpeta, ej: "Con capucha") y su precio. Si dejás el precio vacío, usa el de este producto.</p>
-              {dupCats.map((c) => {
-                const subs = Array.from(new Set(allProducts.filter((p) => p.category === c && p.subcategory).map((p) => p.subcategory)));
-                return (
-                  <div key={c} className="grid grid-cols-[1fr_1fr_90px] gap-2 items-center">
-                    <span className="text-xs font-semibold truncate" style={{ color: "var(--bone)" }}>{c}</span>
-                    <input list={`kulto-dup-sub-${c}`} placeholder="Tipo / carpeta" value={dupCfg[c]?.sub || ""} onChange={(e) => setDupField(c, "sub", e.target.value)} className="rounded-lg p-2 text-xs" style={inputStyle} />
-                    <datalist id={`kulto-dup-sub-${c}`}>{subs.map((s) => <option key={s} value={s} />)}</datalist>
-                    <input type="number" placeholder="Precio €" value={dupCfg[c]?.price || ""} onChange={(e) => setDupField(c, "price", e.target.value)} className="rounded-lg p-2 text-xs" style={inputStyle} />
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          <button
-            type="button"
-            disabled={dupCats.length === 0 || duplicating || !draft.name || !draft.category || !draft.price}
-            onClick={handleDuplicateToCategories}
-            className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full flex items-center gap-2"
-            style={{ background: dupCats.length === 0 ? "var(--ink)" : "var(--sun)", color: dupCats.length === 0 ? "var(--slate)" : "var(--ink)", opacity: duplicating ? 0.7 : 1 }}
-          >
-            {duplicating ? <Loader2 size={16} className="animate-spin" /> : <Boxes size={16} />}
-            {duplicating ? `Creando… (${dupDone}/${dupCats.length})` : `Duplicar en ${dupCats.length || ""} categoría${dupCats.length === 1 ? "" : "s"}`.trim()}
-          </button>
-          {!draft.name || !draft.category || !draft.price ? (
-            <p className="text-xs mt-1" style={{ color: "var(--signal)" }}>Completá nombre, categoría y precio arriba antes de duplicar.</p>
-          ) : null}
-        </div>
-      )}
-
-      <div className="grid grid-cols-2 gap-2">
-        <input type="number" placeholder="Precio (€)" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} className="rounded-xl p-3 text-sm" style={inputStyle} />
-        <input type="number" placeholder="Stock" value={draft.stock} onChange={(e) => setDraft({ ...draft, stock: e.target.value })} className="rounded-xl p-3 text-sm" style={inputStyle} />
-      </div>
-      <div>
-        <input type="number" min="0" placeholder="Puntos de fidelización (vacío = usar el general)" value={draft.points} onChange={(e) => setDraft({ ...draft, points: e.target.value })} className="w-full rounded-xl p-3 text-sm" style={inputStyle} />
-        <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Cuántos puntos suma comprar esta prenda (por unidad). Dejalo vacío para usar el puntaje general de Ajustes → Fidelización.
-        </p>
-      </div>
-      <div>
-        <input type="text" placeholder="Código de referencia (vacío = se genera solo, ej: BEAGLE-001)" value={draft.sku} onChange={(e) => setDraft({ ...draft, sku: e.target.value.toUpperCase() })} className="w-full rounded-xl p-3 text-sm" style={inputStyle} />
-        <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Se usa como referencia corta en vez de un código largo — aparece en el mensaje de WhatsApp del pedido. Dejalo vacío para que se arme solo con el nombre de la prenda.
-        </p>
-      </div>
-
-      {isNew && (
-        <div className="flex justify-end">
-          <button
-            disabled={!step1Ready}
-            onClick={() => setStep(2)}
-            className="kulto-btn text-sm font-semibold px-5 py-2.5 rounded-full flex items-center gap-1"
-            style={{ background: step1Ready ? "var(--signal)" : "var(--ink-3)", color: step1Ready ? "var(--bone)" : "var(--slate)", cursor: step1Ready ? "pointer" : "default" }}
-          >
-            Continuar <ChevronRight size={16} />
-          </button>
-        </div>
-      )}
-      </>
-      )}
-
-      {!isNew && (
-      <button
-        onClick={() => setShowAdvanced((v) => !v)}
-        className="kulto-btn text-sm font-semibold flex items-center gap-1 py-1"
-        style={{ color: "var(--sun)" }}
-      >
-        {showAdvanced ? "Ocultar" : "Mostrar"} opciones avanzadas (talles, colores, etiquetas, diseños)
-        <ChevronRight size={15} style={{ transform: showAdvanced ? "rotate(90deg)" : "none", transition: "transform .15s" }} />
-      </button>
-      )}
-
-      {(showAdvanced || (isNew && step >= 2)) && (
-        <div className="flex flex-col gap-4 pt-2" style={{ borderTop: "1px solid var(--line)" }}>
-          {showStep(2) && (
-          <>
-          <div className="flex flex-wrap gap-4 text-sm" style={{ color: "var(--bone)" }}>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={draft.tags.bestseller} onChange={(e) => setDraft({ ...draft, tags: { ...draft.tags, bestseller: e.target.checked } })} /> Más vendido
-            </label>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={draft.tags.tendencia} onChange={(e) => setDraft({ ...draft, tags: { ...draft.tags, tendencia: e.target.checked } })} /> Tendencia
-            </label>
-          </div>
-          <label className="flex items-center gap-2 text-sm" style={{ color: "var(--bone)" }}>
-            <input type="checkbox" checked={draft.tags.template} onChange={(e) => setDraft({ ...draft, tags: { ...draft.tags, template: e.target.checked } })} />
-            Solo para personalizar — no aparece en el catálogo, solo como estilo de prenda al armar un pedido personalizado
-          </label>
-          <div>
-            <label className="text-xs mb-1 block" style={{ color: "var(--slate)" }}>
-              Precio de oferta (opcional) — si cargás uno, esta prenda pasa automáticamente a la sección "En oferta" de la web, con el precio tachado y el nuevo precio al lado. Dejalo vacío para venderla al precio normal.
-            </label>
-            <input
-              type="number"
-              placeholder="Ej: 15.99"
-              value={draft.salePrice}
-              onChange={(e) => {
-                const val = e.target.value;
-                setDraft({ ...draft, salePrice: val, tags: { ...draft.tags, oferta: !!val.trim() } });
-              }}
-              className="rounded-xl p-3 text-sm w-full"
-              style={inputStyle}
-            />
-          </div>
-
           {/* Sizes */}
           <div>
-            <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Talles que maneja esta prenda</p>
-            <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Dejalo vacío si el producto no usa talles (ej. llaveros).</p>
+            <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Tallas que maneja esta prenda</p>
+            <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Déjalo vacío si el producto no usa tallas (ej. llaveros).</p>
             <div className="flex flex-wrap gap-2 mb-2">
               {SIZE_PRESETS.map((s) => {
                 const active = draft.sizes.includes(s);
@@ -10009,7 +10028,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
             )}
             <div className="flex items-center gap-2">
               <input
-                placeholder="Otro talle (ej. Único, 6-8 años)"
+                placeholder="Otra talla (ej. Único, 6-8 años)"
                 value={customSize}
                 onChange={(e) => setCustomSize(e.target.value)}
                 className="rounded-xl p-2 text-sm flex-1"
@@ -10020,7 +10039,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
                 className="kulto-btn text-xs font-semibold rounded-xl px-3 py-2"
                 style={{ background: "var(--sun)", color: "var(--ink)" }}
               >
-                Agregar
+                Añadir
               </button>
             </div>
             <WomanSizesPicker sizes={draft.sizes} onChange={(next) => setDraft((d) => ({ ...d, sizes: next }))} inputStyle={inputStyle} colors={draft.colors || []} womanColors={draft.womanColors || []} onChangeWomanColors={(kc) => setDraft((d) => ({ ...d, womanColors: kc }))} />
@@ -10030,8 +10049,8 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
           {/* Size guide */}
           {draft.sizes.length > 0 && (
             <div>
-              <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Guía de talles (opcional)</p>
-              <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Medidas por talle — el cliente la ve antes de elegir. Dejalo vacío si no querés mostrar guía en esta prenda.</p>
+              <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Guía de tallas (opcional)</p>
+              <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Medidas por talla — el cliente la ve antes de elegir. Déjalo vacío si no quieres mostrar guía en esta prenda.</p>
               {draft.sizes.map((s) => {
                 const row = draft.sizeGuide?.find((g) => g.size === s);
                 return (
@@ -10056,11 +10075,11 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
               })}
               <div className="mt-3">
                 <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-                  ¿Preferís mostrar una foto con las medidas (por ejemplo, la tabla de talles del fabricante) en vez de escribirlas a mano? Subila acá — se muestra junto con (o en lugar de) la tabla de arriba.
+                  ¿Prefieres mostrar una foto con las medidas (por ejemplo, la tabla de tallas del fabricante) en vez de escribirlas a mano? Súbela aquí — se muestra junto con (o en lugar de) la tabla de arriba.
                 </p>
                 <div className="flex items-center gap-3">
                   {draft.sizeGuideImage && (
-                    <img src={draft.sizeGuideImage} alt="Guía de talles" className="w-20 h-20 object-cover rounded-xl" style={{ border: "1px solid var(--line)" }} />
+                    <img src={draft.sizeGuideImage} alt="Guía de tallas" className="w-20 h-20 object-cover rounded-xl" style={{ border: "1px solid var(--line)" }} />
                   )}
                   <label className="kulto-btn text-xs font-semibold rounded-xl px-3 py-2 cursor-pointer" style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}>
                     {draft.sizeGuideImage ? "Cambiar imagen" : "Subir imagen"}
@@ -10081,102 +10100,18 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
               </div>
             </div>
           )}
-
-          {isNew && (
-            <div className="flex justify-between">
-              <button onClick={() => setStep(1)} className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full flex items-center gap-1" style={{ border: "1px solid var(--line)", color: "var(--slate)" }}>
-                <ChevronLeft size={16} /> Atrás
-              </button>
-              <button onClick={() => setStep(3)} className="kulto-btn text-sm font-semibold px-5 py-2.5 rounded-full flex items-center gap-1" style={{ background: "var(--signal)", color: "var(--bone)" }}>
-                Continuar <ChevronRight size={16} />
-              </button>
-            </div>
-          )}
-          </>
-          )}
-
-          {showStep(3) && (
-          <>
-          {/* Photo display */}
-          <div>
-            <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Cómo se ven las fotos</p>
-            <div className="flex gap-2 mb-3">
-              <button
-                onClick={() => setDraft((d) => ({ ...d, imageFit: "contain" }))}
-                className="kulto-btn flex-1 text-xs font-semibold px-3 py-2 rounded-full"
-                style={{ background: draft.imageFit !== "cover" ? "var(--signal)" : "var(--ink-3)", color: "var(--bone)" }}
-              >
-                Ajustar (se ve completa)
-              </button>
-              <button
-                onClick={() => setDraft((d) => ({ ...d, imageFit: "cover" }))}
-                className="kulto-btn flex-1 text-xs font-semibold px-3 py-2 rounded-full"
-                style={{ background: draft.imageFit === "cover" ? "var(--signal)" : "var(--ink-3)", color: "var(--bone)" }}
-              >
-                Llenar el marco (recorta un poco)
-              </button>
-            </div>
-            {draft.imageFit !== "cover" && (
-              <div className="flex items-center gap-3">
-                <label className="flex items-center gap-2 text-xs" style={{ color: "var(--bone)" }}>
-                  <input
-                    type="checkbox"
-                    checked={draft.imageBackground !== null}
-                    onChange={(e) => setDraft((d) => ({ ...d, imageBackground: e.target.checked ? "#FFFFFF" : null }))}
-                  />
-                  Elegir un color de fondo para el espacio que sobra
-                </label>
-                {draft.imageBackground !== null && (
-                  <input
-                    type="color"
-                    value={draft.imageBackground}
-                    onChange={(e) => setDraft((d) => ({ ...d, imageBackground: e.target.value }))}
-                    className="w-9 h-9 rounded"
-                    style={{ background: "transparent" }}
-                  />
-                )}
-              </div>
-            )}
-            <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-              {draft.imageBackground === null
-                ? "Por defecto, el espacio alrededor de la foto usa el color de la prenda."
-                : "Ese color se usa detrás de la foto en vez del color de la prenda."}
-            </p>
-          </div>
-
-          <AdminMockupEditor draft={draft} setDraft={setDraft} inputStyle={inputStyle} />
-
-          {draft.colors.length > 1 && draft.photoPool.length > 0 && !draft.colors.some((c) => (c.images || []).length > 0) && (
-            <div className="rounded-2xl p-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
-              <label className="flex items-center gap-2 text-xs mb-2 font-semibold cursor-pointer" style={{ color: "var(--bone)" }}>
-                <input type="checkbox" checked={draft.autoRecolor === true} onChange={(e) => setDraft({ ...draft, autoRecolor: e.target.checked })} />
-                Probar a repintar las fotos para los demás colores (experimental)
-              </label>
-              <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Desactivado: al elegir un color sin fotos propias se ven las fotos del producto tal cual. Activado: se intenta repintar la prenda de la foto, pero con fondos complicados puede teñir también el fondo o dejar puntos. Para que el diseño no se toque, usá el Mockup con diseño.</p>
-              <label className="text-xs mb-1 block font-semibold" style={{ color: "var(--bone)" }}>¿De qué color es la prenda en tus fotos?</label>
-              <select
-                value={Number.isInteger(draft.sourceColorIdx) ? draft.sourceColorIdx : 0}
-                onChange={(e) => setDraft({ ...draft, sourceColorIdx: Number(e.target.value) })}
-                className="rounded-xl p-2 text-sm"
-                style={inputStyle}
-              >
-                {draft.colors.map((c, i) => <option key={i} value={i}>{c.name || `Color ${i + 1}`}</option>)}
-              </select>
-            </div>
-          )}
-
           {/* Colors */}
           <div>
             <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Colores (opcional)</p>
             <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-              Si no agregás colores, la web muestra directamente todas las fotos de arriba. Agregá colores solo si querés que, al elegir uno, cambien las fotos que se ven.
+              Si no añades colores, la web muestra directamente todas las fotos del paso 1. Añade colores solo si quieres que, al elegir uno, cambien las fotos que se ven.
             </p>
 
             <div className="mb-3 rounded-xl p-3 flex flex-col gap-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--sun)" }}>
               <div>
                 <p className="text-sm font-semibold mb-1" style={{ color: "var(--sun)" }}>Generar colores automáticamente (opcional)</p>
                 <p className="text-xs" style={{ color: "var(--slate)" }}>
-                  Subí acá la foto de esta prenda — lo ideal es que sea blanca o de un color bien clarito. A partir de esto, el sistema puede generar solo la foto de cualquier otro color que agregues (sin tener que fotografiar cada uno), conservando los pliegues y las sombras de la tela. Funciona mejor si primero le quitás el fondo con el botón de abajo.
+                  Sube aquí la foto de esta prenda — lo ideal es que sea blanca o de un color bien claro. A partir de esto, el sistema puede generar solo la foto de cualquier otro color que agregues (sin tener que fotografiar cada uno), conservando los pliegues y las sombras de la tela. Funciona mejor si primero le quitas el fondo con el botón de abajo.
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-3 max-w-xs">
@@ -10229,7 +10164,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
               {hasBaseImagesForColors && (
                 <label className="flex items-center gap-2 text-xs" style={{ color: "var(--bone)" }}>
                   <input type="checkbox" checked={autoFromBase} onChange={(e) => setAutoFromBase(e.target.checked)} />
-                  Generar automáticamente los colores que agregue de ahora en más (si no les subo fotos propias)
+                  Generar automáticamente los colores que añada a partir de ahora (si no les subo fotos propias)
                 </label>
               )}
               {autoGenerating && <p className="text-xs" style={{ color: "var(--sun)" }}>Generando el color…</p>}
@@ -10247,7 +10182,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
                   <span className="text-xs" style={{ color: "var(--bone)" }}>{c.name}</span>
                   {c.images && c.images.length > 1 && <span className="text-[10px]" style={{ color: "var(--bone)", opacity: 0.7 }}>+{c.images.length - 1}</span>}
                   {!colorHasAnyZoneImage(c) && (
-                    <span className="text-[10px] font-semibold" style={{ color: "var(--sun)" }} title="Todavía no tiene foto — tocá el color para agregársela">Sin foto</span>
+                    <span className="text-[10px] font-semibold" style={{ color: "var(--sun)" }} title="Todavía no tiene foto — toca el color para agregársela">Sin foto</span>
                   )}
                   <button onClick={(e) => { e.stopPropagation(); removeColor(i); }} style={{ color: "var(--bone)" }} aria-label="Quitar color"><X size={12} /></button>
                 </div>
@@ -10255,11 +10190,26 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
             </div>
             {draft.colors.length > 0 && <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Toca un color de la lista para editarlo.</p>}
 
-            {savedColors && savedColors.length > 0 && (
+            {savedColors && savedColors.length > 0 && (() => {
+              const q = savedColorQuery.trim().toLowerCase();
+              const isChosen = (c) => draft.colors.some((d) => d.name === c.name && d.hex === c.hex);
+              const matches = q ? savedColors.filter((c) => String(c.name || "").toLowerCase().includes(q)) : savedColors;
+              const visibleSavedColors = q || showAllSavedColors
+                ? matches
+                : [...savedColors.filter(isChosen), ...savedColors.filter((c) => !isChosen(c)).slice(0, 12)];
+              return (
               <div className="mb-3">
-                <p className="text-xs mb-1" style={{ color: "var(--slate)" }}>Colores guardados — tocá uno para reusarlo:</p>
+                <p className="text-xs mb-1" style={{ color: "var(--slate)" }}>Colores guardados ({savedColors.length}) — toca uno para reusarlo:</p>
+                <input
+                  value={savedColorQuery}
+                  onChange={(e) => setSavedColorQuery(e.target.value)}
+                  placeholder="Buscar un color guardado…"
+                  aria-label="Buscar un color guardado"
+                  className="w-full rounded-xl p-2 text-sm mb-2"
+                  style={inputStyle}
+                />
                 <div className="flex flex-wrap gap-2">
-                  {savedColors.map((c, i) => (
+                  {visibleSavedColors.map((c, i) => (
                     <div
                       key={i}
                       onClick={() => pickSavedColor(c)}
@@ -10274,12 +10224,26 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
                     </div>
                   ))}
                 </div>
+                {q && matches.length === 0 && (
+                  <p className="text-xs mt-2" style={{ color: "var(--slate)" }}>Ningún color guardado coincide con «{savedColorQuery.trim()}».</p>
+                )}
+                {!q && savedColors.length > visibleSavedColors.length && (
+                  <button type="button" onClick={() => setShowAllSavedColors(true)} className="kulto-btn text-xs font-semibold px-3 py-2 rounded-full mt-2" style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}>
+                    Ver todos los colores ({savedColors.length})
+                  </button>
+                )}
+                {!q && showAllSavedColors && savedColors.length > 12 && (
+                  <button type="button" onClick={() => setShowAllSavedColors(false)} className="kulto-btn text-xs font-semibold px-3 py-2 rounded-full mt-2" style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}>
+                    Ver menos colores
+                  </button>
+                )}
               </div>
-            )}
+              );
+            })()}
 
             <div className="mb-3 rounded-xl p-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
               <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-                Agregar por número de Roly: escribí todos los números de esta prenda de una (ej: "01, 47, 56, 777") y quedan esperando acá para que les subas la foto uno por uno.
+                Añadir por número de Roly: escribe todos los números de esta prenda de una (ej: "01, 47, 56, 777") y quedan esperando aquí para que les subas la foto uno por uno.
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <input
@@ -10291,7 +10255,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
                   style={inputStyle}
                 />
                 <button type="button" onClick={addRolyToQueue} className="kulto-btn text-xs font-semibold px-3 py-2 rounded-full" style={{ background: "var(--signal)", color: "var(--bone)" }}>
-                  Agregar a la cola
+                  Añadir a la cola
                 </button>
               </div>
               {rolyNotFound.length > 0 && (
@@ -10317,7 +10281,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
                 </div>
               )}
               {rolyQueue.length > 0 && (
-                <p className="text-xs mt-2" style={{ color: "var(--slate)" }}>Tocá uno para cargarlo abajo y subirle la foto.</p>
+                <p className="text-xs mt-2" style={{ color: "var(--slate)" }}>Toca uno para cargarlo abajo y subirle la foto.</p>
               )}
             </div>
 
@@ -10327,7 +10291,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
             </div>
             <div className="mb-2">
               <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-                Subí una foto para cada parte de la prenda en este color (adelante, atrás, mangas). Ninguna es obligatoria en particular, pero necesitás al menos una para que el color funcione en Personalizar.
+                Sube una foto para cada parte de la prenda en este color (adelante, atrás, mangas). Ninguna es obligatoria en particular, pero necesitas al menos una para que el color funcione en Personalizar.
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {ZONE_UPLOAD_DEFS.map((zdef) => {
@@ -10378,7 +10342,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
             )}
             <div className="flex flex-wrap items-center gap-2">
               <button onClick={addColor} disabled={autoGenerating} className="kulto-btn text-xs font-semibold rounded-xl px-3 py-2" style={{ background: "var(--sun)", color: "var(--ink)", opacity: autoGenerating ? 0.7 : 1 }}>
-                {autoGenerating ? "Generando…" : editingColorIdx !== null ? "Guardar color" : "Agregar color"}
+                {autoGenerating ? "Generando…" : editingColorIdx !== null ? "Guardar color" : "Añadir color"}
               </button>
               {editingColorIdx !== null && (
                 <button onClick={() => { setEditingColorIdx(null); setColorDraft({ name: "", hex: "#E8452C", images: [], frontImage: null, backImage: null, sleeveLeftImage: null, sleeveRightImage: null }); }} className="kulto-btn text-xs px-3 py-2" style={{ color: "var(--slate)" }}>
@@ -10387,22 +10351,17 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
               )}
             </div>
           </div>
+      <label className="flex flex-col gap-1 text-xs font-semibold" style={{ color: "var(--slate)" }}>Stock disponible
+        <input type="number" inputMode="numeric" placeholder="Ej: 20" value={draft.stock} onChange={(e) => setDraft({ ...draft, stock: e.target.value })} className="rounded-xl p-3 text-sm" style={inputStyle} />
+        <span className="font-normal">Déjalo vacío si se produce bajo pedido.</span>
+      </label>
+      </section>
+      )}
 
-          {isNew && (
-            <div className="flex justify-between">
-              <button onClick={() => setStep(2)} className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full flex items-center gap-1" style={{ border: "1px solid var(--line)", color: "var(--slate)" }}>
-                <ChevronLeft size={16} /> Atrás
-              </button>
-              <button onClick={() => setStep(4)} className="kulto-btn text-sm font-semibold px-5 py-2.5 rounded-full flex items-center gap-1" style={{ background: "var(--signal)", color: "var(--bone)" }}>
-                Continuar <ChevronRight size={16} />
-              </button>
-            </div>
-          )}
-          </>
-          )}
-
-          {showStep(4) && (
-          <>
+      {showStep(4) && (
+      <section className="kulto-product-step" aria-label="4 · Diseño y personalización">
+        <h5 className="kulto-product-step-title">4 · Diseño y personalización</h5>
+        <p className="kulto-product-step-hint">Diseño propio, mockup y cómo se ve la foto en la tienda. Sáltalo si se vende tal cual sale en la foto.</p>
           {/* Designs */}
           <div>
             <label className="flex items-center gap-2 text-sm mb-3" style={{ color: "var(--bone)" }}>
@@ -10414,7 +10373,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
               Permitir que el cliente suba su propio diseño en esta prenda
             </label>
             <p className="text-xs mb-3" style={{ color: "var(--slate)" }}>
-              Si no tildás esto ni cargás diseños abajo, el producto se vende tal cual está en la foto — no le va a aparecer al cliente el paso de "elegí tu diseño".
+              Si no marcas esto ni cargas diseños abajo, el producto se vende tal cual está en la foto — no le aparecerá al cliente el paso de "elige tu diseño".
             </p>
             <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Diseños propios para sublimar (opcional)</p>
             <div className="flex flex-wrap gap-2 mb-2">
@@ -10439,7 +10398,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
                 <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files[0]; if (f) { const isPng = f.type === "image/png"; fileToBase64(f, (b64) => setDesignDraft((d) => ({ ...d, image: b64 })), 1000, isPng ? 1 : 0.85, isPng ? "image/png" : "image/jpeg"); } }} />
               </label>
               <button onClick={addDesign} className="kulto-btn text-xs font-semibold rounded-xl px-3 py-2" style={{ background: "var(--sun)", color: "var(--ink)" }}>
-                {editingDesignIdx !== null ? "Guardar diseño" : "Agregar diseño"}
+                {editingDesignIdx !== null ? "Guardar diseño" : "Añadir diseño"}
               </button>
               {editingDesignIdx !== null && (
                 <button onClick={() => { setEditingDesignIdx(null); setDesignDraft({ name: "", image: "" }); }} className="kulto-btn text-xs px-3 py-2" style={{ color: "var(--slate)" }}>
@@ -10448,31 +10407,269 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
               )}
             </div>
           </div>
-
-          {isNew && (
-            <div className="flex justify-start">
-              <button onClick={() => setStep(3)} className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full flex items-center gap-1" style={{ border: "1px solid var(--line)", color: "var(--slate)" }}>
-                <ChevronLeft size={16} /> Atrás
-              </button>
+          <details
+            className="kulto-product-advanced"
+            open={mockupOpen ?? !!(draft.mockup && (draft.mockup.base || draft.mockup.backBase || draft.mockup.design || draft.mockup.backDesign || draft.mockup.cover || draft.mockup.logoLight || draft.mockup.logoDark))}
+            onToggle={(e) => setMockupOpen(e.currentTarget.open)}
+          >
+            <summary>Mockup avanzado{draft.mockup && (draft.mockup.base || draft.mockup.design || draft.mockup.cover) ? " · en uso" : ""}</summary>
+            <div className="kulto-product-advanced-body">
+              <AdminMockupEditor draft={draft} setDraft={setDraft} inputStyle={inputStyle} />
+            </div>
+          </details>
+          {draft.colors.length > 1 && draft.photoPool.length > 0 && !draft.colors.some((c) => (c.images || []).length > 0) && (
+            <div className="rounded-2xl p-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
+              <label className="flex items-center gap-2 text-xs mb-2 font-semibold cursor-pointer" style={{ color: "var(--bone)" }}>
+                <input type="checkbox" checked={draft.autoRecolor === true} onChange={(e) => setDraft({ ...draft, autoRecolor: e.target.checked })} />
+                Probar a repintar las fotos para los demás colores (experimental)
+              </label>
+              <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Desactivado: al elegir un color sin fotos propias se ven las fotos del producto tal cual. Activado: se intenta repintar la prenda de la foto, pero con fondos complicados puede teñir también el fondo o dejar puntos. Para que el diseño no se toque, usa el Mockup con diseño.</p>
+              <label className="text-xs mb-1 block font-semibold" style={{ color: "var(--bone)" }}>¿De qué color es la prenda en tus fotos?</label>
+              <select
+                value={Number.isInteger(draft.sourceColorIdx) ? draft.sourceColorIdx : 0}
+                onChange={(e) => setDraft({ ...draft, sourceColorIdx: Number(e.target.value) })}
+                className="rounded-xl p-2 text-sm"
+                style={inputStyle}
+              >
+                {draft.colors.map((c, i) => <option key={i} value={i}>{c.name || `Color ${i + 1}`}</option>)}
+              </select>
             </div>
           )}
-          </>
-          )}
-        </div>
+          {/* Photo display */}
+          <div>
+            <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Cómo se ven las fotos</p>
+            <div className="flex gap-2 mb-3">
+              <button
+                onClick={() => setDraft((d) => ({ ...d, imageFit: "contain" }))}
+                className="kulto-btn flex-1 text-xs font-semibold px-3 py-2 rounded-full"
+                style={{ background: draft.imageFit !== "cover" ? "var(--signal)" : "var(--ink-3)", color: "var(--bone)" }}
+              >
+                Ajustar (se ve completa)
+              </button>
+              <button
+                onClick={() => setDraft((d) => ({ ...d, imageFit: "cover" }))}
+                className="kulto-btn flex-1 text-xs font-semibold px-3 py-2 rounded-full"
+                style={{ background: draft.imageFit === "cover" ? "var(--signal)" : "var(--ink-3)", color: "var(--bone)" }}
+              >
+                Llenar el marco (recorta un poco)
+              </button>
+            </div>
+            {draft.imageFit !== "cover" && (
+              <div className="flex items-center gap-3">
+                <label className="flex items-center gap-2 text-xs" style={{ color: "var(--bone)" }}>
+                  <input
+                    type="checkbox"
+                    checked={draft.imageBackground !== null}
+                    onChange={(e) => setDraft((d) => ({ ...d, imageBackground: e.target.checked ? "#FFFFFF" : null }))}
+                  />
+                  Elegir un color de fondo para el espacio que sobra
+                </label>
+                {draft.imageBackground !== null && (
+                  <input
+                    type="color"
+                    value={draft.imageBackground}
+                    onChange={(e) => setDraft((d) => ({ ...d, imageBackground: e.target.value }))}
+                    className="w-9 h-9 rounded"
+                    style={{ background: "transparent" }}
+                  />
+                )}
+              </div>
+            )}
+            <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
+              {draft.imageBackground === null
+                ? "Por defecto, el espacio alrededor de la foto usa el color de la prenda."
+                : "Ese color se usa detrás de la foto en vez del color de la prenda."}
+            </p>
+          </div>
+      </section>
       )}
 
-      {showStep(4) && (
-      <div className="flex gap-2 mt-2">
-        <button disabled={saving} onClick={handleSave} className="kulto-btn flex-1 rounded-full py-3 font-semibold flex items-center justify-center gap-2" style={{ background: "var(--signal)", color: "var(--bone)" }}>
-          {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} {draft.id ? "Guardar cambios" : "Publicar producto"}
-        </button>
-        {draft.id && (
-          <button onClick={() => { setDraft({ ...emptyDraft, tags: { ...emptyDraft.tags, template: defaultTemplate } }); setStep(1); onCancelEdit(); }} className="kulto-btn rounded-full px-5" style={{ background: "var(--ink-3)", color: "var(--bone)" }}>
-            Cancelar
-          </button>
-        )}
+      {showStep(5) && (
+      <section className="kulto-product-step" aria-label="5 · Publicación y extras">
+        <h5 className="kulto-product-step-title">5 · Publicación y extras</h5>
+        <p className="kulto-product-step-hint">Etiquetas, visibilidad y opciones avanzadas. Nada de esto es obligatorio para publicar.</p>
+          <div className="flex flex-wrap gap-4 text-sm" style={{ color: "var(--bone)" }}>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={draft.tags.bestseller} onChange={(e) => setDraft({ ...draft, tags: { ...draft.tags, bestseller: e.target.checked } })} /> Más vendido
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={draft.tags.tendencia} onChange={(e) => setDraft({ ...draft, tags: { ...draft.tags, tendencia: e.target.checked } })} /> Tendencia
+            </label>
+          </div>
+          <label className="flex items-center gap-2 text-sm" style={{ color: "var(--bone)" }}>
+            <input type="checkbox" checked={draft.tags.template} onChange={(e) => setDraft({ ...draft, tags: { ...draft.tags, template: e.target.checked } })} />
+            Solo para personalizar — no aparece en el catálogo, solo como estilo de prenda al armar un pedido personalizado
+          </label>
+      <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: "var(--bone)" }}>
+        <input type="checkbox" checked={!draft.hideCardName} onChange={(e) => setDraft({ ...draft, hideCardName: !e.target.checked })} />
+        Mostrar el nombre en la tienda (si lo desmarcas, se ve solo la prenda)
+      </label>
+      <div>
+        <label className="text-xs mb-1 block" style={{ color: "var(--slate)" }}>Vincular con otro estilo del mismo diseño (opcional)</label>
+        <input
+          list="design-group-options"
+          placeholder='Ej: "Dragón Ancestral" — pon el mismo texto en cada estilo (Beagle, Oversize, etc.)'
+          value={draft.designGroup}
+          onChange={(e) => setDraft({ ...draft, designGroup: e.target.value })}
+          className="w-full rounded-xl p-3 text-sm"
+          style={inputStyle}
+        />
+        <datalist id="design-group-options">
+          {designGroupSuggestions.map((g) => <option key={g} value={g} />)}
+        </datalist>
+        <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
+          Si vendes el mismo diseño en varias prendas a distinto precio, escribe el mismo texto aquí en cada una — el cliente verá un botón para pasar de un estilo al otro sin perder el diseño que le gustó.
+        </p>
       </div>
+      {categories.filter((c) => c !== draft.category).length > 0 && (
+        <div className="rounded-2xl p-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
+          <label className="text-xs mb-1 block font-semibold" style={{ color: "var(--bone)" }}>También listar en otras categorías (opcional)</label>
+          <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
+            Es el MISMO producto (misma foto, mismo precio, mismo stock) — marca en qué otras categorías también quieres que aparezca. Si cambias el precio o el stock, se actualiza en todas a la vez porque es uno solo. (Distinto de "Duplicar", más abajo, que crea copias independientes.)
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {categories.filter((c) => c !== draft.category).map((c) => {
+              const checked = (draft.extraCategories || []).includes(c);
+              return (
+                <label
+                  key={c}
+                  className="kulto-btn text-xs font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5 cursor-pointer"
+                  style={{ background: checked ? "var(--sun)" : "var(--ink)", color: checked ? "var(--ink)" : "var(--bone)", border: "1px solid var(--line)" }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() =>
+                      setDraft((d) => ({
+                        ...d,
+                        extraCategories: (d.extraCategories || []).includes(c)
+                          ? d.extraCategories.filter((x) => x !== c)
+                          : [...(d.extraCategories || []), c],
+                      }))
+                    }
+                    className="hidden"
+                  />
+                  {c}
+                </label>
+              );
+            })}
+          </div>
+        </div>
       )}
+      {categories.filter((c) => c !== draft.category).length > 0 && (
+        <div className="rounded-2xl p-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
+          <label className="text-xs mb-1 block font-semibold" style={{ color: "var(--bone)" }}>Duplicar este diseño en otras categorías (opcional)</label>
+          <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
+            Para no tener que subir la misma foto varias veces: elige en qué otras categorías también se vende este mismo diseño (ej: Oversize, Camiseta normal, Sudadera) y se crea una copia en cada una, con las mismas fotos y colores, ya vinculadas entre sí.
+          </p>
+          <div className="flex flex-wrap gap-2 mb-2">
+            {categories.filter((c) => c !== draft.category).map((c) => (
+              <label
+                key={c}
+                className="kulto-btn text-xs font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5 cursor-pointer"
+                style={{ background: dupCats.includes(c) ? "var(--signal)" : "var(--ink)", color: "var(--bone)", border: "1px solid var(--line)" }}
+              >
+                <input type="checkbox" checked={dupCats.includes(c)} onChange={() => toggleDupCat(c)} className="hidden" />
+                {c}
+              </label>
+            ))}
+          </div>
+          {dupCats.length > 0 && (
+            <div className="flex flex-col gap-2 mb-3">
+              <p className="text-xs" style={{ color: "var(--slate)" }}>Para cada prenda elegida, indica qué tipo es (carpeta, ej: "Con capucha") y su precio. Si dejas el precio vacío, usa el de este producto.</p>
+              {dupCats.map((c) => {
+                const subs = Array.from(new Set(allProducts.filter((p) => p.category === c && p.subcategory).map((p) => p.subcategory)));
+                return (
+                  <div key={c} className="grid grid-cols-[1fr_1fr_90px] gap-2 items-center">
+                    <span className="text-xs font-semibold truncate" style={{ color: "var(--bone)" }}>{c}</span>
+                    <input list={`kulto-dup-sub-${c}`} placeholder="Tipo / carpeta" value={dupCfg[c]?.sub || ""} onChange={(e) => setDupField(c, "sub", e.target.value)} className="rounded-lg p-2 text-xs" style={inputStyle} />
+                    <datalist id={`kulto-dup-sub-${c}`}>{subs.map((s) => <option key={s} value={s} />)}</datalist>
+                    <input type="number" placeholder="Precio €" value={dupCfg[c]?.price || ""} onChange={(e) => setDupField(c, "price", e.target.value)} className="rounded-lg p-2 text-xs" style={inputStyle} />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <button
+            type="button"
+            disabled={dupCats.length === 0 || duplicating || !draft.name || !draft.category || !draft.price}
+            onClick={handleDuplicateToCategories}
+            className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full flex items-center gap-2"
+            style={{ background: dupCats.length === 0 ? "var(--ink)" : "var(--sun)", color: dupCats.length === 0 ? "var(--slate)" : "var(--ink)", opacity: duplicating ? 0.7 : 1 }}
+          >
+            {duplicating ? <Loader2 size={16} className="animate-spin" /> : <Boxes size={16} />}
+            {duplicating ? `Creando… (${dupDone}/${dupCats.length})` : `Duplicar en ${dupCats.length || ""} categoría${dupCats.length === 1 ? "" : "s"}`.trim()}
+          </button>
+          {!draft.name || !draft.category || !draft.price ? (
+            <p className="text-xs mt-1" style={{ color: "var(--signal)" }}>Completa nombre, categoría y precio en «Lo básico» antes de duplicar.</p>
+          ) : null}
+        </div>
+      )}
+      <details className="kulto-product-advanced">
+        <summary>Opciones avanzadas: puntos y código de referencia</summary>
+        <div className="kulto-product-advanced-body">
+      <div>
+        <input type="number" min="0" placeholder="Puntos de fidelización (vacío = usar el general)" value={draft.points} onChange={(e) => setDraft({ ...draft, points: e.target.value })} className="w-full rounded-xl p-3 text-sm" style={inputStyle} />
+        <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
+          Cuántos puntos suma comprar esta prenda (por unidad). Déjalo vacío para usar el puntaje general de Ajustes → Fidelización.
+        </p>
+      </div>
+      <div>
+        <input type="text" placeholder="Código de referencia (vacío = se genera solo, ej: BEAGLE-001)" value={draft.sku} onChange={(e) => setDraft({ ...draft, sku: e.target.value.toUpperCase() })} className="w-full rounded-xl p-3 text-sm" style={inputStyle} />
+        <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
+          Se usa como referencia corta en vez de un código largo — aparece en el mensaje de WhatsApp del pedido. Déjalo vacío para que se genere solo con el nombre de la prenda.
+        </p>
+      </div>
+        </div>
+      </details>
+      </section>
+      )}
+
+        </div>
+
+        <aside className="kulto-product-preview" aria-label="Vista previa en la tienda">
+          <p className="kulto-product-preview-label">Así se verá en la tienda</p>
+          <div className="kulto-product-preview-card">
+            <div className="kulto-product-preview-media">
+              {previewImage ? <img src={previewImage} alt="" /> : <span>Sin foto todavía</span>}
+              {draft.salePrice && Number(draft.salePrice) > 0 && <span className="kulto-product-preview-badge">Oferta</span>}
+            </div>
+            <div className="kulto-product-preview-body">
+              <p className="kulto-product-preview-category">{draft.category || "Categoría"}</p>
+              <p className="kulto-product-preview-name">{draft.hideCardName ? "Nombre oculto en la tarjeta" : (draft.name || "Nombre del producto")}</p>
+              {draft.colors.length > 0 && (
+                <div className="kulto-product-preview-colors">
+                  {draft.colors.slice(0, 6).map((c, i) => <span key={i} title={c.name} style={{ background: c.hex }} />)}
+                </div>
+              )}
+              {draft.sizes.length > 0 && <p className="kulto-product-preview-sizes">{draft.sizes.join(" · ")}</p>}
+              <p className="kulto-product-preview-price">
+                {draft.salePrice && Number(draft.salePrice) > 0 ? <><strong>{Number(draft.salePrice).toFixed(2).replace(".", ",")} €</strong> <s>{draft.price ? `${Number(draft.price).toFixed(2).replace(".", ",")} €` : ""}</s></> : <strong>{draft.price ? `${Number(draft.price).toFixed(2).replace(".", ",")} €` : "Precio"}</strong>}
+              </p>
+            </div>
+          </div>
+          <ul className="kulto-product-preview-checklist">
+            <li>{draft.photoPool.length ? `✓ ${draft.photoPool.length} foto${draft.photoPool.length === 1 ? "" : "s"}` : "○ Sin fotos"}</li>
+            <li>{draft.name.trim() ? "✓ Nombre" : "○ Falta el nombre"}</li>
+            <li>{draft.category ? `✓ ${draft.category}` : "○ Falta la categoría"}</li>
+            <li>{String(draft.price).trim() ? "✓ Precio" : "○ Falta el precio"}</li>
+          </ul>
+        </aside>
+      </div>
+
+      <div className="kulto-product-editor-bar">
+        <button type="button" disabled={step === 1} onClick={() => setStep((s) => Math.max(1, s - 1))} className="kulto-btn kulto-product-bar-back">
+          <ChevronLeft size={16} /> Atrás
+        </button>
+        {step < TOTAL_STEPS ? (
+          <button type="button" onClick={goNextStep} className="kulto-btn kulto-product-bar-next">
+            Siguiente <ChevronRight size={16} />
+          </button>
+        ) : null}
+        <button type="button" disabled={saving} onClick={handleSave} className="kulto-btn kulto-product-bar-save">
+          {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} {draft.id ? "Guardar producto" : "Publicar producto"}
+        </button>
+      </div>
 
       {cropSource && (
         <CropModal source={cropSource} onConfirm={handleCropConfirm} onCancel={handleCropCancel} />
@@ -10491,7 +10688,7 @@ const TEMPLATE_ZONE_DEFS = [
 ];
 
 // Para quién es la prenda — algunos proveedores tienen el mismo modelo en
-// talles/cortes de hombre, mujer o niños, y otros (como las oversize, por
+// tallas/cortes de hombre, mujer o niños, y otros (como las oversize, por
 // sueltas) sirven para cualquiera. "unisex" es el valor por defecto, así las
 // prendas ya cargadas antes de este campo siguen apareciendo para todos.
 const AUDIENCE_LABELS = { unisex: "Unisex", hombre: "Hombre", mujer: "Mujer", kids: "Niños" };
@@ -10521,9 +10718,9 @@ const emptyTemplateDraft = {
 
 const emptyTemplateColorDraft = { name: "", hex: "#E8452C", frontImage: null, backImage: null, sleeveLeftImage: null, sleeveRightImage: null };
 
-// Formulario simplificado, solo para "Personalizar": una prenda acá es un
+// Formulario simplificado, solo para "Personalizar": una prenda aquí es un
 // tipo de prenda (ej: "Camisetas", "Sudaderas con capucha") con TODOS los
-// colores en los que la tenés — el cliente los ve juntos, estilo selección de
+// colores en los que la tienes — el cliente los ve juntos, estilo selección de
 // personaje, antes de subir su diseño. No lleva stock porque se hace bajo
 // pedido, y cada color solo pide sus 4 fotos con nombre de zona (Frontal /
 // Espalda / Manga izquierda / Manga derecha) — nada del formulario largo de
@@ -10538,13 +10735,13 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
   const [editingColorIdx, setEditingColorIdx] = useState(null);
   const [colorError, setColorError] = useState("");
   // Cola de colores de Roly cargados por número, esperando su foto — ver
-  // "Agregar por número de Roly" más abajo.
+  // "Añadir por número de Roly" más abajo.
   const [rolyInput, setRolyInput] = useState("");
   const [rolyQueue, setRolyQueue] = useState([]);
   const [rolyNotFound, setRolyNotFound] = useState([]);
 
   // "Foto base": una sola tanda de 4 fotos (idealmente de la prenda en blanco
-  // o un color bien clarito, con el fondo ya quitado) a partir de la cual se
+  // o un color bien claro, con el fondo ya quitado) a partir de la cual se
   // puede generar automáticamente la foto de CUALQUIER color — sin tener que
   // sacarle una foto propia a cada uno. Ver tintImageToColor() más arriba.
   const [baseImages, setBaseImages] = useState({ frontImage: null, backImage: null, sleeveLeftImage: null, sleeveRightImage: null });
@@ -10619,7 +10816,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
     // intente guardar y se encuentre con el problema recién ahí sin saber
     // por qué.
     if (fallbackCount > 0) {
-      setSaveError(`${fallbackCount} de ${queue.length} colores no se pudieron subir a Storage y quedaron más pesados de lo normal — revisá tu conexión. Si al guardar da error, probá generarlos de a tandas más chicas.`);
+      setSaveError(`${fallbackCount} de ${queue.length} colores no se pudieron subir a Storage y quedaron más pesados de lo normal — revisa tu conexión. Si al guardar da error, prueba generarlos por tandas más chicas.`);
     }
   };
 
@@ -10704,7 +10901,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
       setAutoGenerating(false);
       source = { ...colorDraft, ...zones };
     }
-    if (!colorHasAnyPhoto(source)) { setColorError("Subí al menos la foto frontal de este color, o cargá una foto base arriba para generarlo solo."); return; }
+    if (!colorHasAnyPhoto(source)) { setColorError("Sube al menos la foto frontal de este color, o carga una foto base arriba para generarlo solo."); return; }
     setColorError("");
     const finalColor = source.name.trim()
       ? source
@@ -10839,7 +11036,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
     // generado los colores, y se puede reintentar (por ejemplo, sacando
     // alguno de los colores más pesados) sin tener que cargar todo de nuevo.
     if (result && result.ok === false) {
-      setSaveError(result.error || "No se pudo guardar. Revisá tu conexión y probá de nuevo.");
+      setSaveError(result.error || "No se pudo guardar. Revisa tu conexión y prueba de nuevo.");
       return;
     }
     setDraft({ ...emptyTemplateDraft, category: categories[0] || "" });
@@ -10851,7 +11048,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
     <div className="rounded-2xl p-5 flex flex-col gap-4" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
       <h4 className="font-semibold" style={{ color: "var(--bone)" }}>{draft.id ? "Editar prenda para personalizar" : "Nueva prenda para personalizar"}</h4>
       <p className="text-xs" style={{ color: "var(--slate)" }}>
-        Esta es una prenda (ej: "Camisetas", "Sudaderas con capucha") con todos los colores en los que la tenés — el cliente los va a ver juntos para elegir, como elegir un personaje, y recién ahí sube su diseño. No lleva stock porque se hace bajo pedido.
+        Esta es una prenda (ej: "Camisetas", "Sudaderas con capucha") con todos los colores en los que la tienes — el cliente los va a ver juntos para elegir, como elegir un personaje, y recién ahí sube su diseño. No lleva stock porque se hace bajo pedido.
       </p>
 
       <div>
@@ -10870,7 +11067,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
       <div>
         <label className="text-xs mb-1 block" style={{ color: "var(--bone)" }}>Categoría</label>
         <select value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} className="w-full rounded-xl p-3 text-sm" style={inputStyle}>
-          <option value="">Elegí una...</option>
+          <option value="">Elige una...</option>
           {categories.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
         <div className="flex gap-2 mt-2">
@@ -10893,7 +11090,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           {subcategorySuggestions.map((s) => <option key={s} value={s} />)}
         </datalist>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Si esta categoría tiene varios estilos (ej: en "Sudaderas": con o sin capucha), agrupalos acá. Si la dejás vacía, la prenda aparece directo dentro de la categoría.
+          Si esta categoría tiene varios estilos (ej: en "Sudaderas": con o sin capucha), agrúpalos aquí. Si la dejas vacía, la prenda aparece directo dentro de la categoría.
         </p>
       </div>
 
@@ -10903,7 +11100,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           {AUDIENCE_OPTIONS.map((a) => <option key={a} value={a}>{AUDIENCE_LABELS[a]}</option>)}
         </select>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Elegí "Unisex" si el corte es suelto y le queda bien a cualquiera (ej: la mayoría de las oversize). Si el proveedor la vende puntualmente para hombre, mujer o niños, elegí esa opción — el cliente va a poder filtrar por esto al elegir el modelo.
+          Elige "Unisex" si el corte es suelto y le queda bien a cualquiera (ej: la mayoría de las oversize). Si el proveedor la vende puntualmente para hombre, mujer o niños, elige esa opción — el cliente va a poder filtrar por esto al elegir el modelo.
         </p>
       </div>
 
@@ -10948,7 +11145,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           style={inputStyle}
         />
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Dejalo vacío para usar la tarifa fija general (Ajustes → Personalizar). Completalo solo si esta prenda en particular tiene un precio distinto (ej: por su gramaje o tela).
+          Déjalo vacío para usar la tarifa fija general (Ajustes → Personalizar). Completalo solo si esta prenda en particular tiene un precio distinto (ej: por su gramaje o tela).
         </p>
       </div>
 
@@ -10964,7 +11161,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           style={inputStyle}
         />
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Cuántos puntos suma pedir esta prenda personalizada (por unidad). Dejalo vacío para usar el puntaje general de Ajustes → Fidelización.
+          Cuántos puntos suma pedir esta prenda personalizada (por unidad). Déjalo vacío para usar el puntaje general de Ajustes → Fidelización.
         </p>
       </div>
 
@@ -11012,11 +11209,11 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
               {draft.cardImage && <button onClick={() => setDraft({ ...draft, cardImage: null })} className="kulto-btn text-xs" style={{ color: "var(--signal)" }}>Quitar</button>}
             </div>
             <p className="text-xs" style={{ color: "var(--slate)" }}>
-              {draft.cardImage ? "Esta foto se ve en la tarjeta de este modelo." : "Automática: se usa la foto del color de portada. Subí una acá si querés otra distinta."} No cambia las fotos de los colores. Recordá guardar la prenda.
+              {draft.cardImage ? "Esta foto se ve en la tarjeta de este modelo." : "Automática: se usa la foto del color de portada. Sube una aquí si quieres otra distinta."} No cambia las fotos de los colores. Recuerda guardar la prenda.
             </p>
             <label className="flex items-center gap-2 text-xs mt-3 cursor-pointer" style={{ color: "var(--bone)" }}>
               <input type="checkbox" checked={!draft.hideCardName} onChange={(e) => setDraft({ ...draft, hideCardName: !e.target.checked })} />
-              Mostrar el nombre en la tarjeta (si lo desmarcás, se ve solo la prenda)
+              Mostrar el nombre en la tarjeta (si lo desmarcas, se ve solo la prenda)
             </label>
           </div>
         </div>
@@ -11024,7 +11221,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           <CropModal
             source={cardCropSource}
             frameW={300} frameH={345} outW={1000} outH={1150} maxZoom={4}
-            title="Encuadrá la foto como se va a ver en la tarjeta: arrastrala y usá el zoom"
+            title="Encuadrá la foto como se va a ver en la tarjeta: arrástrala y usa el zoom"
             onConfirm={async (b64) => { setCardCropSource(null); const url = (await uploadDataUrlToStorage(b64)) || b64; setDraft((d) => ({ ...d, cardImage: url })); }}
             onCancel={() => setCardCropSource(null)}
           />
@@ -11033,7 +11230,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
       <div>
         <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Colores ({draft.colors.length})</p>
         <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-          Agregá uno por cada color en el que tenés esta prenda — todos van a aparecer juntos para que el cliente elija. El primero (marcado "Portada") es la foto que se muestra en la tarjeta de esta prenda al elegir el modelo — tocá la estrella para cambiarlo.
+          Agregá uno por cada color en el que tienes esta prenda — todos van a aparecer juntos para que el cliente elija. El primero (marcado "Portada") es la foto que se muestra en la tarjeta de esta prenda al elegir el modelo — toca la estrella para cambiarlo.
         </p>
         {draft.colors.length > 0 && (
           <div className="flex flex-wrap gap-2 mb-3">
@@ -11065,7 +11262,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           <div>
             <p className="text-sm font-semibold mb-1" style={{ color: "var(--sun)" }}>Foto base (generar colores automáticamente)</p>
             <p className="text-xs" style={{ color: "var(--slate)" }}>
-              Subí acá UNA sola tanda de fotos de esta prenda — lo ideal es que sea blanca o de un color bien clarito. A partir de esto, el sistema puede generar solo la foto de cualquier otro color (sin tener que fotografiar cada uno), conservando los pliegues y las sombras de la tela. Funciona mejor si primero le quitás el fondo con el botón de abajo.
+              Sube aquí UNA sola tanda de fotos de esta prenda — lo ideal es que sea blanca o de un color bien claro. A partir de esto, el sistema puede generar solo la foto de cualquier otro color (sin tener que fotografiar cada uno), conservando los pliegues y las sombras de la tela. Funciona mejor si primero le quitas el fondo con el botón de abajo.
             </p>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -11118,14 +11315,14 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           {hasBaseImages && (
             <label className="flex items-center gap-2 text-xs" style={{ color: "var(--bone)" }}>
               <input type="checkbox" checked={autoFromBase} onChange={(e) => setAutoFromBase(e.target.checked)} />
-              Generar automáticamente los colores que agregue de ahora en más (si no les subo fotos propias)
+              Generar automáticamente los colores que añada a partir de ahora (si no les subo fotos propias)
             </label>
           )}
         </div>
 
         <div className="mb-3 rounded-xl p-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
           <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-            Agregar por número de Roly: escribí todos los números de esta prenda de una (ej: "01, 47, 56, 777") y quedan esperando acá para que les subas la foto uno por uno{hasBaseImages ? ", o generalas todas de una con el botón de abajo" : ""}.
+            Añadir por número de Roly: escribe todos los números de esta prenda de una (ej: "01, 47, 56, 777") y quedan esperando aquí para que les subas la foto uno por uno{hasBaseImages ? ", o generalas todas de una con el botón de abajo" : ""}.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <input
@@ -11137,7 +11334,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
               style={inputStyle}
             />
             <button type="button" onClick={addRolyToQueue} className="kulto-btn text-xs font-semibold px-3 py-2 rounded-full" style={{ background: "var(--signal)", color: "var(--bone)" }}>
-              Agregar a la cola
+              Añadir a la cola
             </button>
           </div>
           {rolyNotFound.length > 0 && (
@@ -11177,20 +11374,20 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
                   : `Generar fotos para los ${rolyQueue.length} colores de la cola, automáticamente`}
               </button>
               <p className="text-[11px]" style={{ color: "var(--slate)" }}>
-                Esto crea los {rolyQueue.length} colores de una, usando la foto base de arriba — no hace falta tocar ninguno a mano. Dejá esta pantalla abierta mientras termina.
+                Esto crea los {rolyQueue.length} colores de una, usando la foto base de arriba — no hace falta tocar ninguno a mano. Deja esta pantalla abierta mientras termina.
               </p>
             </div>
           )}
           {rolyQueue.length > 0 && (
             <p className="text-xs mt-2" style={{ color: "var(--slate)" }}>
-              {hasBaseImages ? "O tocá uno para cargarlo abajo y subirle una foto propia." : "Tocá uno para cargarlo abajo y subirle la foto."}
+              {hasBaseImages ? "O toca uno para cargarlo abajo y subirle una foto propia." : "Toca uno para cargarlo abajo y subirle la foto."}
             </p>
           )}
         </div>
 
         <div className="rounded-2xl p-3 flex flex-col gap-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
           <p className="text-xs font-semibold" style={{ color: "var(--bone)" }}>
-            {editingColorIdx !== null ? "Editando color" : "Agregar color"}
+            {editingColorIdx !== null ? "Editando color" : "Añadir color"}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <input placeholder="Nombre o número (opcional)" value={colorDraft.name} onChange={(e) => setColorDraft({ ...colorDraft, name: e.target.value })} className="rounded-xl p-2 text-sm w-36" style={inputStyle} />
@@ -11235,7 +11432,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           {colorError && <p className="text-xs" style={{ color: "var(--signal)" }}>{colorError}</p>}
           <div className="flex flex-wrap items-center gap-2">
             <button onClick={addColor} className="kulto-btn text-xs font-semibold rounded-xl px-3 py-2" style={{ background: "var(--sun)", color: "var(--ink)" }}>
-              {editingColorIdx !== null ? "Guardar color" : "Agregar color"}
+              {editingColorIdx !== null ? "Guardar color" : "Añadir color"}
             </button>
             {editingColorIdx !== null && (
               <button onClick={cancelColorEdit} className="kulto-btn text-xs px-3 py-2" style={{ color: "var(--slate)" }}>
@@ -11250,7 +11447,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
       </div>
 
       <div>
-        <label className="text-xs mb-2 block" style={{ color: "var(--bone)" }}>Talles (opcional)</label>
+        <label className="text-xs mb-2 block" style={{ color: "var(--bone)" }}>Tallas (opcional)</label>
         <div className="flex flex-wrap gap-2 mb-2">
           {SIZE_PRESETS.map((s) => (
             <button key={s} onClick={() => toggleSize(s)} className="kulto-btn text-xs font-semibold rounded-full px-3 py-1.5" style={{ background: draft.sizes.includes(s) ? "var(--sun)" : "var(--ink-3)", color: draft.sizes.includes(s) ? "var(--ink)" : "var(--bone)" }}>
@@ -11264,7 +11461,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           ))}
         </div>
         <div className="flex gap-2">
-          <input value={customSize} onChange={(e) => setCustomSize(e.target.value)} placeholder="Otro talle" className="flex-1 rounded-xl p-2 text-xs" style={inputStyle} />
+          <input value={customSize} onChange={(e) => setCustomSize(e.target.value)} placeholder="Otra talla" className="flex-1 rounded-xl p-2 text-xs" style={inputStyle} />
           <button onClick={addCustomSize} className="kulto-btn text-xs font-semibold rounded-xl px-3" style={{ background: "var(--ink-3)", color: "var(--bone)" }}>Añadir</button>
         </div>
         <WomanSizesPicker sizes={draft.sizes} onChange={(next) => setDraft((d) => ({ ...d, sizes: next }))} inputStyle={inputStyle} colors={draft.colors || []} womanColors={draft.womanColors || []} onChangeWomanColors={(kc) => setDraft((d) => ({ ...d, womanColors: kc }))} />
@@ -11273,9 +11470,9 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
 
       {draft.sizes.length > 0 && (
         <div>
-          <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Guía de talles (opcional)</p>
+          <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Guía de tallas (opcional)</p>
           <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-            El cliente la ve al elegir el talle en "Personalizar" — cargarla ayuda a evitar devoluciones o quejas por el talle equivocado. Dejalo vacío si no querés mostrar guía en esta prenda.
+            El cliente la ve al elegir el talla en "Personalizar" — cargarla ayuda a evitar devoluciones o quejas por el talla equivocado. Déjalo vacío si no quieres mostrar guía en esta prenda.
           </p>
           {draft.sizes.map((s) => {
             const row = draft.sizeGuide?.find((g) => g.size === s);
@@ -11301,11 +11498,11 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           })}
           <div className="mt-3">
             <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-              ¿Preferís mostrar una foto con las medidas (por ejemplo, la tabla de talles del fabricante) en vez de escribirlas a mano? Subila acá — se muestra junto con (o en lugar de) la tabla de arriba.
+              ¿Prefieres mostrar una foto con las medidas (por ejemplo, la tabla de tallas del fabricante) en vez de escribirlas a mano? Súbela aquí — se muestra junto con (o en lugar de) la tabla de arriba.
             </p>
             <div className="flex items-center gap-3">
               {draft.sizeGuideImage && (
-                <img src={draft.sizeGuideImage} alt="Guía de talles" className="w-20 h-20 object-cover rounded-xl" style={{ border: "1px solid var(--line)" }} />
+                <img src={draft.sizeGuideImage} alt="Guía de tallas" className="w-20 h-20 object-cover rounded-xl" style={{ border: "1px solid var(--line)" }} />
               )}
               <label className="kulto-btn text-xs font-semibold rounded-xl px-3 py-2 cursor-pointer" style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}>
                 {draft.sizeGuideImage ? "Cambiar imagen" : "Subir imagen"}
@@ -11451,7 +11648,7 @@ function AdminPhotoInbox({ inbox, draftProducts, categories, groups = [], onAddF
       <div className="flex items-center justify-between gap-3">
         <div>
           <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Subida masiva de fotos</h4>
-          <p className="text-xs" style={{ color: "var(--slate)" }}>Subí todos tus mockups de una vez. Después elegís, foto por foto (o varias juntas), a qué producto van.</p>
+          <p className="text-xs" style={{ color: "var(--slate)" }}>Sube todos tus mockups de una vez. Después eliges, foto por foto (o varias juntas), a qué producto van.</p>
         </div>
         <label className="kulto-btn shrink-0 text-xs font-semibold rounded-xl px-3 py-2 flex items-center gap-1" style={{ background: "var(--signal)", color: "var(--bone)" }}>
           <Upload size={14} /> Subir fotos
@@ -11485,7 +11682,7 @@ function AdminPhotoInbox({ inbox, draftProducts, categories, groups = [], onAddF
             </div>
           </div>
           <p className="text-[11px]" style={{ color: "var(--slate)" }}>
-            Tip: arrastrá el mouse sobre las fotos para marcar varias de una, o mantené Shift al hacer click para marcar todo un rango.
+            Tip: arrastra el mouse sobre las fotos para marcar varias de una, o mantené Shift al hacer click para marcar todo un rango.
           </p>
           <div className="flex flex-wrap gap-2 select-none" onMouseDown={onGridMouseDown}>
             {inbox.map((item, idx) => (
@@ -11536,7 +11733,7 @@ function AdminPhotoInbox({ inbox, draftProducts, categories, groups = [], onAddF
                     className="kulto-btn flex-1 text-xs font-semibold rounded-xl py-2.5"
                     style={{ background: "var(--ink-2)", color: "var(--bone)", opacity: draftProducts.length ? 1 : 0.5 }}
                   >
-                    Agregar a producto existente
+                    Añadir a producto existente
                   </button>
                   <button
                     onClick={() => {
@@ -11579,12 +11776,12 @@ function AdminPhotoInbox({ inbox, draftProducts, categories, groups = [], onAddF
               {mode === "existing" && (
                 <div className="flex flex-col gap-2">
                   <select value={existingId} onChange={(e) => setExistingId(e.target.value)} className="rounded-lg p-2.5 text-sm" style={inputStyle}>
-                    <option value="">Elegí el producto</option>
+                    <option value="">Elige el producto</option>
                     {draftProducts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                   </select>
                   <div className="flex gap-2">
                     <button disabled={busy} onClick={confirmExisting} className="kulto-btn flex-1 text-xs font-semibold rounded-xl py-2.5" style={{ background: "var(--signal)", color: "var(--bone)" }}>
-                      Agregar {selected.length} foto{selected.length === 1 ? "" : "s"}
+                      Añadir {selected.length} foto{selected.length === 1 ? "" : "s"}
                     </button>
                     <button onClick={reset} className="kulto-btn text-xs px-3" style={{ color: "var(--slate)" }}>Cancelar</button>
                   </div>
@@ -11600,7 +11797,7 @@ function AdminPhotoInbox({ inbox, draftProducts, categories, groups = [], onAddF
 
 // Carga rápida para cuando hay muchos diseños distintos para subir (ej: más
 // de 1000) y cada foto es un producto propio, no varias fotos de la misma
-// prenda — a diferencia de "Subida masiva de fotos" de arriba, acá NO hace
+// prenda — a diferencia de "Subida masiva de fotos" de arriba, aquí NO hace
 // falta escribir un nombre por cada uno: se elige una categoría y un precio
 // una sola vez para toda la tanda, se suben todas las fotos juntas (o una
 // carpeta entera), y cada una se convierte en un producto propio con nombre
@@ -11619,7 +11816,7 @@ function AdminBulkProductUpload({ categories, groups = [], allProducts = [], onS
   const [baseName, setBaseName] = useState("");
   // Cómo se nombra cada producto creado: "auto" = nombre base/subcategoría/
   // grupo/categoría + número (como siempre); "filename" = el nombre del
-  // archivo tal cual está en la computadora del admin, sin la extensión.
+  // archivo tal cual está en la ordenador del admin, sin la extensión.
   const [namingMode, setNamingMode] = useState("auto");
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("0");
@@ -11642,7 +11839,7 @@ function AdminBulkProductUpload({ categories, groups = [], allProducts = [], onS
     setTotal(files.length);
     const name = baseName.trim() || subcategory.trim() || group || category;
     // Cada producto de esta tanda necesita su propio código (sku) — vamos
-    // sumando los que ya creamos acá mismo a la lista de "usados", porque
+    // sumando los que ya creamos aquí mismo a la lista de "usados", porque
     // todos comparten el mismo nombre base (ej: "Camisetas_01", "_02"...).
     let knownProducts = allProducts;
     let n = 0;
@@ -11711,7 +11908,7 @@ function AdminBulkProductUpload({ categories, groups = [], allProducts = [], onS
       <div>
         <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Carga rápida de muchos diseños</h4>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Para cuando tenés un montón de diseños distintos (cada foto es una prenda propia, no varias fotos de la misma). Elegí la categoría y el precio una sola vez, subí todas las fotos juntas (o una carpeta entera) y cada una se crea sola como un producto — sin que tengas que escribirle un nombre a cada una.
+          Para cuando tienes un montón de diseños distintos (cada foto es una prenda propia, no varias fotos de la misma). Elige la categoría y el precio una sola vez, sube todas las fotos juntas (o una carpeta entera) y cada una se crea sola como un producto — sin que tengas que escribirle un nombre a cada una.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -11722,7 +11919,7 @@ function AdminBulkProductUpload({ categories, groups = [], allProducts = [], onS
           </select>
         )}
         <select value={category} onChange={(e) => setCategory(e.target.value)} className="rounded-xl p-2.5 text-sm flex-1 min-w-[140px]" style={inputStyle}>
-          <option value="">Elegí la prenda (categoría)…</option>
+          <option value="">Elige la prenda (categoría)…</option>
           {categories.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
         <input
@@ -11746,11 +11943,11 @@ function AdminBulkProductUpload({ categories, groups = [], allProducts = [], onS
           </label>
           <label className="flex items-center gap-2">
             <input type="radio" name="bulkNamingMode" checked={namingMode === "filename"} onChange={() => setNamingMode("filename")} />
-            El nombre del archivo, tal como está en tu computadora
+            El nombre del archivo, tal como está en tu ordenador
           </label>
         </div>
         <input
-          placeholder="Nombre base (opcional — si lo dejás vacío usa la subcategoría, el grupo o la categoría)"
+          placeholder="Nombre base (opcional — si lo dejas vacío usa la subcategoría, el grupo o la categoría)"
           value={baseName}
           onChange={(e) => setBaseName(e.target.value)}
           disabled={namingMode === "filename"}
@@ -11762,7 +11959,7 @@ function AdminBulkProductUpload({ categories, groups = [], allProducts = [], onS
         <input placeholder="Precio (para todas)" type="number" value={price} onChange={(e) => setPrice(e.target.value)} className="rounded-xl p-2.5 text-sm flex-1 min-w-[140px]" style={inputStyle} />
         <input placeholder="Stock (para todas, opcional)" type="number" value={stock} onChange={(e) => setStock(e.target.value)} className="rounded-xl p-2.5 text-sm flex-1 min-w-[140px]" style={inputStyle} />
       </div>
-      {!ready && <p className="text-xs" style={{ color: "var(--signal)" }}>Elegí categoría y precio antes de subir las fotos.</p>}
+      {!ready && <p className="text-xs" style={{ color: "var(--signal)" }}>Elige categoría y precio antes de subir las fotos.</p>}
       <div className="flex flex-wrap items-center gap-2">
         <label className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full cursor-pointer flex items-center gap-2 shrink-0" style={{ background: !ready || uploading ? "var(--ink-3)" : "var(--signal)", color: "var(--bone)", opacity: !ready ? 0.6 : 1 }}>
           {uploading ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} {uploading ? `Subiendo… (${done}/${total})` : "Subir fotos"}
@@ -11944,7 +12141,7 @@ function AdminCustomers({ customers, onAdjustPoints, loyaltyThreshold, isOwner, 
 
   const startEditInfo = (c) => { setEditingInfoFor(c.email); setInfoDraft({ name: c.name || "", email: c.email }); setInfoError(""); };
   const saveInfo = async (oldEmail) => {
-    if (!infoDraft.email.trim() || !isValidEmail(infoDraft.email.trim())) { setInfoError("Ingresá un email válido."); return; }
+    if (!infoDraft.email.trim() || !isValidEmail(infoDraft.email.trim())) { setInfoError("Introduce un correo válido."); return; }
     const result = await onUpdateCustomerInfo(oldEmail, { name: infoDraft.name, email: infoDraft.email });
     if (!result.ok) { setInfoError(result.error || "No se pudo guardar."); return; }
     setEditingInfoFor(null);
@@ -11953,7 +12150,7 @@ function AdminCustomers({ customers, onAdjustPoints, loyaltyThreshold, isOwner, 
   const createCustomer = async () => {
     setCreateError("");
     setCreatedEmail("");
-    if (!newEmail.trim() || !isValidEmail(newEmail.trim())) { setCreateError("Ingresá un email válido."); return; }
+    if (!newEmail.trim() || !isValidEmail(newEmail.trim())) { setCreateError("Introduce un correo válido."); return; }
     setCreating(true);
     const result = await onCreateCustomer({ name: newName, email: newEmail });
     setCreating(false);
@@ -11990,7 +12187,7 @@ function AdminCustomers({ customers, onAdjustPoints, loyaltyThreshold, isOwner, 
   };
 
   const deleteCustomer = (c) => {
-    if (window.confirm(`¿Estás seguro que querés eliminar la cuenta de "${c.name || c.email}"? Esta acción no se puede deshacer.`)) {
+    if (window.confirm(`¿Estás seguro que quieres eliminar la cuenta de "${c.name || c.email}"? Esta acción no se puede deshacer.`)) {
       onDeleteCustomer(c.email);
     }
   };
@@ -11999,8 +12196,8 @@ function AdminCustomers({ customers, onAdjustPoints, loyaltyThreshold, isOwner, 
     <div>
       <p className="text-sm font-semibold mb-1" style={{ color: "var(--bone)" }}>Clientes registrados ({customers.length})</p>
       <p className="text-xs mb-4" style={{ color: "var(--slate)" }}>
-        Acá ves a quién le queda descuento de bienvenida sin usar y cuántos puntos tiene cada uno. Podés ajustar los puntos a mano — por ejemplo, al entregar la recompensa cuando alguien llega al umbral{loyaltyThreshold ? ` (cada ${loyaltyThreshold} puntos)` : ""}.
-        {isOwner && " También podés convertir una cuenta en \"admin con permisos limitados\", eligiendo exactamente a qué secciones del panel puede entrar."}
+        Aquí ves a quién le queda descuento de bienvenida sin usar y cuántos puntos tiene cada uno. Puedes ajustar los puntos a mano — por ejemplo, al entregar la recompensa cuando alguien llega al umbral{loyaltyThreshold ? ` (cada ${loyaltyThreshold} puntos)` : ""}.
+        {isOwner && " También puedes convertir una cuenta en \"admin con permisos limitados\", eligiendo exactamente a qué secciones del panel puede entrar."}
       </p>
 
       <div className="rounded-2xl p-4 mb-4 flex flex-col gap-3" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
@@ -12251,7 +12448,7 @@ function AdminOrders({ orders, settings, onSetPaymentStatus, onSetLocalStatus, o
             </>
           ) : (
             <>
-              <span className="text-xs" style={{ color: "var(--bone)" }}>Para confirmar esta eliminación irreversible, escribí BORRAR {selectedInView.length}:</span>
+              <span className="text-xs" style={{ color: "var(--bone)" }}>Para confirmar esta eliminación irreversible, escribe BORRAR {selectedInView.length}:</span>
               <input
                 type="text"
                 autoComplete="off"
@@ -12367,10 +12564,10 @@ function AdminOrders({ orders, settings, onSetPaymentStatus, onSetLocalStatus, o
                 {o.payment && (
                   <div className="mt-1 rounded-xl p-3 flex flex-wrap items-center gap-2" style={{ background: "var(--ink-3)", border: `1px solid ${o.paymentStatus === "pagado" || o.paymentStatus === "sena" ? "var(--sun)" : "var(--line)"}` }}>
                     <p className="text-xs flex-1 min-w-[200px]" style={{ color: "var(--slate)" }}>
-                      <b style={{ color: "var(--bone)" }}>Pago:</b> seña {o.payment.percent}% = {formatPrice(o.payment.amount)} · concepto <b style={{ color: "var(--sun)" }}>{o.id}</b>
+                      <b style={{ color: "var(--bone)" }}>Pago:</b> señal {o.payment.percent}% = {formatPrice(o.payment.amount)} · concepto <b style={{ color: "var(--sun)" }}>{o.id}</b>
                       {o.payment.immediate ? " · fuera de la zona local: tiene que pagar ya por Bizum o transferencia" : ""}
                     </p>
-                    {[["pendiente", "Sin pagar"], ["sena", "Seña recibida"], ["pagado", "Pagado completo"]].map(([k, l]) => (
+                    {[["pendiente", "Sin pagar"], ["sena", "Señal recibida"], ["pagado", "Pagado completo"]].map(([k, l]) => (
                       <button
                         key={k}
                         onClick={() => onSetPaymentStatus && onSetPaymentStatus(o, k)}
@@ -12384,7 +12581,7 @@ function AdminOrders({ orders, settings, onSetPaymentStatus, onSetLocalStatus, o
                 )}
                 {isLocalOrder(o, settings) && (
                   <div className="mt-1 rounded-xl p-3 flex flex-col gap-1" style={{ background: "var(--ink-3)", border: "1px solid var(--line)" }}>
-                    <p className="text-xs font-semibold" style={{ color: "var(--bone)" }}>Entrega personal — tocá una etapa para confirmarla (el cliente la ve al instante en "Mi pedido")</p>
+                    <p className="text-xs font-semibold" style={{ color: "var(--bone)" }}>Entrega personal — toca una etapa para confirmarla (el cliente la ve al instante en "Mi pedido")</p>
                     <LocalOrderProgress order={o} onSelect={(key) => onSetLocalStatus(o, key)} />
                   </div>
                 )}
@@ -12563,7 +12760,7 @@ function AdminSalesPanel({ products, orders, settings, onSaveSettings }) {
           <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>"En tendencia" automático</p>
         </div>
         <p className="text-xs mb-3" style={{ color: "var(--slate)" }}>
-          Combina ventas (lo que más pesa) y vistas de cada prenda para armar la sección "Tendencia" del inicio, sin que tengas que estar tildando manualmente — se suma a lo que ya marcás a mano en cada producto, nunca lo reemplaza.
+          Combina ventas (lo que más pesa) y vistas de cada prenda para armar la sección "Tendencia" del inicio, sin que tengas que estar marcando manualmente — se suma a lo que ya marcas a mano en cada producto, nunca lo reemplaza.
         </p>
         <div className="flex flex-wrap items-center gap-3 mb-2">
           <label className="kulto-btn flex items-center gap-2 text-sm" style={{ color: "var(--bone)" }}>
@@ -12591,7 +12788,7 @@ function AdminSalesPanel({ products, orders, settings, onSaveSettings }) {
           <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>"Más vendidos" automático</p>
         </div>
         <p className="text-xs mb-3" style={{ color: "var(--slate)" }}>
-          Arma solo la sección "Más vendido" del inicio con las prendas que más se vendieron (cuenta solo ventas reales, no vistas) — se suma a lo que ya marcás a mano en cada producto, nunca lo reemplaza. Un mismo diseño en varias prendas cuenta junto.
+          Arma solo la sección "Más vendido" del inicio con las prendas que más se vendieron (cuenta solo ventas reales, no vistas) — se suma a lo que ya marcas a mano en cada producto, nunca lo reemplaza. Un mismo diseño en varias prendas cuenta junto.
         </p>
         <div className="flex flex-wrap items-center gap-3 mb-2">
           <label className="kulto-btn flex items-center gap-2 text-sm" style={{ color: "var(--bone)" }}>
@@ -12737,7 +12934,7 @@ async function readZipEntries(file) {
         if (method === 8 && typeof DecompressionStream !== "undefined") {
           return new Response(raw.stream().pipeThrough(new DecompressionStream("deflate-raw"))).blob();
         }
-        throw new Error("El zip está comprimido de una forma que no puedo leer. Usá el archivo tal cual lo descargaste.");
+        throw new Error("El zip está comprimido de una forma que no puedo leer. Usa el archivo tal cual lo descargaste.");
       },
     });
     q += 46 + nlen + xlen + clen;
@@ -12856,7 +13053,7 @@ function AdminBackupPanel() {
         msg: `Listo: se descargó "kulto-copia-${day}.zip" (${mb} MB) con ${rows.length} datos y ${entries.length} fotos.` + (failed.length ? ` Atención: ${failed.length} foto(s) no se pudieron bajar (${failed.slice(0, 3).join(", ")}${failed.length > 3 ? "…" : ""}). Repetí la copia para reintentar.` : " Guardalo en un lugar seguro (Google Drive, disco externo)."),
       });
     } catch (e) {
-      setResult({ ok: false, msg: "No se pudo completar la copia: " + (e?.message || "error desconocido") + ". Podés volver a intentarlo." });
+      setResult({ ok: false, msg: "No se pudo completar la copia: " + (e?.message || "error desconocido") + ". Puedes volver a intentarlo." });
     } finally {
       setBusy(false); setStatus("");
     }
@@ -12915,7 +13112,7 @@ function AdminBackupPanel() {
       });
       setResult({
         ok: !photoFail.length && !rowFail.length,
-        msg: `Restaurado: ${doneRows} de ${prepared.length} datos y ${photos.length - photoFail.length} de ${photos.length} fotos.` + (rowFail.length || photoFail.length ? ` No se pudieron restaurar ${rowFail.length} dato(s) y ${photoFail.length} foto(s) — repetí la restauración.` : " Recargá la web (Ctrl+F5) para verlo. Después tocá \"Optimizar fotos ahora\" para volver a crear las miniaturas."),
+        msg: `Restaurado: ${doneRows} de ${prepared.length} datos y ${photos.length - photoFail.length} de ${photos.length} fotos.` + (rowFail.length || photoFail.length ? ` No se pudieron restaurar ${rowFail.length} dato(s) y ${photoFail.length} foto(s) — repite la restauración.` : " Recargá la web (Ctrl+F5) para verlo. Después toca \"Optimizar fotos ahora\" para volver a crear las miniaturas."),
       });
     } catch (e) {
       setResult({ ok: false, msg: "No se pudo restaurar: " + (e?.message || "error desconocido") });
@@ -12932,7 +13129,7 @@ function AdminBackupPanel() {
         <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>Copia de seguridad de toda la web</p>
       </div>
       <p className="text-xs" style={{ color: "var(--slate)" }}>
-        Descarga un solo archivo (.zip) con todo lo que tenés cargado, tal cual está ahora: productos, grupos, carpetas, colores, categorías, diseños, pedidos, clientes, reseñas, ajustes y todas las fotos. Si algún día se borra algo, lo restaurás desde ese mismo archivo. Hacela cada tanto (por ejemplo, una vez por semana o después de subir mucho contenido) y guardá el archivo fuera de la web: en Google Drive o un disco. Dejá esta pantalla abierta hasta que termine. Ojo: el archivo incluye datos de tus clientes, no lo compartas.
+        Descarga un solo archivo (.zip) con todo lo que tienes cargado, tal cual está ahora: productos, grupos, carpetas, colores, categorías, diseños, pedidos, clientes, reseñas, ajustes y todas las fotos. Si algún día se borra algo, lo restaurás desde ese mismo archivo. Hacela cada tanto (por ejemplo, una vez por semana o después de subir mucho contenido) y guarda el archivo fuera de la web: en Google Drive o un disco. Deja esta pantalla abierta hasta que termine. Ojo: el archivo incluye datos de tus clientes, no lo compartas.
       </p>
       <div className="flex flex-wrap gap-2">
         <button
@@ -13026,7 +13223,7 @@ function AdminImageOptimizer() {
       await Promise.all([worker(), worker(), worker(), worker()]);
       setResult({ ok: true, msg: `Listo: ${created} miniaturas nuevas, ${already} ya existían${failed ? `, ${failed} no se pudieron crear` : ""}. Recargá la web (Ctrl+F5) para ver la diferencia.` });
     } catch (e) {
-      setResult({ ok: false, msg: "Algo falló: " + (e?.message || "error desconocido") + ". Podés volver a tocar el botón, retoma donde quedó." });
+      setResult({ ok: false, msg: "Algo falló: " + (e?.message || "error desconocido") + ". Puedes volver a tocar el botón, retoma donde quedó." });
     } finally {
       setRunning(false);
       setStatus("");
@@ -13040,7 +13237,7 @@ function AdminImageOptimizer() {
         <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>Velocidad de la web — optimizar fotos</p>
       </div>
       <p className="text-xs" style={{ color: "var(--slate)" }}>
-        Las tarjetas del catálogo pasan a cargar una miniatura liviana (los PNG con fondo transparente conservan su transparencia) y la foto original completa solo se descarga al abrir el producto. Las fotos que subas de ahora en más ya generan su miniatura solas. Este botón hace lo mismo con las fotos que ya tenés cargadas. No borra ni cambia ninguna foto original. Puede tardar unos minutos: dejá esta pantalla abierta hasta que termine. Se puede repetir sin problema.
+        Las tarjetas del catálogo pasan a cargar una miniatura ligera (los PNG con fondo transparente conservan su transparencia) y la foto original completa solo se descarga al abrir el producto. Las fotos que subas de ahora en más ya generan su miniatura solas. Este botón hace lo mismo con las fotos que ya tienes cargadas. No borra ni cambia ninguna foto original. Puede tardar unos minutos: deja esta pantalla abierta hasta que termine. Se puede repetir sin problema.
       </p>
       <button
         type="button"
@@ -13070,7 +13267,7 @@ function AdminImageOptimizer() {
 // no lo permite, por seguridad, ni siquiera para el dueño de la cuenta) —
 // pero Looker Studio (otra herramienta gratis de Google, que lee los mismos
 // datos de Analytics) sí permite insertar un reporte así, con gráficos
-// reales que se actualizan solos. Acá el admin pega el link de ESE reporte
+// reales que se actualizan solos. Aquí el admin pega el link de ESE reporte
 // una sola vez y después lo ve directo en esta pestaña, sin entrar a Google.
 function AdminAnalyticsPanel({ settings, onSaveSettings }) {
   const [urlDraft, setUrlDraft] = useState(settings?.analyticsEmbedUrl || "");
@@ -13114,14 +13311,14 @@ function AdminAnalyticsPanel({ settings, onSaveSettings }) {
         <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>Estadísticas (Google Analytics / Looker Studio)</p>
       </div>
       <p className="text-xs" style={{ color: "var(--slate)" }}>
-        Google no deja mostrar Analytics directamente dentro de otra página. La forma de tener tus estadísticas acá, sin entrar a Google cada vez, es crear un reporte gratis en Looker Studio (conectado a tu misma cuenta de Analytics) y pegar acá el link para "insertar" ese reporte:
+        Google no deja mostrar Analytics directamente dentro de otra página. La forma de tener tus estadísticas aquí, sin entrar a Google cada vez, es crear un reporte gratis en Looker Studio (conectado a tu misma cuenta de Analytics) y pegar aquí el link para "insertar" ese reporte:
       </p>
       <ol className="text-xs flex flex-col gap-1.5 list-decimal pl-4" style={{ color: "var(--slate)" }}>
-        <li>Entrá a <span style={{ color: "var(--bone)" }}>lookerstudio.google.com</span> con el mismo Gmail de Analytics y creá un "Informe en blanco".</li>
-        <li>Como fuente de datos, elegí el conector "Google Analytics" y seleccioná tu propiedad de Kulto.</li>
-        <li>Agregá los gráficos que quieras ver (Looker Studio trae plantillas ya armadas con un clic, si no querés armarlo a mano).</li>
+        <li>Entrá a <span style={{ color: "var(--bone)" }}>lookerstudio.google.com</span> con el mismo Gmail de Analytics y crea un "Informe en blanco".</li>
+        <li>Como fuente de datos, elige el conector "Google Analytics" y selecciona tu propiedad de Kulto.</li>
+        <li>Agregá los gráficos que quieras ver (Looker Studio trae plantillas ya armadas con un clic, si no quieres armarlo a mano).</li>
         <li>Arriba a la derecha, "Compartir" → "Insertar informe" → activalo y copiá el link que te da (empieza con lookerstudio.google.com/embed/...).</li>
-        <li>Pegá ese link acá abajo y guardá.</li>
+        <li>Pegá ese link aquí abajo y guarda.</li>
       </ol>
       <input
         placeholder="https://lookerstudio.google.com/embed/reporting/..."
@@ -13201,7 +13398,7 @@ function AdminFabricPanel({ products, settings, onSave, categories = [] }) {
       {open && (
         <div className="mt-4 flex flex-col gap-3">
           <p className="text-xs" style={{ color: "var(--slate)" }}>
-            Una tela por categoría: todos los productos de esa categoría la usan (incluidos sus estilos y carpetas, como Beagle u Oversize dentro de Camisetas). Un mismo diseño vendido en otra prenda es otro producto con su propia categoría, así que toma la tela de esa prenda. Si un producto necesita una tela distinta, la escribís en el producto mismo y esa gana.
+            Una tela por categoría: todos los productos de esa categoría la usan (incluidos sus estilos y carpetas, como Beagle u Oversize dentro de Camisetas). Un mismo diseño vendido en otra prenda es otro producto con su propia categoría, así que toma la tela de esa prenda. Si un producto necesita una tela distinta, la escribes en el producto mismo y esa gana.
           </p>
           {rows.map((r) => {
             const value = drafts[r.key] !== undefined ? drafts[r.key] : (map[r.key] || "");
@@ -13223,8 +13420,8 @@ function AdminFabricPanel({ products, settings, onSave, categories = [] }) {
                 />
                 {!r.sub && (
                   <div className="flex gap-2 mt-2 pl-5">
-                    <input value={newType[r.cat] || ""} onChange={(e) => setNewType((x) => ({ ...x, [r.cat]: e.target.value }))} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addType(r.cat); } }} placeholder={`+ Agregar tipo de ${r.cat.toLowerCase()} (ej: Joana)`} className="flex-1 rounded-xl p-2 text-xs" style={inputStyle} />
-                    <button type="button" onClick={() => addType(r.cat)} className="kulto-btn text-xs font-semibold rounded-xl px-3" style={{ background: "var(--sun)", color: "var(--ink)" }}>Agregar</button>
+                    <input value={newType[r.cat] || ""} onChange={(e) => setNewType((x) => ({ ...x, [r.cat]: e.target.value }))} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addType(r.cat); } }} placeholder={`+ Añadir tipo de ${r.cat.toLowerCase()} (ej: Joana)`} className="flex-1 rounded-xl p-2 text-xs" style={inputStyle} />
+                    <button type="button" onClick={() => addType(r.cat)} className="kulto-btn text-xs font-semibold rounded-xl px-3" style={{ background: "var(--sun)", color: "var(--ink)" }}>Añadir</button>
                   </div>
                 )}
               </div>
@@ -13262,7 +13459,7 @@ function AdminCostsPanel({ templates = [], settings }) {
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(async () => {
       const ok = await storageSet(COSTS_KEY, JSON.stringify(next), true);
-      setSaved(ok ? "Guardado ✓" : "No se pudo guardar. Revisá tu conexión.");
+      setSaved(ok ? "Guardado ✓" : "No se pudo guardar. Revisa tu conexión.");
     }, 600);
   };
   const setItem = (id, patch) => persist({ ...state, items: state.items.map((it) => (it.id === id ? { ...it, ...patch } : it)) });
@@ -13340,7 +13537,7 @@ function AdminCostsPanel({ templates = [], settings }) {
             <input type="checkbox" checked={state.sellWithVat} onChange={(e) => persist({ ...state, sellWithVat: e.target.checked })} />
             Mis precios de venta ya incluyen IVA
           </label>
-          <label className="flex items-center gap-2 cursor-pointer" title="Si podés descontar el IVA que pagás en tus compras, el costo real es sin IVA.">
+          <label className="flex items-center gap-2 cursor-pointer" title="Si puedes descontar el IVA que pagás en tus compras, el costo real es sin IVA.">
             <input type="checkbox" checked={state.deduct} onChange={(e) => persist({ ...state, deduct: e.target.checked })} />
             Por defecto, descuento el IVA de mis compras (se puede cambiar en cada fila)
           </label>
@@ -13359,20 +13556,20 @@ function AdminCostsPanel({ templates = [], settings }) {
 
       <div className="flex flex-wrap items-center gap-2">
         <button onClick={addItem} className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full flex items-center gap-2" style={{ background: "var(--signal)", color: "var(--bone)" }}>
-          <Plus size={16} /> Agregar producto
+          <Plus size={16} /> Añadir producto
         </button>
         <input placeholder="Buscar en mi lista…" value={query} onChange={(e) => setQuery(e.target.value)} className="rounded-xl p-2.5 text-sm flex-1 min-w-[160px]" style={inputStyle} />
       </div>
 
       <datalist id="kulto-costs-names">{tplOptions.map((o) => <option key={o.label} value={o.label}>{o.price != null ? `${eur(o.price)} en tu tienda` : ""}</option>)}</datalist>
-      {state.items.length === 0 && <p className="text-sm text-center py-8" style={{ color: "var(--slate)" }}>Todavía no anotaste nada. Tocá "Agregar producto".</p>}
+      {state.items.length === 0 && <p className="text-sm text-center py-8" style={{ color: "var(--slate)" }}>Todavía no anotaste nada. Toca "Añadir producto".</p>}
       {shown.map((it) => {
         const c = calc(it);
         const good = c.profit >= 0;
         return (
           <div key={it.id} className="rounded-2xl p-4 flex flex-col gap-3" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
             <div className="flex items-center gap-2">
-              <input list="kulto-costs-names" placeholder="Producto (elegí una prenda de Personalizar o escribí la tuya)" value={it.name} onChange={(e) => pickName(it.id, e.target.value)} className="rounded-xl p-2.5 text-sm flex-1 min-w-0" style={inputStyle} />
+              <input list="kulto-costs-names" placeholder="Producto (elige una prenda de Personalizar o escribe la tuya)" value={it.name} onChange={(e) => pickName(it.id, e.target.value)} className="rounded-xl p-2.5 text-sm flex-1 min-w-0" style={inputStyle} />
               <button onClick={() => removeItem(it.id)} className="kulto-btn p-2 rounded-full shrink-0" style={{ color: "var(--signal)" }} aria-label="Borrar fila"><Trash2 size={16} /></button>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -13486,7 +13683,7 @@ function AdminRestockPanel({ products, onQuickRestock, settings, onSaveSettings 
         <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>Prendas que conviene comprar o encargar</p>
       </div>
       <p className="text-xs -mt-2" style={{ color: "var(--slate)" }}>
-        Como trabajás bajo pedido, acá ves qué prendas están sin stock o con poco, y cuántos clientes están esperando que vuelvan — para saber qué encargarle al proveedor antes de que te lo pidan.
+        Como trabajás bajo pedido, aquí ves qué prendas están sin stock o con poco, y cuántos clientes están esperando que vuelvan — para saber qué encargarle al proveedor antes de que te lo pidan.
       </p>
 
       <div className="flex items-center gap-2 rounded-xl p-3" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
@@ -13551,7 +13748,7 @@ function AdminRestockPanel({ products, onQuickRestock, settings, onSaveSettings 
             );
           })}
           <p className="text-xs" style={{ color: "var(--slate)" }}>
-            Sumar stock acá lo hace directo, sin pasar por "Publicar cambios" — si el stock pasa de 0 para arriba, se les avisa por mail automáticamente a los clientes que pidieron que les notifiquen.
+            Sumar stock aquí lo hace directo, sin pasar por "Publicar cambios" — si el stock pasa de 0 para arriba, se les avisa por mail automáticamente a los clientes que pidieron que les notifiquen.
           </p>
         </div>
       )}
@@ -13588,7 +13785,7 @@ function AdminHomeCategoryCovers({ settings, products, onSave }) {
   const [mediaBusy,setMediaBusy] = useState(false);
   const uploadPreview = async (file,target) => {
     if(!file)return;
-    if(!["image/jpeg","image/png","image/webp"].includes(file.type)){setMessage("Elegí JPG, PNG o WebP.");return;}
+    if(!["image/jpeg","image/png","image/webp"].includes(file.type)){setMessage("Elige JPG, PNG o WebP.");return;}
     setMediaBusy(true);setMessage("");
     try{
       const data=await new Promise(resolve=>fileToBase64(file,resolve,1900,.9,"image/jpeg"));
@@ -13628,7 +13825,7 @@ function AdminHomeCategoryCovers({ settings, products, onSave }) {
   };
   const upload = async (id, file) => {
     if (!file) return;
-    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) { setMessage("Subí una imagen JPG, PNG o WebP."); return; }
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) { setMessage("Sube una imagen JPG, PNG o WebP."); return; }
     setBusy(id); setMessage("");
     try {
       const b64 = await new Promise(resolve => fileToBase64(file, resolve, 1400, 0.86, "image/jpeg"));
@@ -13653,7 +13850,7 @@ function AdminHomeCategoryCovers({ settings, products, onSave }) {
     <section className="space-y-5">
       <div>
         <h2 className="kulto-display text-2xl" style={{color:"var(--bone)"}}>Diseño del Inicio</h2>
-        <p className="text-sm mt-2" style={{color:"var(--slate)"}}>Elegí una imagen independiente para cada recuadro de «Explora KULTO». No hace falta cambiar las fotos de tus productos y las categorías originales se conservan.</p>
+        <p className="text-sm mt-2" style={{color:"var(--slate)"}}>Elige una imagen independiente para cada recuadro de «Explora KULTO». No hace falta cambiar las fotos de tus productos y las categorías originales se conservan.</p>
       </div>
       <div className="rounded-2xl p-5 space-y-3" style={{background:"var(--ink-2)",border:"1px solid var(--line)"}}>
         <h3 className="font-semibold">Imagen principal — vista previa antes de guardar</h3>
@@ -13667,7 +13864,7 @@ function AdminHomeCategoryCovers({ settings, products, onSave }) {
         <h3 className="font-semibold mt-5">Fondo de «Tu idea. Tu prenda.»</h3>
         <p className="text-xs" style={{color:"var(--slate)"}}>Sin imagen se mantiene exactamente el fondo oscuro actual.</p>
         <label className="block cursor-pointer p-3 text-center rounded-xl text-sm" style={{border:"1px dashed var(--line)"}}>Elegir imagen de fondo<input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp" disabled={mediaBusy} onChange={e=>{uploadPreview(e.target.files?.[0],"custom");e.target.value="";}}/></label>
-        <div className="rounded-xl p-7" style={{background:customDraft?`linear-gradient(90deg,rgba(12,12,14,.83),rgba(12,12,14,.6)),url("${customDraft}") center/cover`:"#252525",color:"white"}}><small>HECHO A TU MANERA</small><h3 className="text-2xl font-black">TU IDEA. TU PRENDA.</h3><p className="text-xs mt-2">Elegí la prenda y subí tu diseño.</p></div>
+        <div className="rounded-xl p-7" style={{background:customDraft?`linear-gradient(90deg,rgba(12,12,14,.83),rgba(12,12,14,.6)),url("${customDraft}") center/cover`:"#252525",color:"white"}}><small>HECHO A TU MANERA</small><h3 className="text-2xl font-black">TU IDEA. TU PRENDA.</h3><p className="text-xs mt-2">Elige la prenda y sube tu diseño.</p></div>
         {customDraft && <button type="button" className="underline text-xs" onClick={()=>setCustomDraft("")}>Quitar foto y recuperar fondo original</button>}
         <button type="button" disabled={mediaBusy} onClick={saveHomeMedia} className="kulto-btn rounded-full font-semibold px-4 py-2.5 text-sm" style={{background:"var(--sun)",color:"var(--ink)"}}>{mediaBusy?"Procesando…":"Guardar las imágenes y tamaños"}</button>
         {message && <p role="status" className="text-xs">{message}</p>}
@@ -13679,7 +13876,7 @@ function AdminHomeCategoryCovers({ settings, products, onSave }) {
       </div>
       <div className="rounded-2xl p-5 space-y-4" style={{background:"var(--ink-2)",border:"1px solid var(--line)"}}>
         <h3 className="font-semibold">Portadas de categorías</h3>
-        <p className="text-xs" style={{color:"var(--slate)"}}>Las imágenes se guardan en Storage y se reutilizan para todos los visitantes. Si quitás una, se recuperará la primera foto disponible de un producto de esa familia. Para «Personaliza», aparecerá la K. si no hay foto manual.</p>
+        <p className="text-xs" style={{color:"var(--slate)"}}>Las imágenes se guardan en Storage y se reutilizan para todos los visitantes. Si quitas una, se recuperará la primera foto disponible de un producto de esa familia. Para «Personaliza», aparecerá la K. si no hay foto manual.</p>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {categories.map(cat=>{
             const fallback = products.find(p=>garmentFamilyOf(p)===cat.id && (p.photoPool?.[0] || getColorImages(p.colors?.[0])[0]));
@@ -13818,7 +14015,7 @@ function AdminBannerSettings({ settings, groups = [], onSave }) {
 
       {!draft && (
         <button onClick={openNew} className="kulto-btn rounded-full py-3 font-semibold flex items-center justify-center gap-2 w-fit px-5" style={{ background: "var(--signal)", color: "var(--bone)" }}>
-          <Plus size={16} /> Agregar banner
+          <Plus size={16} /> Añadir banner
         </button>
       )}
 
@@ -13834,7 +14031,7 @@ function AdminBannerSettings({ settings, groups = [], onSave }) {
             <textarea value={draft.subtitle} onChange={(e) => setDraft({ ...draft, subtitle: e.target.value })} rows={2} className="w-full rounded-xl p-3 text-sm" style={inputStyle} />
           </div>
           <div>
-            <label className="text-xs mb-1 block" style={{ color: "var(--bone)" }}>Contorno del texto (para que se lea sobre fotos claras o con mucho detalle). Elegí por separado el del título y el de la descripción; en 0 no lleva contorno.</label>
+            <label className="text-xs mb-1 block" style={{ color: "var(--bone)" }}>Contorno del texto (para que se lea sobre fotos claras o con mucho detalle). Elige por separado el del título y el de la descripción; en 0 no lleva contorno.</label>
             {[
               ["Título", "textOutlineWidth", "textOutlineColor"],
               ["Descripción", "subtitleOutlineWidth", "subtitleOutlineColor"],
@@ -13885,7 +14082,7 @@ function AdminBannerSettings({ settings, groups = [], onSave }) {
             </div>
             {draft.image && (
               <p className="text-xs mt-2" style={{ color: "var(--slate)" }}>
-                Tocá "Recortar / acomodar" para arrastrar la foto y hacerle zoom hasta dejar visible exactamente la parte que querés — no hace falta que sea la imagen entera.
+                Toca "Recortar / acomodar" para arrastrar la foto y hacerle zoom hasta dejar visible exactamente la parte que quieres — no hace falta que sea la imagen entera.
               </p>
             )}
           </div>
@@ -13929,7 +14126,7 @@ function AdminBannerSettings({ settings, groups = [], onSave }) {
               </div>
               <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
                 {draft.layout === "tile"
-                  ? "Se muestra del tamaño de una tarjeta de producto. Si ponés varios banners \"tarjeta\" seguidos en \"Secciones del inicio\", se acomodan solos en una fila tipo grilla."
+                  ? "Se muestra del tamaño de una tarjeta de producto. Si pones varios banners \"tarjeta\" seguidos en \"Secciones del inicio\", se acomodan solos en una fila tipo grilla."
                   : draft.layout === "row"
                   ? "Ocupa todo el ancho de la grilla de productos, de punta a punta de esa franja (con los mismos márgenes que las cajas de producto), pero sin llegar a los bordes reales de la pantalla."
                   : "Ocupa todo el ancho de la pantalla, como los banners de adidas.es."}
@@ -13981,7 +14178,7 @@ function AdminBannerSettings({ settings, groups = [], onSave }) {
                 {BANNER_FOCUS_OPTIONS.map(([val, label]) => <option key={val} value={val}>{label}</option>)}
               </select>
               <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-                Útil cuando el banner recorta la foto por ser más chico que la imagen original — elegí qué parte querés que quede siempre visible.
+                Útil cuando el banner recorta la foto por ser más chico que la imagen original — elige qué parte quieres que quede siempre visible.
               </p>
             </div>
           )}
@@ -14009,7 +14206,7 @@ function AdminBannerSettings({ settings, groups = [], onSave }) {
                   {groups.map((g) => <option key={g} value={g}>{g}</option>)}
                 </select>
               ) : (
-                <p className="text-xs" style={{ color: "var(--slate)" }}>Todavía no creaste grupos de catálogo. Creá uno primero en la pestaña "Productos".</p>
+                <p className="text-xs" style={{ color: "var(--slate)" }}>Todavía no creaste grupos de catálogo. Crea uno primero en la pestaña "Productos".</p>
               )}
               <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
                 Ej: un banner "Kulto Anime" que lleve directo al grupo "Anime" del catálogo.
@@ -14059,7 +14256,7 @@ function AdminBannerSettings({ settings, groups = [], onSave }) {
           frameH={BANNER_CROP_FRAME_H}
           outW={BANNER_CROP_OUT_W}
           outH={BANNER_CROP_OUT_H}
-          title="Arrastrá y hacé zoom para elegir qué parte del banner se ve"
+          title="Arrastra y haz zoom para elegir qué parte del banner se ve"
         />
       )}
     </div>
@@ -14112,7 +14309,7 @@ function AdminBrandSettings({ settings, onSave }) {
     <div className="rounded-2xl p-5 flex flex-col gap-4 max-w-md" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
       <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Marca</h4>
       <p className="text-xs" style={{ color: "var(--slate)" }}>
-        Subí tu logo en PNG con fondo transparente para que se vea bien sobre el fondo oscuro. Se usa en la cabecera de la web, como ícono de la pestaña del navegador (favicon) y como ícono de la app cuando alguien la instala en su celular — para que se vea bien en los tres lugares, que sea cuadrado. Al cambiarlo acá y guardar, ya queda listo: no hace falta tocar nada más ni volver a publicar el sitio.
+        Sube tu logo en PNG con fondo transparente para que se vea bien sobre el fondo oscuro. Se usa en la cabecera de la web, como ícono de la pestaña del navegador (favicon) y como ícono de la app cuando alguien la instala en su móvil — para que se vea bien en los tres lugares, que sea cuadrado. Al cambiarlo aquí y guardar, ya queda listo: no hace falta tocar nada más ni volver a publicar el sitio.
       </p>
       <p className="text-xs" style={{ color: "var(--sun)" }}>
         Ojo: en los celulares donde la app ya estaba instalada, el ícono nuevo puede tardar en aparecer (Android) o directamente no actualizarse (iPhone — ahí Apple no lo permite). Siempre se ve bien en las instalaciones nuevas.
@@ -14195,7 +14392,7 @@ function AdminBrandSettings({ settings, onSave }) {
           Mostrar el globito flotante de WhatsApp (abajo a la derecha, en toda la web)
         </label>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Es independiente del número de arriba — lo podés prender o apagar cuando quieras, aunque ya tengas un número cargado. Arranca apagado.
+          Es independiente del número de arriba — lo puedes prender o apagar cuando quieras, aunque ya tengas un número cargado. Arranca apagado.
         </p>
       </div>
 
@@ -14242,7 +14439,7 @@ function AdminBrandSettings({ settings, onSave }) {
 // Ventana flotante para reposicionar la foto de un paso dentro de la forma
 // elegida (círculo, cuadrado, etc.), arrastrando la imagen directamente con
 // el mouse o el dedo — como al elegir la foto de perfil en WhatsApp. Calcula
-// el arrastre en base al tamaño real de la imagen para que lo que se ve acá
+// el arrastre en base al tamaño real de la imagen para que lo que se ve aquí
 // sea exactamente lo que después queda en la web.
 function ImageFocalPointModal({ image, shape, initialFocalX, initialFocalY, initialFocalZoom, onCancel, onSave }) {
   const MODAL_SIZE = 300;
@@ -14320,7 +14517,7 @@ function ImageFocalPointModal({ image, shape, initialFocalX, initialFocalY, init
           <button onClick={onCancel} className="kulto-btn p-1 rounded-full" style={{ color: "var(--slate)" }} aria-label="Cerrar"><X size={18} /></button>
         </div>
         <p className="text-xs text-center" style={{ color: "var(--slate)" }}>
-          Arrastrá la foto con el mouse o el dedo, y usá el control de abajo para agrandarla o achicarla, hasta que quede como querés adentro de la forma.
+          Arrastra la foto con el mouse o el dedo, y usa el control de abajo para agrandarla o achicarla, hasta que quede como quieres adentro de la forma.
         </p>
         <div
           className="relative overflow-hidden select-none"
@@ -14430,7 +14627,7 @@ function AdminHowItWorksSettings({ settings, onSave }) {
       <div>
         <h4 className="font-semibold" style={{ color: "var(--bone)" }}>"Crea una prenda única" — pasos a seguir</h4>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Se muestran debajo del título "Crea una prenda única" en el inicio, entre los banners. Subí una foto por cada paso (ej: elegir la prenda, elegir el color, subir el diseño) y agregale un texto corto si querés.
+          Se muestran debajo del título "Crea una prenda única" en el inicio, entre los banners. Sube una foto por cada paso (ej: elegir la prenda, elegir el color, subir el diseño) y agregale un texto corto si quieres.
         </p>
       </div>
       <div>
@@ -14514,7 +14711,7 @@ function AdminHowItWorksSettings({ settings, onSave }) {
         })}
       </div>
       <label className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full cursor-pointer flex items-center gap-2 w-fit" style={{ background: "var(--signal)", color: "var(--bone)" }}>
-        <Upload size={16} /> Agregar paso
+        <Upload size={16} /> Añadir paso
         <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => { addStep(e.target.files[0]); e.target.value = ""; }} />
       </label>
       {saved && <p className="text-xs flex items-center gap-1" style={{ color: "var(--sun)" }}><Check size={12} /> Guardado</p>}
@@ -14577,7 +14774,7 @@ function AdminProductsMenu({ items, categories, groups, onSave }) {
       <div>
         <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Menú "Productos" del header</h4>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Al lado de "Catálogo" en el menú flotante, agregá los accesos directos que quieras (ej: "Llaveros", "Lanyards"). Cada uno lleva al catálogo ya filtrado por la categoría o el grupo que elijas. Si un acceso es de tipo "Categoría" y esa categoría tiene productos con "Subcategoría" cargada (ver formulario de producto), automáticamente aparece una flechita para desplegar esas subcategorías debajo — no hace falta configurar nada más acá para eso.
+          Al lado de "Catálogo" en el menú flotante, añade los accesos directos que quieras (ej: "Llaveros", "Lanyards"). Cada uno lleva al catálogo ya filtrado por la categoría o el grupo que elijas. Si un acceso es de tipo "Categoría" y esa categoría tiene productos con "Subcategoría" cargada (ver formulario de producto), automáticamente aparece una flechita para desplegar esas subcategorías debajo — no hace falta configurar nada más aquí para eso.
         </p>
       </div>
       {(categories.length > 0 || groups.length > 0) && (() => {
@@ -14601,8 +14798,8 @@ function AdminProductsMenu({ items, categories, groups, onSave }) {
         };
         return (
           <div className="rounded-2xl p-3" style={{ background: "var(--ink-3)", border: "1px solid var(--line)" }}>
-            <p className="text-sm font-semibold mb-1" style={{ color: "var(--bone)" }}>Elegí cuáles se ven en el menú</p>
-            <p className="text-xs mb-3" style={{ color: "var(--slate)" }}>Tocá para mostrar u ocultar. Las nuevas categorías que crees al subir productos aparecen acá para tildarlas.</p>
+            <p className="text-sm font-semibold mb-1" style={{ color: "var(--bone)" }}>Elige cuáles se ven en el menú</p>
+            <p className="text-xs mb-3" style={{ color: "var(--slate)" }}>Toca para mostrar u ocultar. Las nuevas categorías que crees al subir productos aparecen aquí para tildarlas.</p>
             {categories.length > 0 && <p className="text-xs mb-1.5" style={{ color: "var(--slate)" }}>Categorías</p>}
             <div className="flex flex-wrap gap-2 mb-3">{categories.map((c) => chip("category", c))}</div>
             {groups.length > 0 && <p className="text-xs mb-1.5" style={{ color: "var(--slate)" }}>Grupos / temáticas</p>}
@@ -14673,7 +14870,7 @@ function AdminProductsMenu({ items, categories, groups, onSave }) {
         className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full flex items-center gap-2 w-fit"
         style={{ background: "var(--signal)", color: "var(--bone)", opacity: !categories.length && !groups.length ? 0.5 : 1 }}
       >
-        <Plus size={16} /> Agregar acceso directo
+        <Plus size={16} /> Añadir acceso directo
       </button>
       {saved && <p className="text-xs flex items-center gap-1" style={{ color: "var(--sun)" }}><Check size={12} /> Guardado</p>}
     </div>
@@ -14868,7 +15065,7 @@ function AdminSectionSettings({ settings, onSave }) {
       <div>
         <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Secciones del inicio</h4>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Arrastrá cada bloque desde el ícono (o usá las flechas) para cambiar el orden en que aparecen en la página de inicio, y ocultá los que no quieras mostrar por ahora, sin borrar nada. A la derecha vas viendo un esquema de cómo va quedando. Los banners que marcaste como "sección" en la pestaña de Banners también aparecen acá para que los ubiques donde quieras.
+          Arrastra cada bloque desde el ícono (o usa las flechas) para cambiar el orden en que aparecen en la página de inicio, y oculta los que no quieras mostrar por ahora, sin borrar nada. A la derecha vas viendo un esquema de cómo va quedando. Los banners que marcaste como "sección" en la pestaña de Banners también aparecen aquí para que los ubiques donde quieras.
         </p>
       </div>
       <div className="grid md:grid-cols-[1fr_auto] gap-5 items-start">
@@ -14951,7 +15148,7 @@ function AdminThemeSettings({ settings, onSave }) {
     <div className="rounded-2xl p-5 flex flex-col gap-4 max-w-md" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
       <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Colores de la web</h4>
       <p className="text-xs" style={{ color: "var(--slate)" }}>
-        Estos son los colores generales del sitio (no los colores de cada producto, que se cargan aparte en cada prenda). Podés pegar directamente el código hexadecimal (ej: #E8452C) en vez de buscarlo en el selector.
+        Estos son los colores generales del sitio (no los colores de cada producto, que se cargan aparte en cada prenda). Puedes pegar directamente el código hexadecimal (ej: #E8452C) en vez de buscarlo en el selector.
       </p>
       <div className="flex flex-col gap-3">
         {fields.map((f) => {
@@ -15163,13 +15360,13 @@ function AdminCheckoutPaymentSettings({ settings, onSave }) {
   const inputStyle = { background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" };
   return (
     <div className="rounded-2xl p-5 flex flex-col gap-3 max-w-md" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
-      <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Pago del pedido (seña al comprar)</h4>
+      <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Pago del pedido (señal al comprar)</h4>
       <p className="text-xs" style={{ color: "var(--slate)" }}>
-        Al terminar la compra, el cliente ve cuánto tiene que pagar para que prepares el pedido y los datos de pago. Tiene que poner el código del pedido como concepto, así sabés de quién es cada pago. Si el envío es fuera de Barcelona y alrededores (zonas en Ajustes → Entrega local), el pago se pide en el momento; en la zona local también se pide, pero puede coordinarse en persona.
+        Al terminar la compra, el cliente ve cuánto tiene que pagar para que prepares el pedido y los datos de pago. Tiene que poner el código del pedido como concepto, así sabes de quién es cada pago. Si el envío es fuera de Barcelona y alrededores (zonas en Ajustes → Entrega local), el pago se pide en el momento; en la zona local también se pide, pero puede coordinarse en persona.
       </p>
       <label className="flex items-center gap-2 text-sm" style={{ color: "var(--bone)" }}>
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-        Pedir seña en todos los pedidos
+        Pedir señal en todos los pedidos
       </label>
       {enabled && (
         <>
@@ -15225,18 +15422,18 @@ function AdminDepositSettings({ settings, onSave }) {
 
   return (
     <div className="rounded-2xl p-5 flex flex-col gap-4 max-w-md" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
-      <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Seña para pedidos personalizados</h4>
+      <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Señal para pedidos personalizados</h4>
       <p className="text-xs" style={{ color: "var(--slate)" }}>
         Como una prenda personalizada no se puede revender si el cliente se arrepiente, le pedimos una parte del pago antes de empezar a producirla. Esto se suma solo a pedidos con diseño personalizado — el resto de la compra sigue igual.
       </p>
       <label className="flex items-center gap-2 text-sm" style={{ color: "var(--bone)" }}>
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-        Pedir seña en pedidos personalizados
+        Pedir señal en pedidos personalizados
       </label>
       {enabled && (
         <>
           <div>
-            <label className="text-sm mb-1 block" style={{ color: "var(--bone)" }}>Porcentaje de seña</label>
+            <label className="text-sm mb-1 block" style={{ color: "var(--bone)" }}>Porcentaje de señal</label>
             <div className="flex gap-2">
               {[30, 50, 100].map((p) => (
                 <button
@@ -15265,7 +15462,7 @@ function AdminDepositSettings({ settings, onSave }) {
       <div className="pt-2" style={{ borderTop: "1px solid var(--line)" }}>
         <h4 className="font-semibold mb-1" style={{ color: "var(--bone)" }}>Tarifa fija para prendas personalizadas</h4>
         <p className="text-xs mb-3" style={{ color: "var(--slate)" }}>
-          Este es el precio único que se cobra por cualquier prenda armada en "Personalizar" (remera, buzo, etc., sin importar cuál). La cambiás acá una sola vez y se aplica sola a todas — ya no hace falta poner un precio al cargar cada prenda base.
+          Este es el precio único que se cobra por cualquier prenda armada en "Personalizar" (camiseta, sudadera, etc., sin importar cuál). La cambias aquí una sola vez y se aplica sola a todas — ya no hace falta poner un precio al cargar cada prenda base.
         </p>
         <div>
           <label className="text-sm mb-1 block" style={{ color: "var(--bone)" }}>Precio fijo (€)</label>
@@ -15281,7 +15478,7 @@ function AdminDepositSettings({ settings, onSave }) {
       <div className="pt-2" style={{ borderTop: "1px solid var(--line)" }}>
         <h4 className="font-semibold mb-1" style={{ color: "var(--bone)" }}>Servicio "que le hagamos el diseño"</h4>
         <p className="text-xs mb-3" style={{ color: "var(--slate)" }}>
-          En Personalizar, el cliente puede pedir que ustedes le hagan el diseño en vez de subir su propia imagen. Se suma este cargo y se aclara que lo coordinan por WhatsApp (con la seña de arriba, si está activada).
+          En Personalizar, el cliente puede pedir que ustedes le hagan el diseño en vez de subir su propia imagen. Se suma este cargo y se aclara que lo coordinan por WhatsApp (con la señal de arriba, si está activada).
         </p>
         <label className="flex items-center gap-2 text-sm mb-3" style={{ color: "var(--bone)" }}>
           <input type="checkbox" checked={serviceEnabled} onChange={(e) => setServiceEnabled(e.target.checked)} />
@@ -15379,7 +15576,7 @@ function AdminPrintSizeGuideSettings({ settings, onSave }) {
     <div className="rounded-2xl p-5 flex flex-col gap-4 max-w-md" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
       <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Guía de tamaños del diseño (Personalizar)</h4>
       <p className="text-xs" style={{ color: "var(--slate)" }}>
-        Se muestra en el paso 4 de Personalizar, junto a la prenda, para aclarar qué tamaño aproximado va a tener el diseño adelante y atrás — así el cliente no se lleva una sorpresa cuando le llega el pedido. Podés poner el texto que quieras (por ejemplo, medidas estándar y a qué distancia del cuello queda) y, si querés, sumar una imagen de referencia para cada lado.
+        Se muestra en el paso 4 de Personalizar, junto a la prenda, para aclarar qué tamaño aproximado va a tener el diseño adelante y atrás — así el cliente no se lleva una sorpresa cuando le llega el pedido. Puedes poner el texto que quieras (por ejemplo, medidas estándar y a qué distancia del cuello queda) y, si quieres, sumar una imagen de referencia para cada lado.
       </p>
       <label className="flex items-center gap-2 text-sm" style={{ color: "var(--bone)" }}>
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
@@ -15451,7 +15648,7 @@ function AdminEmailTestSettings({ settings }) {
         <p className="text-xs font-semibold" style={{ color: "var(--sun)" }}>✓ Se mandó bien. Revisá tu bandeja de entrada (y la de spam, sobre todo si todavía no verificaste tu propio dominio en Resend).</p>
       )}
       {result && !result.ok && (
-        <p className="text-xs font-semibold" style={{ color: "var(--signal)" }}>✗ No se pudo mandar: {result.error || "error desconocido"}. Si dice que falta RESEND_API_KEY, andá a Vercel → tu proyecto → Settings → Environment Variables y agregala (conseguí la clave gratis en resend.com), después hacé un redeploy.</p>
+        <p className="text-xs font-semibold" style={{ color: "var(--signal)" }}>✗ No se pudo mandar: {result.error || "error desconocido"}. Si dice que falta RESEND_API_KEY, andá a Vercel → tu proyecto → Settings → Environment Variables y agregala (conseguí la clave gratis en resend.com), después haz un redeploy.</p>
       )}
     </div>
   );
@@ -15518,7 +15715,7 @@ function AdminStoreTrustSettings({ settings, onSave }) {
             value={returnsText}
             onChange={(e) => setReturnsText(e.target.value)}
             rows={3}
-            placeholder="Ej: Tenés 10 días desde que recibís tu pedido para pedir un cambio o devolución."
+            placeholder="Ej: Cada prenda se produce a pedido tras confirmar la vista previa; sin cambios ni devoluciones salvo defecto o error nuestro."
             className="w-full rounded-xl p-3 text-sm"
             style={inputStyle}
           />
@@ -15636,7 +15833,7 @@ function AdminFaqSettings({ settings, onSave }) {
         />
         <div className="flex gap-2">
           <button onClick={addOrUpdate} className="kulto-btn flex-1 text-xs font-semibold rounded-xl px-3 py-2" style={{ background: "var(--sun)", color: "var(--ink)" }}>
-            {editingId ? "Guardar cambios" : "Agregar pregunta"}
+            {editingId ? "Guardar cambios" : "Añadir pregunta"}
           </button>
           {editingId && (
             <button onClick={cancelEdit} className="kulto-btn text-xs px-3" style={{ color: "var(--slate)" }}>Cancelar</button>
@@ -15730,7 +15927,7 @@ function AdminBenefitsPanel({ settings, onSave }) {
       <div>
         <h3 className="text-lg font-bold" style={{ color: "var(--bone)" }}>Beneficios y recompensas</h3>
         <p className="text-sm" style={{ color: "var(--slate)" }}>
-          Acá manejás el botón «Recompensas», los premios que se canjean con puntos y los códigos promocionales del carrito. Cada uno tiene su color. Recordá apretar «Guardar todo» al terminar.
+          Aquí manejás el botón «Recompensas», los premios que se canjean con puntos y los códigos promocionales del carrito. Cada uno tiene su color. Recuerda apretar «Guardar todo» al terminar.
         </p>
       </div>
 
@@ -15749,7 +15946,7 @@ function AdminBenefitsPanel({ settings, onSave }) {
         </div>
         <label className="text-xs" style={{ color: "var(--slate)" }}>Texto extra en «Formas de ganar» (opcional)</label>
         <textarea rows={2} value={earnText} onChange={(e) => setEarnText(e.target.value)} className="rounded-xl p-2 text-sm" style={inputStyle} />
-        <label className="text-xs" style={{ color: "var(--slate)" }}>Texto en «Formas de canjear» (si lo dejás vacío se usa uno por defecto)</label>
+        <label className="text-xs" style={{ color: "var(--slate)" }}>Texto en «Formas de canjear» (si lo dejas vacío se usa uno por defecto)</label>
         <textarea rows={2} value={redeemText} onChange={(e) => setRedeemText(e.target.value)} className="rounded-xl p-2 text-sm" style={inputStyle} />
         <p className="text-xs" style={{ color: "var(--slate)" }}>
           Los puntos por prenda se cambian en Ajustes → «Cuentas, descuento y fidelidad», y los puntos de cada producto en su ficha.
@@ -15776,7 +15973,7 @@ function AdminBenefitsPanel({ settings, onSave }) {
             <button onClick={() => setRewards((rs) => rs.filter((x) => x.id !== r.id))} className="kulto-btn" style={{ color: "var(--signal)" }} aria-label="Eliminar"><Trash2 size={16} /></button>
           </div>
         ))}
-        <button onClick={addR} className="kulto-btn self-start text-sm font-semibold px-4 py-2 rounded-full flex items-center gap-1" style={{ background: "var(--ink-3)", color: "var(--bone)" }}><Plus size={14} /> Agregar premio</button>
+        <button onClick={addR} className="kulto-btn self-start text-sm font-semibold px-4 py-2 rounded-full flex items-center gap-1" style={{ background: "var(--ink-3)", color: "var(--bone)" }}><Plus size={14} /> Añadir premio</button>
       </div>
 
       <div className="rounded-2xl p-5 flex flex-col gap-3" style={cardStyle}>
@@ -15821,7 +16018,7 @@ function AdminBenefitsPanel({ settings, onSave }) {
             </div>
           );
         })}
-        <button onClick={addC} className="kulto-btn self-start text-sm font-semibold px-4 py-2 rounded-full flex items-center gap-1" style={{ background: "var(--ink-3)", color: "var(--bone)" }}><Plus size={14} /> Agregar código</button>
+        <button onClick={addC} className="kulto-btn self-start text-sm font-semibold px-4 py-2 rounded-full flex items-center gap-1" style={{ background: "var(--ink-3)", color: "var(--bone)" }}><Plus size={14} /> Añadir código</button>
       </div>
 
       {error && <p className="text-sm" style={{ color: "var(--signal)" }}>{error}</p>}
@@ -15917,7 +16114,7 @@ function AdminLoyaltySettings({ settings, onSave }) {
                 Darlo apenas el cliente diga que nos sigue (sin que yo lo confirme)
               </label>
               <p className="text-xs" style={{ color: "var(--slate)" }}>
-                Instagram no permite que la web compruebe sola quién te sigue. El cliente escribe su usuario y te llega un aviso; vos lo confirmás en Clientes → «Confirmar que nos sigue». Si activás la casilla de arriba, se da sin revisar (más rápido, pero alguien podría poner un usuario falso). Si no sigue la cuenta, lo marcás «No me sigue» y se queda con el descuento común.
+                Instagram no permite que la web compruebe sola quién te sigue. El cliente escribe su usuario y te llega un aviso; vos lo confirmás en Clientes → «Confirmar que nos sigue». Si activás la casilla de arriba, se da sin revisar (más rápido, pero alguien podría poner un usuario falso). Si no sigue la cuenta, lo marcas «No me sigue» y se queda con el descuento común.
               </p>
             </div>
           )}
@@ -16003,7 +16200,7 @@ function AdminDesignFeedbackSettings({ settings, onSave }) {
           className="flex-1 rounded-xl p-2.5 text-sm"
           style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}
         />
-        <button onClick={addOption} className="kulto-btn text-xs font-semibold rounded-xl px-3" style={{ background: "var(--sun)", color: "var(--ink)" }}>Agregar</button>
+        <button onClick={addOption} className="kulto-btn text-xs font-semibold rounded-xl px-3" style={{ background: "var(--sun)", color: "var(--ink)" }}>Añadir</button>
       </div>
       <button onClick={save} className="kulto-btn rounded-full py-3 font-semibold flex items-center justify-center gap-2" style={{ background: saved ? "var(--sun)" : "var(--signal)", color: saved ? "var(--ink)" : "var(--bone)" }}>
         {saved ? <><Check size={16} /> Guardado</> : "Guardar"}
@@ -16014,7 +16211,7 @@ function AdminDesignFeedbackSettings({ settings, onSave }) {
 
 // El formulario para cargar reseñas "a mano" (crear una desde cero) era
 // solo para probar cómo se verían mientras se armaba la web — ya no está:
-// acá solo se moderan las que realmente dejan los clientes.
+// aquí solo se moderan las que realmente dejan los clientes.
 function AdminReviews({ reviews, onSave, onDelete, onReorder }) {
   const pendingCount = reviews.filter((r) => r.status === "pendiente").length;
 
@@ -16056,7 +16253,7 @@ function AdminReviews({ reviews, onSave, onDelete, onReorder }) {
   );
 }
 
-// Mensajes que llegaron por el formulario de "Contacto" — acá el admin ve
+// Mensajes que llegaron por el formulario de "Contacto" — aquí el admin ve
 // cada uno, puede marcarlo resuelto o no, aprobar o rechazar un cambio o
 // devolución pedido, regalar un % de descuento para la próxima compra (le
 // genera un código), y responder por mail directo desde el panel.
@@ -16157,7 +16354,7 @@ function AdminContactMessages({ messages, onUpdate, onDelete, onReply }) {
                     </div>
                   )}
                   {m.discountPercent && (
-                    <p className="text-[11px] mt-1" style={{ color: "var(--slate)" }}>Es un código para mencionar cuando haga su próximo pedido — como acá el pedido se cierra por WhatsApp, se lo aplicás vos a mano en ese momento.</p>
+                    <p className="text-[11px] mt-1" style={{ color: "var(--slate)" }}>Es un código para mencionar cuando haga su próximo pedido — como aquí el pedido se cierra por WhatsApp, se lo aplicás vos a mano en ese momento.</p>
                   )}
                 </div>
 
@@ -16293,7 +16490,7 @@ function AdminBulkColorsBySubcategory({ templateProducts = [], onSaveVerbose }) 
       <div>
         <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Aplicar los mismos colores a varias prendas</h4>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Elegí una categoría (y opcionalmente una subcategoría), pegá los números de Roly UNA sola vez, y se generan y guardan esos colores en todas las prendas que entren en ese grupo y ya tengan su propia "Foto base" cargada — cada una pintada con su propia foto, no se mezclan entre sí.
+          Elige una categoría (y opcionalmente una subcategoría), pegá los números de Roly UNA sola vez, y se generan y guardan esos colores en todas las prendas que entren en ese grupo y ya tengan su propia "Foto base" cargada — cada una pintada con su propia foto, no se mezclan entre sí.
         </p>
       </div>
 
@@ -16335,7 +16532,7 @@ function AdminBulkColorsBySubcategory({ templateProducts = [], onSaveVerbose }) 
             </p>
             {withoutBase.length > 0 && (
               <p className="mt-1" style={{ color: "var(--sun)" }}>
-                Sin foto base (no van a recibir nada acá, hay que subírsela primero abriéndolas una por una): {withoutBase.map((p) => p.name).join(", ")}
+                Sin foto base (no van a recibir nada aquí, hay que subírsela primero abriéndolas una por una): {withoutBase.map((p) => p.name).join(", ")}
               </p>
             )}
           </>
@@ -16354,7 +16551,7 @@ function AdminBulkColorsBySubcategory({ templateProducts = [], onSaveVerbose }) 
             style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}
           />
           <button onClick={addToQueue} className="kulto-btn rounded-xl px-4 text-sm font-semibold" style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}>
-            Agregar
+            Añadir
           </button>
         </div>
         {notFound.length > 0 && (
@@ -16385,7 +16582,7 @@ function AdminBulkColorsBySubcategory({ templateProducts = [], onSaveVerbose }) 
           : `Generar y guardar en ${withBase.length} prenda${withBase.length === 1 ? "" : "s"}`}
       </button>
       {running && (
-        <p className="text-xs" style={{ color: "var(--slate)" }}>Dejá esta pantalla abierta mientras termina — puede tardar varios minutos si son muchas prendas y colores.</p>
+        <p className="text-xs" style={{ color: "var(--slate)" }}>Deja esta pantalla abierta mientras termina — puede tardar varios minutos si son muchas prendas y colores.</p>
       )}
 
       {results.length > 0 && (
@@ -16504,7 +16701,7 @@ function AdminPersonalizeGroupImages({ templateProducts = [], settings, onSave, 
       <div>
         <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Fotos de portada en "Personalizar"</h4>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          El cliente elige en 3 pasos: primero la <b>categoría</b>, después el <b>estilo</b> y por último el <b>modelo</b>. Cada nivel tiene su propia foto, independiente de las demás. Si no subís una, se usa automáticamente la foto de uno de los modelos de adentro.
+          El cliente elige en 3 pasos: primero la <b>categoría</b>, después el <b>estilo</b> y por último el <b>modelo</b>. Cada nivel tiene su propia foto, independiente de las demás. Si no subes una, se usa automáticamente la foto de uno de los modelos de adentro.
         </p>
       </div>
       <div className="flex flex-col gap-2">
@@ -16524,7 +16721,7 @@ function AdminPersonalizeGroupImages({ templateProducts = [], settings, onSave, 
         <CropModal
           source={cropJob.source}
           frameW={300} frameH={345} outW={1000} outH={1150} maxZoom={4}
-          title="Encuadrá la foto como se va a ver en la tarjeta: arrastrala y usá el zoom"
+          title="Encuadrá la foto como se va a ver en la tarjeta: arrástrala y usa el zoom"
           onConfirm={confirmCrop}
           onCancel={() => setCropJob(null)}
         />
@@ -16601,7 +16798,7 @@ function AdminPersonalizeCardColors({ templateProducts = [], settings, onSave })
       <div>
         <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Color de fondo de las tarjetas en "Personalizar"</h4>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Elegí el color de fondo que se ve detrás de cada prenda en las tarjetas del paso 1. Podés poner uno para todas, o uno distinto para cada categoría y cada estilo (el de la categoría o estilo tiene prioridad sobre el general). "Sin fondo" deja la prenda flotando sobre la tarjeta (es lo que se usa si no elegís ninguno).
+          Elige el color de fondo que se ve detrás de cada prenda en las tarjetas del paso 1. Puedes poner uno para todas, o uno distinto para cada categoría y cada estilo (el de la categoría o estilo tiene prioridad sobre el general). "Sin fondo" deja la prenda flotando sobre la tarjeta (es lo que se usa si no eliges ninguno).
         </p>
       </div>
       <div className="flex flex-col gap-3">
@@ -16623,7 +16820,7 @@ function AdminPersonalizeSubcategoryPrices({ templateProducts = [], settings, on
   // Antes esto solo juntaba las prendas que YA tenían un "Subgrupo / estilo"
   // cargado — si una prenda nueva se subía sin llenar ese campo (es
   // opcional), se quedaba afuera de esta lista entera y no se le podía poner
-  // precio acá. Ahora, a la prenda que no tiene subgrupo le usamos su nombre
+  // precio aquí. Ahora, a la prenda que no tiene subgrupo le usamos su nombre
   // como identificador, así SIEMPRE aparece una fila por cada prenda que se
   // suba a "Personalizar", tenga o no un subgrupo cargado.
   const subcategories = Array.from(new Set(templateProducts.map((p) => p.subcategory || p.name).filter(Boolean)));
@@ -16657,7 +16854,7 @@ function AdminPersonalizeSubcategoryPrices({ templateProducts = [], settings, on
       <div>
         <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Precios por estilo en "Personalizar"</h4>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Ponele un precio a cada estilo de prenda (Beagle, Oversize, Vendetta, Chow, etc.) — así podés vender el mismo diseño en varios estilos a distinto precio, sin tener que poner precio prenda por prenda. Si dejás uno vacío, se usa el precio general de Personalizar.
+          Ponele un precio a cada estilo de prenda (Beagle, Oversize, Vendetta, Chow, etc.) — así puedes vender el mismo diseño en varios estilos a distinto precio, sin tener que poner precio prenda por prenda. Si dejas uno vacío, se usa el precio general de Personalizar.
         </p>
       </div>
       <div className="flex flex-col gap-2">
@@ -16755,7 +16952,7 @@ function AdminDesignLibrary({ designs, onAdd, onRemove, folders = [], categories
         failed === files.length
           ? "No se pudo guardar ningún diseño."
           : `${failed} de ${files.length} diseños no se pudieron guardar.`;
-      setError(lastError ? `${base} Motivo: ${lastError}` : `${base} Revisá tu conexión a internet e intentá de nuevo — si sigue fallando, puede ser que falte configurar Supabase en el proyecto (ver README).`);
+      setError(lastError ? `${base} Motivo: ${lastError}` : `${base} Revisa tu conexión a internet e intentá de nuevo — si sigue fallando, puede ser que falte configurar Supabase en el proyecto (ver README).`);
     }
   };
 
@@ -16805,11 +17002,11 @@ function AdminDesignLibrary({ designs, onAdd, onRemove, folders = [], categories
       <div>
         <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Diseños propios de Kulto</h4>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Subí tus diseños en PNG acá una sola vez. Van a aparecer en Personalizar para que el cliente los elija y los ubique en la prenda que quiera, adelante o atrás. Si tenés muchos, agrupalos en carpetas — y si le asignás una categoría a la carpeta (ej: "Mates"), esos diseños van a aparecer solo cuando el cliente esté personalizando esa categoría, en vez de en todas.
+          Sube tus diseños en PNG aquí una sola vez. Van a aparecer en Personalizar para que el cliente los elija y los ubique en la prenda que quiera, adelante o atrás. Si tienes muchos, agrúpalos en carpetas — y si le asignás una categoría a la carpeta (ej: "Mates"), esos diseños van a aparecer solo cuando el cliente esté personalizando esa categoría, en vez de en todas.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <input placeholder="Nombre del diseño (opcional, si subís uno solo)" value={name} onChange={(e) => setName(e.target.value)} className="rounded-xl p-2 text-sm flex-1 min-w-[160px]" style={inputStyle} />
+        <input placeholder="Nombre del diseño (opcional, si subes uno solo)" value={name} onChange={(e) => setName(e.target.value)} className="rounded-xl p-2 text-sm flex-1 min-w-[160px]" style={inputStyle} />
         <label className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full cursor-pointer flex items-center gap-2 shrink-0" style={{ background: uploading ? "var(--ink-3)" : "var(--signal)", color: "var(--bone)" }}>
           {uploading ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} {uploading ? "Subiendo…" : "Subir PNG"}
           <input type="file" accept="image/png" multiple className="hidden" disabled={uploading} onChange={(e) => { handleFiles(e.target.files); e.target.value = ""; }} />
@@ -16831,7 +17028,7 @@ function AdminDesignLibrary({ designs, onAdd, onRemove, folders = [], categories
         "Subir carpeta" te deja elegir una carpeta entera de tu compu y sube de una todas las imágenes que tenga adentro (ignora lo que no sea foto).
       </p>
       {openFolder && (
-        <p className="text-xs" style={{ color: "var(--slate)" }}>Lo que subas acá va a entrar directo en la carpeta "{openFolder.name}".</p>
+        <p className="text-xs" style={{ color: "var(--slate)" }}>Lo que subas aquí va a entrar directo en la carpeta "{openFolder.name}".</p>
       )}
       {error && <p className="text-xs" style={{ color: "var(--signal)" }}>{error}</p>}
 
@@ -16902,7 +17099,7 @@ function AdminDesignLibrary({ designs, onAdd, onRemove, folders = [], categories
           <div className="rounded-xl p-3 flex flex-col gap-2" style={{ background: "var(--ink-3)", border: "1px solid var(--line)" }}>
             <p className="text-xs font-semibold" style={{ color: "var(--bone)" }}>Disponible en estas prendas (opcional)</p>
             <p className="text-[11px]" style={{ color: "var(--slate)" }}>
-              Marcá todas las prendas donde el cliente puede usar los diseños de esta carpeta (ej: camisetas Beagle, Jamaica y sudaderas). Si no marcás ninguna, se usa la categoría de arriba (o todas las prendas).
+              Marcá todas las prendas donde el cliente puede usar los diseños de esta carpeta (ej: camisetas Beagle, Jamaica y sudaderas). Si no marcas ninguna, se usa la categoría de arriba (o todas las prendas).
             </p>
             {garmentOptions.length === 0 && <p className="text-[11px]" style={{ color: "var(--slate)" }}>Todavía no hay prendas cargadas en Personalizar.</p>}
             {garmentOptions.map((grp) => (
@@ -16928,10 +17125,10 @@ function AdminDesignLibrary({ designs, onAdd, onRemove, folders = [], categories
               : "Sin categoría asignada: estos diseños se ven siempre, sin importar qué producto esté personalizando el cliente."}
           </p>
           <p className="text-xs" style={{ color: "var(--slate)" }}>
-            Tocá la estrella de hasta 4 diseños para elegir la portada de esta carpeta — es lo que se ve de afuera, sin entrar.
+            Toca la estrella de hasta 4 diseños para elegir la portada de esta carpeta — es lo que se ve de afuera, sin entrar.
           </p>
           {designsInOpenFolder.length === 0 ? (
-            <EmptyState text="Esta carpeta todavía no tiene diseños — subí uno nuevo arriba, o asignale uno ya existente desde 'Todos los diseños'." />
+            <EmptyState text="Esta carpeta todavía no tiene diseños — sube uno nuevo arriba, o asignale uno ya existente desde 'Todos los diseños'." />
           ) : (
             <div className="flex flex-wrap gap-3">{designsInOpenFolder.map(renderDesign)}</div>
           )}
@@ -16981,7 +17178,7 @@ function AdminDesignLibrary({ designs, onAdd, onRemove, folders = [], categories
 // Galería de fotos de "trabajos personalizados" (pedidos reales ya hechos)
 // para mostrar en el inicio, cerca de "Personalizar" — misma lógica que la
 // librería de diseños de arriba: subida múltiple, con una leyenda opcional
-// por foto (ej: "Remera oversize a pedido de @usuario").
+// por foto (ej: "Camiseta oversize a pedido de @usuario").
 const CUSTOMWORK_SPEED_MIN = 0.1;
 const CUSTOMWORK_SPEED_MAX = 2;
 
@@ -17026,7 +17223,7 @@ function AdminCustomWorkGallery({ items, onAdd, onRemove, speed = 0.5, onSpeedCh
     const result = await onAdd(item);
     setUploading(false);
     if (!result.ok) {
-      setError(result.error ? `No se pudo guardar la foto. Motivo: ${result.error}` : "No se pudo guardar la foto. Revisá tu conexión a internet e intentá de nuevo.");
+      setError(result.error ? `No se pudo guardar la foto. Motivo: ${result.error}` : "No se pudo guardar la foto. Revisa tu conexión a internet e intentá de nuevo.");
     }
   };
 
@@ -17061,7 +17258,7 @@ function AdminCustomWorkGallery({ items, onAdd, onRemove, speed = 0.5, onSpeedCh
       <div>
         <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Trabajos personalizados (galería del inicio)</h4>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Subí fotos de pedidos personalizados reales que ya entregaste. Después de elegir las fotos vas a poder acomodar cada una (arrastrar y hacer zoom) para que se vea exactamente la parte que querés, sin que se corte feo. Aparecen en el inicio, cerca de "Personalizar", en una tira que se desliza sola despacio y se detiene si pasás el mouse — activala y ubicala en "Secciones del inicio" más abajo.
+          Sube fotos de pedidos personalizados reales que ya entregaste. Después de elegir las fotos vas a poder acomodar cada una (arrastrar y hacer zoom) para que se vea exactamente la parte que quieres, sin que se corte feo. Aparecen en el inicio, cerca de "Personalizar", en una tira que se desliza sola despacio y se detiene si pasás el mouse — activala y ubicala en "Secciones del inicio" más abajo.
         </p>
       </div>
       <div className="rounded-xl p-3" style={{ background: "var(--ink-3)", border: "1px solid var(--line)" }}>
@@ -17118,7 +17315,7 @@ function AdminCustomWorkGallery({ items, onAdd, onRemove, speed = 0.5, onSpeedCh
           onConfirm={handleCropConfirm}
           onCancel={handleCropCancel}
           fitMode="contain"
-          title="Se ve tu foto completa. Si querés recortarla más de cerca, usá el zoom."
+          title="Se ve tu foto completa. Si quieres recortarla más de cerca, usa el zoom."
         />
       )}
     </div>
@@ -17157,7 +17354,7 @@ function AdminGarmentMockupLibrary({ products, models, designLibrary = [], onSav
     let b64=await new Promise(resolve=>fileToBase64(file,resolve,1400,1,"image/png"));
     if(removeBg){
       const cleaned=await removeImageBackground(b64);
-      if(!cleaned)throw Error("No se pudo quitar el fondo; subí un PNG transparente o una máscara.");
+      if(!cleaned)throw Error("No se pudo quitar el fondo; sube un PNG transparente o una máscara.");
       b64=cleaned;
     }
     const url=b64?.startsWith("https://")?b64:await uploadDataUrlToStorage(b64);
@@ -17178,7 +17375,7 @@ function AdminGarmentMockupLibrary({ products, models, designLibrary = [], onSav
     finally{setSaving(false)}
   };
   const saveNew = async () => {
-    if(!front?.url){setStatus("Primero subí el frente limpio de la prenda.");return;}
+    if(!front?.url){setStatus("Primero sube el frente limpio de la prenda.");return;}
     const modelName=name.trim() || selectedScope.label;
     setSaving(true);setStatus("");
     try{
@@ -17252,7 +17449,7 @@ function AdminGarmentMockupLibrary({ products, models, designLibrary = [], onSav
         ...m,targetScope:newScope,garmentKind:target.garmentKind,
         isDefaultForScope:false,sharedForAllTshirts:false
       }:m));
-      setStatus("Relación actualizada. Elegí «Usar en estos productos» para activar la nueva categoría.");
+      setStatus("Relación actualizada. Elige «Usar en estos productos» para activar la nueva categoría.");
     }catch(e){setStatus(e?.message||"No se pudo cambiar el tipo");}
     finally{setSaving(false)}
   };
@@ -17273,7 +17470,7 @@ function AdminGarmentMockupLibrary({ products, models, designLibrary = [], onSav
     const acceptable=Array.from(files||[]).filter(f=>["image/png","image/webp"].includes(f.type)).slice(0,120);
     const plan=makeArtworkBatchPlan(acceptable,products);
     setBatchPlan(plan);
-    setStatus(acceptable.length?"Comprobá las coincidencias antes de guardar. No se sustituirán diseños existentes.":"Seleccioná archivos PNG/WebP válidos.");
+    setStatus(acceptable.length?"Comprobá las coincidencias antes de guardar. No se sustituirán diseños existentes.":"Selecciona archivos PNG/WebP válidos.");
   };
   const checkTransparentArt = async dataUrl => {
     const image=await loadMockupImg(dataUrl);
@@ -17316,11 +17513,11 @@ function AdminGarmentMockupLibrary({ products, models, designLibrary = [], onSav
   const readyLibraryArt=existingArtPlan.filter(item=>item.status==="ready");
   const uploadOneArt = async file => {
     const product=products.find(p=>String(p.id)===selectedProductId);
-    if(!product||!file){setStatus("Elegí primero un producto y un archivo.");return;}
+    if(!product||!file){setStatus("Elige primero un producto y un archivo.");return;}
     setSaving(true);setStatus("");
     try {
       const base64=await new Promise(resolve=>fileToBase64(file,resolve,1400,1,"image/png"));
-      if(!await checkTransparentArt(base64))throw Error("El diseño no tiene transparencia. Usá el estampado original, no la foto de la camiseta.");
+      if(!await checkTransparentArt(base64))throw Error("El diseño no tiene transparencia. Usa el estampado original, no la foto de la camiseta.");
       const url=await uploadDataUrlToStorage(base64);
       if(!url)throw Error("No se pudo subir el diseño.");
       const field=selectedSide==="back"?"backDesign":"design";
@@ -17382,8 +17579,8 @@ function AdminGarmentMockupLibrary({ products, models, designLibrary = [], onSav
     </div>}
     <div className="space-y-3">
       <h3 className="font-bold text-lg">2. Mockups ya subidos ({models.length})</h3>
-      <p className="text-xs" style={{color:"var(--slate)"}}>Seleccioná qué modelo usa cada tipo. No tendrás que subir o asignar el mismo mockup por cada diseño.</p>
-      {models.length===0&&<p className="text-sm" style={{color:"var(--slate)"}}>Todavía no hay mockups en la biblioteca. Podés crear el primero arriba.</p>}
+      <p className="text-xs" style={{color:"var(--slate)"}}>Selecciona qué modelo usa cada tipo. No tendrás que subir o asignar el mismo mockup por cada diseño.</p>
+      {models.length===0&&<p className="text-sm" style={{color:"var(--slate)"}}>Todavía no hay mockups en la biblioteca. Puedes crear el primero arriba.</p>}
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {models.map(m=>{
           const target=m.targetScope||(["camiseta-clasica","camiseta-oversize"].includes(m.garmentKind)?"camisetas":m.garmentKind);
@@ -17425,7 +17622,7 @@ function AdminGarmentMockupLibrary({ products, models, designLibrary = [], onSav
       <button type="button" disabled={saving||!readyLibraryArt.length} onClick={()=>importBatch(readyLibraryArt)} className="kulto-btn rounded-lg px-4 py-2 text-sm font-semibold" style={{background:"var(--sun)",color:"var(--ink)"}}>Vincular automáticamente los diseños ya cargados</button>
       <div className="border-t pt-4 space-y-3" style={{borderColor:"var(--line)"}}>
         <h4 className="font-semibold">O subir muchos PNG juntos</h4>
-        <p className="text-xs" style={{color:"var(--slate)"}}>Elegí varios PNG a la vez desde una carpeta; se buscará coincidencia exacta con nombre o SKU. Para una cara trasera, añade «-espalda» al nombre del archivo (ejemplo: JA-01-espalda.png). Los archivos no encontrados se muestran para revisión y NO se asignan.</p>
+        <p className="text-xs" style={{color:"var(--slate)"}}>Elige varios PNG a la vez desde una carpeta; se buscará coincidencia exacta con nombre o SKU. Para una cara trasera, añade «-espalda» al nombre del archivo (ejemplo: JA-01-espalda.png). Los archivos no encontrados se muestran para revisión y NO se asignan.</p>
         <input aria-label="Subir diseños PNG en lote" type="file" multiple accept="image/png,image/webp" disabled={saving} className="block w-full text-xs" onChange={e=>{presentUploads(e.target.files);e.target.value=""}}/>
         {batchPlan.length>0&&<div className="space-y-2">
           <p className="text-sm">{batchPlan.length} archivos · {readyBatch.length} coincidencias listas · {(planStats.ambiguous||0)+(planStats.collision||0)} ambiguos · {planStats.unmatched||0} sin coincidencia · {planStats.existing||0} ya vinculados</p>
@@ -17441,7 +17638,7 @@ function AdminGarmentMockupLibrary({ products, models, designLibrary = [], onSav
       <div className="border-t pt-4 space-y-3" style={{borderColor:"var(--line)"}}>
         <h4 className="font-semibold">Vincular manualmente un diseño que no coincide</h4>
         <select aria-label="Producto para diseño manual" value={selectedProductId} onChange={e=>setSelectedProductId(e.target.value)} className="w-full rounded-lg p-2" style={labelStyle}>
-          <option value="">Elegí un producto</option>
+          <option value="">Elige un producto</option>
           {products.map(p=><option key={p.id} value={p.id}>{p.name} · {p.sku||p.category}</option>)}
         </select>
         <select value={selectedSide} onChange={e=>setSelectedSide(e.target.value)} className="w-full rounded-lg p-2" style={labelStyle} aria-label="Cara del diseño"><option value="front">Delante</option><option value="back">Espalda</option></select>
@@ -17469,7 +17666,7 @@ function AdminPromotionsPanel({ products, settings, onSaveSettings }) {
     if (!file) return;
     setSaveError(""); setUploadingCampaignImage(true);
     try {
-      if (!file.type.startsWith("image/")) throw Error("Elegí una imagen JPG, PNG o WebP.");
+      if (!file.type.startsWith("image/")) throw Error("Elige una imagen JPG, PNG o WebP.");
       const base64=await new Promise(resolve=>fileToBase64(file,resolve,1600,0.88,"image/jpeg"));
       const url=await uploadDataUrlToStorage(base64);
       if(!url) throw Error("No se pudo guardar la portada.");
@@ -17493,7 +17690,7 @@ function AdminPromotionsPanel({ products, settings, onSaveSettings }) {
   const save = async () => {
     setSaveError(""); setSaved(false);
     if (draft.enabled && !draft.title.trim()) { setSaveError("Escribí un título antes de activar la promoción."); return; }
-    if (draft.enabled && !(draft.productIds||[]).some(id=>eligible.some(p=>p.id===id))) { setSaveError("Seleccioná al menos una prenda elegible."); return; }
+    if (draft.enabled && !(draft.productIds||[]).some(id=>eligible.some(p=>p.id===id))) { setSaveError("Selecciona al menos una prenda elegible."); return; }
     setSavingCampaign(true);
     try {
       await onSaveSettings({storefrontPromotion:{...draft,productIds:(draft.productIds || []).filter(id=>eligible.some(p=>p.id===id))}});
@@ -17524,7 +17721,7 @@ function AdminPromotionsPanel({ products, settings, onSaveSettings }) {
       <label className="flex gap-3 items-center text-sm"><input type="checkbox" checked={!!draft.excludeOversize} onChange={e=>setDraft({...draft,excludeOversize:e.target.checked})}/> Excluir camisetas oversize aunque compartan diseño</label>
       <p className="text-xs" style={{color:"var(--slate)"}}>La selección se hace por prenda/producto, no por ilustración. Una camiseta clásica puede participar aunque exista el mismo diseño en una oversize. El descuento se calcula automáticamente en el carrito al alcanzar la cantidad mínima seleccionada, sin cambiar los precios originales.</p>
       <h3 className="font-semibold">Seleccionar promociones por carpetas</h3>
-      <p className="text-xs" style={{color:"var(--slate)"}}>Incluí una categoría completa con un clic. Abrí sus subcarpetas para excluir un modelo o diseño concreto. No hace falta marcar todas las prendas una a una.</p>
+      <p className="text-xs" style={{color:"var(--slate)"}}>Incluí una categoría completa con un clic. Abre sus subcarpetas para excluir un modelo o diseño concreto. No hace falta marcar todas las prendas una a una.</p>
       <div className="space-y-2">
         {promoFolders.map(folder=>{
           const ids=folder.items.map(p=>p.id);
@@ -17564,17 +17761,23 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
   // El dueño (isOwner) siempre ve todas las pestañas. Una cuenta de admin con
   // permisos limitados solo ve — y solo puede abrir — las que le dieron.
   const allowedTabs = isOwner ? ADMIN_TAB_KEYS : (permissions || []);
-  const [tab, setTab] = useState(() => (allowedTabs.includes("productos") ? "productos" : (allowedTabs[0] || "productos")));
+  const [tab, setTab] = useState(() => (isOwner ? "resumen" : (allowedTabs[0] || "productos")));
   // El menú de accesos rápidos (ver Header) puede pedir saltar directo a una
   // pestaña puntual desde cualquier parte de la web — jumpTo trae un objeto
   // nuevo cada vez que se elige un destino (aunque sea el mismo de antes),
   // para que este efecto siempre dispare.
   useEffect(() => {
-    if (jumpTo?.tab && allowedTabs.includes(jumpTo.tab)) setTab(jumpTo.tab);
+    if (jumpTo?.tab && (allowedTabs.includes(jumpTo.tab) || (jumpTo.tab === "subir-producto" && allowedTabs.includes("productos")))) setTab(jumpTo.tab);
   }, [jumpTo]);
   // Productos normales y prendas base para Personalizar se editan por separado,
   // cada una en su propia pestaña, para no mezclarlas nunca en la misma lista.
   const [editingProduct, setEditingProduct] = useState(null);
+  // La antigua pestaña Productos era una lista gigante con todo mezclado.
+  // Ahora se reparte en apartados: lista, subida masiva, diseños/prendas y
+  // categorías/grupos; y el editor vive en su propio apartado
+  // «subir-producto» (tab interna, permiso «productos»).
+  const [productSection, setProductSection] = useState("lista");
+  const [productSavedNotice, setProductSavedNotice] = useState("");
   const [editingTemplate, setEditingTemplate] = useState(null);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const templateProducts = products.filter((p) => p.tags?.template);
@@ -17674,7 +17877,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
       const res = onSaveProductsBulk
         ? await onSaveProductsBulk(list, (done, total) => setBulkProgress({ done, total }))
         : await (async () => { for (const p of list) await onSaveProduct(p); return { ok: list.length, failed: 0 }; })();
-      setBulkMessage(res.failed ? `Se guardaron ${res.ok} y ${res.failed} no se pudieron guardar. Probá de nuevo con esos.` : `Listo: ${res.ok} producto${res.ok === 1 ? "" : "s"} actualizado${res.ok === 1 ? "" : "s"}. Recordá "Publicar cambios" para que lo vean los clientes.`);
+      setBulkMessage(res.failed ? `Se guardaron ${res.ok} y ${res.failed} no se pudieron guardar. Probá de nuevo con esos.` : `Listo: ${res.ok} producto${res.ok === 1 ? "" : "s"} actualizado${res.ok === 1 ? "" : "s"}. Recuerda "Publicar cambios" para que lo vean los clientes.`);
       return res;
     } catch (e) {
       setBulkMessage("No se pudo guardar: " + (e?.message || "error de conexión") + ". Probá de nuevo.");
@@ -17697,7 +17900,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
     // "Sin carpeta" (oldName vacío) no es una carpeta de verdad: ponerle nombre
     // crea una carpeta nueva con todos esos productos adentro.
     const input = oldName
-      ? window.prompt(`Nuevo nombre para la carpeta "${oldName}" (dejalo vacío para sacar todos los productos de la carpeta):`, oldName)
+      ? window.prompt(`Nuevo nombre para la carpeta "${oldName}" (déjalo vacío para sacar todos los productos de la carpeta):`, oldName)
       : window.prompt(`Escribí el nombre de la carpeta nueva para estos ${folderItems.length} productos sin carpeta:`, "");
     if (input === null) return;
     const next = input.trim();
@@ -17705,12 +17908,12 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
     await applyBulk(folderItems.map((p) => ({ id: p.id, patch: { subcategory: next } })));
   };
   // Botón de carpeta en cada producto: no hace falta ir a la barra de arriba.
-  // Si el producto está tildado junto a otros, se mueven todos los tildados.
+  // Si el producto está marcado junto a otros, se mueven todos los tildados.
   const moveOneToFolder = async (p) => {
     const ids = selectedProductIds.includes(p.id) ? selectedProductIds : [p.id];
     const existing = Array.from(new Set(sellableProducts.map((x) => x.subcategory).filter(Boolean))).sort((x, y) => x.localeCompare(y, "es"));
     const input = window.prompt(
-      `Carpeta para ${ids.length === 1 ? `"${p.name}"` : `${ids.length} productos`}.${existing.length ? `\nYa existen: ${existing.join(", ")}` : ""}\nEscribí el nombre (dejalo vacío para sacarlo de su carpeta):`,
+      `Carpeta para ${ids.length === 1 ? `"${p.name}"` : `${ids.length} productos`}.${existing.length ? `\nYa existen: ${existing.join(", ")}` : ""}\nEscribí el nombre (déjalo vacío para sacarlo de su carpeta):`,
       p.subcategory || ""
     );
     if (input === null) return;
@@ -17728,8 +17931,8 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
   // "kulto_07" solo en Oversize — sin entrar a editar cada uno. Usa el mismo
   // mecanismo de "designGroup" que ya vincula un mismo diseño entre estilos
   // (ver "Vincular con otro estilo" / "Duplicar en otras categorías" del
-  // formulario de producto): tildar un modelo nuevo crea una copia vinculada
-  // en esa categoría, destildar uno borra esa copia.
+  // formulario de producto): marcar un modelo nuevo crea una copia vinculada
+  // en esa categoría, desmarcar uno borra esa copia.
   const [expandedModelsFor, setExpandedModelsFor] = useState(null);
   const [savingModelsFor, setSavingModelsFor] = useState(null);
   const linkedVariants = (p) => (p.designGroup ? sellableProducts.filter((x) => x.designGroup === p.designGroup) : [p]);
@@ -17833,7 +18036,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
     setBulkModelCats([]);
     setSelectedProductIds([]);
   };
-  // Para cambiar precio, stock y/o talles de varios productos seleccionados
+  // Para cambiar precio, stock y/o tallas de varios productos seleccionados
   // de una sola vez (además de poder seguir editando cada uno individual
   // con el lápiz, como siempre). Cada campo se aplica solo si se completó —
   // dejar un campo vacío no toca ese dato en los productos seleccionados.
@@ -17951,39 +18154,162 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
     setConfirmingDiscard(false);
   };
 
+  // Resumen con datos reales ya cargados en el panel (sin consultas nuevas).
+  const pendingOrders = orders.filter((o) => !o.archived && o.status !== "completado").length;
+  const activeOrders = orders.filter((o) => !o.archived).length;
+  const goAdminTab = (key, section) => {
+    if (section) setProductSection(section);
+    setTab(key);
+    try { window.scrollTo({ top: 0 }); } catch { /* nada */ }
+  };
+  const canOpenTab = (key) => (key === "subir-producto"
+    ? allowedTabs.includes("productos")
+    : allowedTabs.includes(key) && (key !== "costos" || isOwner));
+  const openProductEditor = (product = null) => {
+    setEditingProduct(product);
+    setProductSavedNotice("");
+    goAdminTab("subir-producto");
+  };
+  const adminNavGroups = [
+    { title: "Tienda", keys: ["productos", "inicio", "mockups", "promociones", "personalizar"] },
+    { title: "Ventas", keys: ["pedidos", "ventas", "estadisticas", "compras", "costos"] },
+    { title: "Clientes", keys: ["clientes", "resenas", "contacto", "beneficios"] },
+    { title: "Sistema", keys: ["ajustes"] },
+  ];
+  const summaryStats = [
+    { label: "Pedidos pendientes", value: pendingOrders, hint: "Por preparar o completar", icon: Package, tab: "pedidos", alert: pendingOrders > 0 },
+    { label: "Productos", value: sellableProducts.length, hint: "Prendas a la venta en la tienda", icon: Shirt, tab: "productos" },
+    { label: "Prendas base", value: templateProducts.length, hint: "Para el personalizador", icon: Sparkles, tab: "personalizar" },
+    { label: "Fotos por clasificar", value: photoInbox.length, hint: "En la bandeja de fotos", icon: Upload, tab: "productos", section: "masiva", alert: photoInbox.length > 0 },
+    { label: "Pedidos activos", value: activeOrders, hint: "Sin archivar", icon: TrendingUp, tab: "pedidos" },
+    { label: "Clientes", value: customers.length, hint: "Cuentas registradas", icon: UserPlus, tab: "clientes" },
+    { label: "Reseñas", value: reviews.length, hint: "Opiniones recibidas", icon: Star, tab: "resenas" },
+    { label: "Diseños", value: designLibrary.length, hint: "En la biblioteca de diseños", icon: LayoutGrid, tab: "personalizar" },
+  ].filter((stat) => canOpenTab(stat.tab));
+  const quickActions = [
+    ["subir-producto", "Subir un producto"],
+    ["productos", "Editar productos"],
+    ["pedidos", "Revisar pedidos"],
+    ["inicio", "Cambiar la portada"],
+    ["personalizar", "Personalizador y diseños"],
+    ["promociones", "Crear una promoción"],
+    ["ajustes", "Envíos, pagos y marca"],
+  ].filter(([key]) => canOpenTab(key));
+
   return (
-    <div className="max-w-[1400px] mx-auto px-4 md:px-6 py-10">
-      <div className="flex items-center justify-between mb-6">
-        <SectionTitle eyebrow="Solo para el equipo Kulto" title="Panel de administrador" />
-        <button onClick={onLogout} className="kulto-btn text-sm flex items-center gap-1 px-3 py-2 rounded-full" style={{ color: "var(--slate)", border: "1px solid var(--line)" }}>
-          <LogOut size={15} /> Salir
-        </button>
+    <div className="kulto-admin max-w-[1400px] mx-auto px-4 md:px-6 py-8 md:py-10">
+      <div className="kulto-admin-head">
+        <div>
+          <p className="kulto-admin-eyebrow">Solo para el equipo KULTO</p>
+          <h2 className="kulto-admin-title">Panel de administrador</h2>
+          <p className="kulto-admin-subtitle">Gestiona productos, pedidos, diseños y ajustes de la tienda desde un solo sitio.</p>
+        </div>
+        <div className="kulto-admin-head-actions">
+          {hasDraftChanges && canOpenTab("productos") && (
+            <button type="button" onClick={() => goAdminTab("productos", "lista")} className="kulto-admin-draft-pill">
+              Cambios sin publicar
+            </button>
+          )}
+          <button onClick={onLogout} className="kulto-admin-logout">
+            <LogOut size={15} /> Salir
+          </button>
+        </div>
       </div>
 
-      <div className="md:flex md:gap-6 md:items-start">
-      <nav className="flex md:flex-col gap-2 mb-6 md:mb-0 overflow-x-auto md:overflow-visible kulto-scrollbar pb-1 -mx-4 px-4 md:mx-0 md:px-3 md:py-3 md:w-60 md:shrink-0 md:sticky md:top-4 md:rounded-2xl" style={{ background: "transparent", border: "none" }}>
-        <p className="hidden md:block text-xs font-bold px-3 pb-1" style={{ color: "var(--slate)", letterSpacing: "0.08em" }}>MENÚ</p>
-        {ADMIN_TABS.filter(([key]) => allowedTabs.includes(key) && (key !== "costos" || isOwner)).map(([key, label]) => {
-          const meta = ADMIN_TAB_META[key] || {};
-          const Icon = meta.icon || LayoutGrid;
-          const active = tab === key;
-          return (
-            <button
-              key={key}
-              onClick={() => { setTab(key); try { window.scrollTo({ top: 0 }); } catch { /* nada */ } }}
-              className="kulto-btn shrink-0 whitespace-nowrap flex items-center gap-3 text-left px-3 py-2.5 rounded-xl"
-              style={{ background: active ? "var(--signal)" : "var(--ink-2)", color: "var(--bone)", border: "1px solid var(--line)" }}
-            >
-              <Icon size={18} className="shrink-0" />
+      <div className="kulto-admin-layout">
+      <nav className="kulto-admin-nav" aria-label="Secciones del panel de administrador">
+        {isOwner && (
+          <div className="kulto-admin-nav-group">
+            <p className="kulto-admin-nav-group-title">General</p>
+            <button type="button" onClick={() => goAdminTab("resumen")} className={`kulto-admin-nav-item${tab === "resumen" ? " is-active" : ""}`} aria-current={tab === "resumen" ? "page" : undefined}>
+              <LayoutGrid size={18} className="shrink-0" />
               <span className="min-w-0">
-                <span className="block text-sm font-semibold">{label}</span>
-                {meta.hint && <span className="hidden md:block text-xs font-normal" style={{ color: active ? "rgba(255,255,255,0.85)" : "var(--slate)", whiteSpace: "normal" }}>{meta.hint}</span>}
+                <span className="block">Resumen</span>
+                <span className="kulto-admin-nav-hint">Lo importante de un vistazo</span>
               </span>
+              {pendingOrders > 0 && <span className="kulto-admin-nav-badge" aria-label={`${pendingOrders} pedidos pendientes`}>{pendingOrders}</span>}
             </button>
+          </div>
+        )}
+        {adminNavGroups.map((group) => {
+          const groupTabs = ADMIN_TABS.filter(([key]) => group.keys.includes(key) && canOpenTab(key));
+          if (!groupTabs.length) return null;
+          return (
+            <div key={group.title} className="kulto-admin-nav-group">
+              <p className="kulto-admin-nav-group-title">{group.title}</p>
+              {groupTabs.map(([key, label]) => {
+                const meta = ADMIN_TAB_META[key] || {};
+                const Icon = meta.icon || LayoutGrid;
+                const active = tab === key;
+                return (
+                  <React.Fragment key={key}>
+                  <button
+                    type="button"
+                    onClick={() => goAdminTab(key)}
+                    className={`kulto-admin-nav-item${active ? " is-active" : ""}`}
+                    aria-current={active ? "page" : undefined}
+                  >
+                    <Icon size={18} className="shrink-0" />
+                    <span className="min-w-0">
+                      <span className="block">{label}</span>
+                      {meta.hint && <span className="kulto-admin-nav-hint">{meta.hint}</span>}
+                    </span>
+                    {key === "pedidos" && pendingOrders > 0 && <span className="kulto-admin-nav-badge" aria-label={`${pendingOrders} pedidos pendientes`}>{pendingOrders}</span>}
+                  </button>
+                  {key === "productos" && (
+                    <button
+                      type="button"
+                      onClick={() => openProductEditor(null)}
+                      className={`kulto-admin-nav-item kulto-admin-nav-upload${tab === "subir-producto" ? " is-active" : ""}`}
+                      aria-current={tab === "subir-producto" ? "page" : undefined}
+                    >
+                      <Upload size={18} className="shrink-0" />
+                      <span className="min-w-0">
+                        <span className="block">Subir producto</span>
+                        <span className="kulto-admin-nav-hint">Nuevo producto paso a paso</span>
+                      </span>
+                    </button>
+                  )}
+                  </React.Fragment>
+                );
+              })}
+            </div>
           );
         })}
       </nav>
-      <div className="flex-1 min-w-0">
+      <div className="kulto-admin-content">
+
+      {tab === "resumen" && isOwner && (
+        <div>
+          <div className="kulto-admin-stats">
+            {summaryStats.map((stat) => {
+              const Icon = stat.icon;
+              return (
+                <button key={stat.label} type="button" onClick={() => goAdminTab(stat.tab, stat.section)} className={`kulto-admin-stat${stat.alert ? " is-alert" : ""}`}>
+                  <span className="kulto-admin-stat-icon"><Icon size={19} /></span>
+                  <span className="kulto-admin-stat-value">{stat.value}</span>
+                  <span className="kulto-admin-stat-label">{stat.label}</span>
+                  <span className="kulto-admin-stat-hint">{stat.hint}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="kulto-admin-panel-card">
+            <h3>Acciones rápidas</h3>
+            <p>{hasDraftChanges ? "Tienes cambios sin publicar: súbelos con «Subir cambios» en Productos cuando estén listos." : "Todo publicado. Elige qué quieres hacer ahora:"}</p>
+            <div className="kulto-admin-quick">
+              {quickActions.map(([key, label]) => {
+                const Icon = (ADMIN_TAB_META[key] || {}).icon || LayoutGrid;
+                return (
+                  <button key={key} type="button" onClick={() => key === "subir-producto" ? openProductEditor(null) : goAdminTab(key)}>
+                    <Icon size={18} className="shrink-0" /> {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {tab === "promociones" && <AdminPromotionsPanel products={sellableProducts} settings={settings} onSaveSettings={onSaveSettings} />}
 
@@ -17999,16 +18325,61 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
         <AdminGarmentMockupLibrary products={sellableProducts} categories={categories} groups={groups} designLibrary={designLibrary} models={settings?.garmentMockupLibrary || []} onSaveModels={onSaveGarmentModels} onSaveProductsBulk={onSaveProductsBulk} />
       )}
 
+      {tab === "subir-producto" && canOpenTab("subir-producto") && (
+        <div className="kulto-admin-upload">
+          <div className="kulto-admin-upload-head">
+            <button type="button" onClick={() => { setEditingProduct(null); goAdminTab("productos", "lista"); }} className="kulto-admin-back-btn">
+              <ChevronLeft size={18} /> Volver a Productos
+            </button>
+            <div>
+              <h3>{editingProduct ? "Editar producto" : "Subir producto"}</h3>
+              <p>{editingProduct ? "Cambia lo que necesites paso a paso y guarda." : "Como en Wallapop: fotos primero y un paso cada vez."}</p>
+            </div>
+          </div>
+          {productSavedNotice && (
+            <div className="kulto-admin-saved-notice" role="status">
+              <p><strong>«{productSavedNotice}» guardado.</strong> Recuerda tocar «Subir cambios» en Productos para que lo vean los clientes.</p>
+              <div className="flex gap-2 flex-wrap">
+                <button type="button" onClick={() => { setProductSavedNotice(""); goAdminTab("productos", "lista"); }} className="kulto-btn text-sm font-semibold px-4 py-2 rounded-full" style={{ background: "var(--sun)", color: "#fff" }}>Ver en Productos</button>
+                <button type="button" onClick={() => setProductSavedNotice("")} className="kulto-btn text-sm font-semibold px-4 py-2 rounded-full" style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}>Subir otro producto</button>
+              </div>
+            </div>
+          )}
+          <AdminProductForm categories={categories} groups={groups} onAddCategory={onAddCategory} onAddGroup={onAddGroup} savedColors={savedColors} onSaveColorToLibrary={onSaveColorToLibrary} onRemoveColorFromLibrary={onRemoveColorFromLibrary} onSave={async (p) => { const ok = await onSaveProduct(p); if (ok !== false) { setEditingProduct(null); setProductSavedNotice(p.name || "Producto"); } return ok; }} editing={editingProduct} onCancelEdit={() => { setEditingProduct(null); goAdminTab("productos", "lista"); }} allProducts={sellableProducts} />
+        </div>
+      )}
+
       {tab === "productos" && (
         <>
-          {(() => {
+          <nav className="kulto-admin-subnav" aria-label="Apartados de productos">
+            {[
+              ["lista", "Productos"],
+              ["masiva", "Subida masiva"],
+              ["disenos", "Diseños y prendas"],
+              ["categorias", "Categorías y grupos"],
+            ].map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setProductSection(key)}
+                aria-current={productSection === key ? "page" : undefined}
+                className={`kulto-admin-subnav-item${productSection === key ? " is-active" : ""}`}
+              >
+                {label}
+              </button>
+            ))}
+            <button type="button" onClick={() => openProductEditor(null)} className="kulto-admin-subnav-upload">
+              <Plus size={17} /> Subir producto
+            </button>
+          </nav>
+          {productSection === "lista" && (() => {
             const bad = Array.from(new Set(Object.values(UNREADABLE_PRODUCTS).flat()));
             if (!bad.length) return null;
             return (
               <div className="rounded-2xl p-4 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3" style={{ background: "var(--ink-2)", border: "1px solid var(--signal)" }}>
                 <div>
                   <p className="text-sm font-semibold" style={{ color: "var(--signal)" }}>Hay {bad.length} producto{bad.length === 1 ? "" : "s"} guardado{bad.length === 1 ? "" : "s"} que no se pueden leer</p>
-                  <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>Pesan demasiado (suele ser por fotos que quedaron pegadas dentro del producto en vez de subirse al almacenamiento), por eso no aparecen ni acá ni en la web. Hay que borrarlos y volver a cargarlos con menos fotos o más livianas.</p>
+                  <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>Pesan demasiado (suele ser por fotos que quedaron pegadas dentro del producto en vez de subirse al almacenamiento), por eso no aparecen ni aquí ni en la web. Hay que borrarlos y volver a cargarlos con menos fotos o más ligeras.</p>
                 </div>
                 <button
                   onClick={async () => {
@@ -18024,17 +18395,16 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
               </div>
             );
           })()}
-          <AdminFabricPanel products={products} settings={settings} onSave={onSaveSettings} categories={categories} />
           <div
             className="rounded-2xl p-4 mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
             style={{ background: hasDraftChanges ? "var(--ink-2)" : "transparent", border: hasDraftChanges ? "1px solid var(--sun)" : "1px dashed var(--line)" }}
           >
             <div>
               <p className="text-sm font-semibold" style={{ color: hasDraftChanges ? "var(--sun)" : "var(--slate)" }}>
-                {hasDraftChanges ? "Tenés cambios sin publicar" : "No hay cambios pendientes"}
+                {hasDraftChanges ? "Tienes cambios sin publicar" : "No hay cambios pendientes"}
               </p>
               <p className="text-xs mt-0.5" style={{ color: "var(--slate)" }}>
-                Acá podés subir fotos, armar productos y cambiar categorías con calma — nadie los ve hasta que toques "Subir cambios".
+                Aquí puedes subir fotos, armar productos y cambiar categorías con calma — nadie los ve hasta que toques "Subir cambios".
               </p>
             </div>
             <div className="flex gap-2 shrink-0">
@@ -18069,6 +18439,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
             </div>
           </div>
 
+          {productSection === "masiva" && (<>
           <AdminPhotoInbox
             inbox={photoInbox}
             draftProducts={products}
@@ -18081,9 +18452,11 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
           />
 
           <AdminBulkProductUpload categories={categories} groups={groups} allProducts={sellableProducts} onSaveProduct={onSaveProduct} />
+          </>)}
 
-          <div className="grid md:grid-cols-2 lg:grid-cols-[240px_minmax(0,1fr)_minmax(0,1fr)] gap-6 mt-6">
-          <aside className="md:col-span-2 lg:col-span-1">
+          <div className={productSection === "lista" ? "grid lg:grid-cols-[260px_minmax(0,1fr)] gap-6 mt-6" : "mt-6"}>
+          {productSection === "lista" && (
+          <aside>
             <div className="lg:sticky lg:top-24 rounded-2xl p-4" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
               <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Filtrar productos</p>
               <input
@@ -18095,7 +18468,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                 className="w-full rounded-xl p-2 text-sm mb-1"
                 style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}
               />
-              <FilterAccordion title="Grupo / temática" defaultOpen badge={pfGroup !== "Todos" ? "1" : null}>
+              <FilterAccordion title="Grupo / temática" defaultOpen={typeof window !== "undefined" && window.innerWidth >= 1024} badge={pfGroup !== "Todos" ? "1" : null}>
                 <FilterOption label="Todos" count={sellableProducts.length} active={pfGroup === "Todos"} onClick={() => { setPfGroup("Todos"); setPfFolder("Todas"); setPfCat("Todas"); }} />
                 {pfGroupNames.map((g) => (
                   <FilterOption key={g} label={g} count={sellableProducts.filter((p) => p.group === g).length} active={pfGroup === g} onClick={() => { setPfGroup(g); setPfFolder("Todas"); setPfCat("Todas"); }} />
@@ -18103,7 +18476,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                 {pfHasNoGroup && <FilterOption label="Sin grupo" count={sellableProducts.filter((p) => !p.group).length} active={pfGroup === "__none__"} onClick={() => { setPfGroup("__none__"); setPfFolder("Todas"); setPfCat("Todas"); }} />}
               </FilterAccordion>
               {(pfFolderNames.length > 0 || pfFolder !== "Todas") && (
-                <FilterAccordion title="Carpeta" defaultOpen badge={pfFolder !== "Todas" ? "1" : null}>
+                <FilterAccordion title="Carpeta" defaultOpen={typeof window !== "undefined" && window.innerWidth >= 1024} badge={pfFolder !== "Todas" ? "1" : null}>
                   <FilterOption label="Todas" active={pfFolder === "Todas"} onClick={() => { setPfFolder("Todas"); setPfCat("Todas"); }} />
                   {pfFolderNames.map((f) => (
                     <FilterOption key={f} label={f} count={sellableProducts.filter((p) => pfMatchGroup(p) && p.subcategory === f).length} active={pfFolder === f} onClick={() => { setPfFolder(f); setPfCat("Todas"); }} />
@@ -18144,7 +18517,10 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
               )}
             </div>
           </aside>
+          )}
+            {productSection !== "lista" && (
             <div className="flex flex-col gap-6">
+              {productSection === "disenos" && (
               <AdminGarmentGenerator
                 products={sellableProducts}
                 categories={categories}
@@ -18167,15 +18543,20 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                   return url;
                 }}
               />
-              <AdminProductForm categories={categories} groups={groups} onAddCategory={onAddCategory} onAddGroup={onAddGroup} savedColors={savedColors} onSaveColorToLibrary={onSaveColorToLibrary} onRemoveColorFromLibrary={onRemoveColorFromLibrary} onSave={async (p) => { const ok = await onSaveProduct(p); if (ok !== false) setEditingProduct(null); return ok; }} editing={editingProduct} onCancelEdit={() => setEditingProduct(null)} allProducts={sellableProducts} />
+              )}
+              {productSection === "categorias" && (<>
+              <AdminFabricPanel products={products} settings={settings} onSave={onSaveSettings} categories={categories} />
               <AdminGroupManager groups={groups} onRename={onRenameGroup} onDelete={onDeleteGroup} />
               <AdminCategoryManager categories={categories} onRename={onRenameCategory} onDelete={onDeleteCategory} onMergeAsType={onMergeCategoryAsType} />
+              </>)}
             </div>
+            )}
+            {productSection === "lista" && (
             <div className="flex flex-col gap-3">
               {selectedProductIds.length === 0 && sellableProducts.length > 0 && (
                 <div className="rounded-xl p-3 text-xs flex gap-2 items-start" style={{ background: "var(--ink-2)", border: "1px dashed var(--line)", color: "var(--slate)" }}>
                   <FolderPlus size={14} className="shrink-0 mt-0.5" style={{ color: "var(--sun)" }} />
-                  <span>Para crear carpetas dentro de un grupo (ej: Naruto dentro de "anime"): abrí el grupo, tildá los productos que van juntos y arriba va a aparecer el cuadro "Carpeta" — escribí el nombre y tocá "Meter en carpeta".</span>
+                  <span>Para crear carpetas dentro de un grupo (ej: Naruto dentro de "anime"): abre el grupo, marca los productos que van juntos y arriba va a aparecer el cuadro "Carpeta" — escribe el nombre y toca "Meter en carpeta".</span>
                 </div>
               )}
               {(bulkProgress || bulkMessage) && (
@@ -18185,7 +18566,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                 </div>
               )}
               <div className="flex items-center justify-between gap-2 flex-wrap" style={selectedProductIds.length > 0 ? { position: "sticky", top: 8, zIndex: 30, background: "var(--ink)", border: "1px solid var(--sun)", borderRadius: 16, padding: 8 } : undefined}>
-                <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>Productos ({pfActive ? `${filteredSellable.length} de ${sellableProducts.length}` : sellableProducts.length}){selectedProductIds.length > 0 ? ` · ${selectedProductIds.length} tildado${selectedProductIds.length === 1 ? "" : "s"}` : ""}</p>
+                <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>Productos ({pfActive ? `${filteredSellable.length} de ${sellableProducts.length}` : sellableProducts.length}){selectedProductIds.length > 0 ? ` · ${selectedProductIds.length} marcado${selectedProductIds.length === 1 ? "" : "s"}` : ""}</p>
                 {selectedProductIds.length > 0 && (
                   <div className="flex items-center gap-2 flex-wrap">
                     {groups.length > 0 && (
@@ -18260,7 +18641,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                       className="kulto-btn text-xs font-semibold px-3 py-1.5 rounded-full flex items-center gap-1 shrink-0"
                       style={{ background: bulkEditOpen ? "var(--sun)" : "var(--ink-3)", color: bulkEditOpen ? "var(--ink)" : "var(--bone)", border: "1px solid var(--line)" }}
                     >
-                      <Pencil size={13} /> Precio / stock / talles
+                      <Pencil size={13} /> Precio / stock / tallas
                     </button>
                     <button
                       type="button"
@@ -18276,7 +18657,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                 )}
               </div>
               <p className="text-xs -mt-2" style={{ color: "var(--slate)" }}>
-                Toca un producto para editarlo, o marcá el círculo para seleccionar varios: podés moverlos todos juntos a otro grupo/temática, decir en qué otras prendas están disponibles, o borrarlos de una. Esta lista incluye tus cambios sin publicar. Las prendas base para Personalizar no aparecen acá — tienen su propia pestaña.
+                Toca un producto para editarlo, o marca el círculo para seleccionar varios: puedes moverlos todos juntos a otro grupo/temática, decir en qué otras prendas están disponibles, o borrarlos de una. Esta lista incluye tus cambios sin publicar. Las prendas base para Personalizar no aparecen aquí — tienen su propia pestaña.
               </p>
               {selectedProductIds.length > 0 && bulkModelsOpen && (
                 <div className="rounded-xl p-3 flex flex-col gap-2 -mt-1" style={{ background: "var(--ink-3)", border: "1px solid var(--line)" }}>
@@ -18311,7 +18692,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
               {selectedProductIds.length > 0 && bulkEditOpen && (
                 <div id="kulto-bulk-edit-panel" className="rounded-xl p-3 flex flex-col gap-3 -mt-1" style={{ background: "var(--ink-3)", border: "1px solid var(--line)" }}>
                   <p className="text-[11px]" style={{ color: "var(--slate)" }}>
-                    Cambiá precio, stock, talles y/o colores para los {selectedProductIds.length} seleccionados de una sola vez. Dejá un campo vacío (o sin tildar) para no tocar ese dato — podés seguir editando cada producto individualmente con el lápiz cuando quieras.
+                    Cambiá precio, stock, tallas y/o colores para los {selectedProductIds.length} seleccionados de una sola vez. Deja un campo vacío (o sin marcar) para no tocar ese dato — puedes seguir editando cada producto individualmente con el lápiz cuando quieras.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <input
@@ -18334,7 +18715,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                   <div className="flex flex-col gap-1.5">
                     <label className="flex items-center gap-2 text-[11px]" style={{ color: "var(--slate)" }}>
                       <input type="checkbox" checked={bulkSizesOn} onChange={(e) => setBulkSizesOn(e.target.checked)} style={{ accentColor: "var(--signal)" }} />
-                      Cambiar talles (reemplaza los talles actuales de cada seleccionado por estos)
+                      Cambiar tallas (reemplaza las tallas actuales de cada seleccionado por estas)
                     </label>
                     {bulkSizesOn && (
                       <div className="flex flex-wrap gap-1.5">
@@ -18373,7 +18754,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                         })}
                       </div>
                     ) : (
-                      <p className="text-[11px]" style={{ color: "var(--slate)" }}>Todavía no hay colores guardados — usá los números de Roly de abajo.</p>
+                      <p className="text-[11px]" style={{ color: "var(--slate)" }}>Todavía no hay colores guardados — usa los números de Roly de abajo.</p>
                     )}
                     <div className="flex flex-wrap items-center gap-2">
                       <input
@@ -18384,7 +18765,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                         className="rounded-lg p-2 text-xs flex-1 min-w-[150px]"
                         style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}
                       />
-                      <button type="button" onClick={addBulkRoly} className="kulto-btn text-[11px] font-semibold px-3 py-2 rounded-full" style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}>Agregar</button>
+                      <button type="button" onClick={addBulkRoly} className="kulto-btn text-[11px] font-semibold px-3 py-2 rounded-full" style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}>Añadir</button>
                     </div>
                     {bulkRolyMissing.length > 0 && <p className="text-[11px]" style={{ color: "var(--signal)" }}>No encontré estos números: {bulkRolyMissing.join(", ")}</p>}
                     {bulkColors.length > 0 && (
@@ -18402,7 +18783,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                       <input type="checkbox" checked={bulkColorsReplace} onChange={(e) => setBulkColorsReplace(e.target.checked)} style={{ accentColor: "var(--signal)" }} />
                       Reemplazar los colores que ya tienen (si no, se agregan a los que ya tienen)
                     </label>
-                    <p className="text-[10px]" style={{ color: "var(--slate)" }}>Los colores nuevos quedan "Sin foto": después le subís la foto a cada uno desde el lápiz del producto.</p>
+                    <p className="text-[10px]" style={{ color: "var(--slate)" }}>Los colores nuevos quedan "Sin foto": después le subes la foto a cada uno desde el lápiz del producto.</p>
                   </div>
                   <button
                     type="button"
@@ -18588,7 +18969,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                           return (
                           <div key={p.id} className="flex flex-col gap-1.5">
                             <div
-                              onClick={() => setEditingProduct(p)}
+                              onClick={() => openProductEditor(p)}
                               className="kulto-btn flex items-center gap-3 rounded-2xl p-3 text-left"
                               style={{ background: editingProduct?.id === p.id ? "var(--ink-3)" : "var(--ink)", border: editingProduct?.id === p.id ? "1px solid var(--sun)" : "1px solid var(--line)", opacity: p.hidden ? 0.5 : 1 }}
                             >
@@ -18621,7 +19002,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                                 disabled={movingSelected}
                                 className="kulto-btn text-[11px] font-semibold px-2.5 py-1 rounded-full"
                                 style={{ background: p.hideCardName ? "var(--sun)" : "var(--ink)", color: p.hideCardName ? "var(--ink)" : "var(--bone)", border: "1px solid var(--line)" }}
-                                title={p.hideCardName ? "El nombre está oculto en la tienda. Tocá para mostrarlo." : "Ocultar el nombre de este producto en la tienda"}
+                                title={p.hideCardName ? "El nombre está oculto en la tienda. Toca para mostrarlo." : "Ocultar el nombre de este producto en la tienda"}
                               >
                                 {p.hideCardName ? "Nombre oculto" : "Ocultar nombre"}
                               </button>
@@ -18644,13 +19025,13 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                               >
                                 <Boxes size={16} />
                               </button>
-                              <button onClick={(e) => { e.stopPropagation(); setEditingProduct(p); }} className="kulto-btn p-2 rounded-full" style={{ color: "var(--bone)" }} aria-label="Editar producto"><Pencil size={16} /></button>
+                              <button onClick={(e) => { e.stopPropagation(); openProductEditor(p); }} className="kulto-btn p-2 rounded-full" style={{ color: "var(--bone)" }} aria-label="Editar producto"><Pencil size={16} /></button>
                               <button onClick={(e) => { e.stopPropagation(); if (window.confirm(`¿Borrar "${p.name}"? Esta acción no se puede deshacer.`)) onDeleteProduct(p.id); }} className="kulto-btn p-2 rounded-full" style={{ color: "var(--signal)" }} aria-label="Borrar producto"><Trash2 size={16} /></button>
                             </div>
                             {modelsOpen && (
                               <div className="rounded-xl p-3 flex flex-col gap-2 ml-2" style={{ background: "var(--ink-3)", border: "1px solid var(--line)" }} onClick={(e) => e.stopPropagation()}>
                                 <p className="text-[11px]" style={{ color: "var(--slate)" }}>
-                                  Tildá las prendas donde también se vende "{p.name}", elegí qué tipo es (carpeta) y ponele su precio — cada prenda puede costar distinto. Destildar una la saca (borra esa copia).
+                                  Tildá las prendas donde también se vende "{p.name}", elige qué tipo es (carpeta) y ponele su precio — cada prenda puede costar distinto. Destildar una la saca (borra esa copia).
                                 </p>
                                 <div className="flex flex-col gap-2">
                                   {categories.map((cat) => {
@@ -18701,7 +19082,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                                               className="kulto-btn text-[11px] font-semibold px-3 py-2 rounded-full"
                                               style={{ background: "var(--sun)", color: "var(--ink)", opacity: busy || (!!existing && cfg?.sub === undefined && cfg?.price === undefined) ? 0.5 : 1 }}
                                             >
-                                              {existing ? "Guardar" : "Agregar"}
+                                              {existing ? "Guardar" : "Añadir"}
                                             </button>
                                           </div>
                                         )}
@@ -18729,6 +19110,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                 );
               })}
             </div>
+            )}
           </div>
         </>
       )}
@@ -18738,7 +19120,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
           <div className="grid md:grid-cols-2 gap-6">
             <div className="flex flex-col gap-6">
               <div className="rounded-2xl p-3 text-xs" style={{ background: "var(--ink-2)", border: "1px dashed var(--line)", color: "var(--slate)" }}>
-                Acá cargás y editás únicamente las prendas base que se usan en "Personalizar" — no se mezclan con el catálogo de venta normal.
+                Aquí cargas y editás únicamente las prendas base que se usan en "Personalizar" — no se mezclan con el catálogo de venta normal.
               </div>
               <AdminTemplateForm
                 categories={categories}
@@ -18881,7 +19263,7 @@ function Header({ page, setPage, cartCount, onOpenCart, logoImage, logoText, cus
   // Menú flotante de "Productos" (desktop) — lista "Catálogo" + los accesos
   // directos que el admin haya elegido a mano en Ajustes (no se arma solo
   // listando grupos, esos son otra cosa, se usan para los banners). El
-  // desplegable del celular usa su propio estado porque se despliega inline
+  // desplegable del móvil usa su propio estado porque se despliega inline
   // en vez de flotar.
   const [catalogMenuOpen, setCatalogMenuOpen] = useState(false);
   const [catalogMenuOpenMobile, setCatalogMenuOpenMobile] = useState(false);
@@ -18891,7 +19273,7 @@ function Header({ page, setPage, cartCount, onOpenCart, logoImage, logoText, cus
   const displayMenuItems = getDisplayMenuItems(products, productsMenuItems, GARMENT_FAMILIES, garmentFamilyOf);
   // Qué acceso directo (de categoría) tiene desplegado su lista de
   // subcategorías ahora mismo — uno a la vez, y por separado en desktop y
-  // celular porque son dos desplegables independientes.
+  // móvil porque son dos desplegables independientes.
   const [expandedMenuItemId, setExpandedMenuItemId] = useState(null);
   const [expandedMenuItemIdMobile, setExpandedMenuItemIdMobile] = useState(null);
   const goCatalog = (item) => {
@@ -18953,7 +19335,7 @@ function Header({ page, setPage, cartCount, onOpenCart, logoImage, logoText, cus
     { label: "Logística / Pedidos", onClick: () => onGoAdminTab?.("pedidos") },
     { label: "Productos a comprar", onClick: () => onGoAdminTab?.("compras") },
     { label: "Diseños PNG", onClick: () => onGoAdminTab?.("personalizar") },
-    { label: "Subir productos", onClick: () => onGoAdminTab?.("productos") },
+    { label: "Subir producto", onClick: () => onGoAdminTab?.("subir-producto") },
   ];
   // paddingTop con env(safe-area-inset-top): en el iPhone, al instalar la web
   // como app (PWA) con viewport-fit=cover, el contenido puede dibujarse
@@ -18962,7 +19344,7 @@ function Header({ page, setPage, cartCount, onOpenCart, logoImage, logoText, cus
   // empuja el header (y sus botones) para abajo de esa franja, sin perder
   // el fondo que llega hasta el borde.
   return (
-    <header className="sticky top-0 z-40" style={{ background: "var(--ink)", borderBottom: "1px solid var(--line)", paddingTop: "env(safe-area-inset-top)" }}>
+    <header className="kulto-shop sticky top-0 z-40" style={{ background: "var(--ink)", borderBottom: "1px solid var(--line)", paddingTop: "env(safe-area-inset-top)" }}>
       <div className="max-w-6xl mx-auto px-4 md:px-6 flex items-center justify-between h-16">
         <div className="flex items-center min-w-0">
         {page !== "home" && onBack && (
@@ -18973,7 +19355,7 @@ function Header({ page, setPage, cartCount, onOpenCart, logoImage, logoText, cus
         <button onClick={() => go("home")} className="flex items-center gap-2.5">
           {logoImage ? (
             <>
-              <img src={logoImage} alt={logoText || "Logo"} className="h-9 w-9 object-contain" />
+              <img src={logoImage} alt={logoText || "Logo"} className="kulto-header-logo h-9 w-9 object-contain" />
               {logoText && <span className="kulto-display text-lg tracking-wide" style={{ color: "var(--bone)" }}>{logoText}</span>}
             </>
           ) : (
@@ -19043,7 +19425,7 @@ function Header({ page, setPage, cartCount, onOpenCart, logoImage, logoText, cus
                           })}
                         </div>
                       ) : (
-                        <p className="text-sm" style={{ color: "var(--slate)" }}>Elegí una opción de la izquierda para ver sus productos.</p>
+                        <p className="text-sm" style={{ color: "var(--slate)" }}>Elige una opción de la izquierda para ver sus productos.</p>
                       )}
                     </div>
                   </div>
@@ -19269,7 +19651,7 @@ function MarqueeStrip() {
 }
 
 // Botón para instalar la web como app (PWA). En Android/Chrome el navegador
-// dispara el evento "beforeinstallprompt" y acá lo guardamos para poder
+// dispara el evento "beforeinstallprompt" y aquí lo guardamos para poder
 // mostrar nuestro propio botón "Instalar" (en vez de esperar a que el
 // cliente encuentre la opción sola en el menú del navegador). En iPhone/iPad
 // (Safari) ese evento no existe — ahí la instalación es manual, así que
@@ -19317,7 +19699,7 @@ function InstallAppBanner() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2 text-sm" style={{ background: "var(--sun)", color: "var(--ink)" }}>
         <span className="flex items-center gap-2 font-semibold">
-          <Download size={16} /> Instalá Kulto como app en tu celular
+          <Download size={16} /> Instala Kulto como app en tu móvil
         </span>
         <div className="flex items-center gap-2 shrink-0">
           <button onClick={handleInstallClick} className="kulto-btn text-xs font-bold px-3 py-1.5 rounded-full" style={{ background: "var(--ink)", color: "var(--bone)" }}>
@@ -19336,9 +19718,9 @@ function InstallAppBanner() {
               En iPhone, Apple no deja que las webs se instalen solas con un botón — hay que hacerlo así (una sola vez):
             </p>
             <ol className="text-sm list-decimal pl-5 flex flex-col gap-2" style={{ color: "var(--slate)" }}>
-              <li>Tocá el botón <strong>Compartir</strong> (el cuadrado con la flecha hacia arriba, abajo en Safari).</li>
-              <li>Elegí <strong>"Agregar a pantalla de inicio"</strong>.</li>
-              <li>Tocá <strong>"Agregar"</strong> arriba a la derecha.</li>
+              <li>Toca el botón <strong>Compartir</strong> (el cuadrado con la flecha hacia arriba, abajo en Safari).</li>
+              <li>Elige <strong>"Añadir a pantalla de inicio"</strong>.</li>
+              <li>Toca <strong>"Añadir"</strong> arriba a la derecha.</li>
             </ol>
             <button onClick={() => { setShowIosHelp(false); setDismissed(true); }} className="kulto-btn w-full rounded-full py-2.5 mt-5 font-semibold" style={{ background: "var(--ink-2)", color: "var(--bone)", border: "1px solid var(--line)" }}>
               Entendido
@@ -19368,7 +19750,7 @@ function AbandonedCartBanner({ hours, count, onView, onDismiss }) {
 }
 
 // Motivos típicos de una tienda de ropa — el admin no los edita, son fijos.
-const CONTACT_SUBJECTS = ["Consulta general", "Estado de mi pedido", "Cambios y devoluciones", "Talles y medidas", "Otro"];
+const CONTACT_SUBJECTS = ["Consulta general", "Estado de mi pedido", "Cambios y devoluciones", "Tallas y medidas", "Otro"];
 
 // El formulario de contacto en sí — se abre desde un ícono/botón "Contacto"
 // en vez de mostrar el mail o el teléfono del dueño a la vista de cualquiera.
@@ -19389,7 +19771,7 @@ function ContactFormModal({ open, onClose, settings }) {
 
   const submit = async () => {
     if (!name.trim() || !email.trim() || !message.trim()) {
-      setError("Completá tu nombre, tu email y el mensaje.");
+      setError("Completa tu nombre, tu email y el mensaje.");
       return;
     }
     setStatus("sending");
@@ -19415,7 +19797,7 @@ function ContactFormModal({ open, onClose, settings }) {
     try {
       await persistContactMessage(ticket);
       saved = true;
-    } catch { /* seguimos igual e intentamos el mail */ }
+    } catch { /* seguimos igual e intentamos el correo */ }
     const emailResult = await sendEmail({
       to: ADMIN_EMAIL,
       subject: `Contacto: ${subject}`,
@@ -19425,7 +19807,7 @@ function ContactFormModal({ open, onClose, settings }) {
       setStatus("sent");
     } else {
       setStatus("idle");
-      setError(emailResult.error || "No se pudo enviar el mensaje. Probá de nuevo o escribinos por WhatsApp.");
+      setError(emailResult.error || "No se pudo enviar el mensaje. Prueba de nuevo o escríbenos por WhatsApp.");
     }
   };
 
@@ -19441,7 +19823,7 @@ function ContactFormModal({ open, onClose, settings }) {
         {status === "sent" ? (
           <div className="flex flex-col items-center gap-2 py-6 text-center">
             <Check size={32} style={{ color: "var(--sun)" }} />
-            <p className="text-sm" style={{ color: "var(--bone)" }}>¡Listo! Recibimos tu mensaje, te respondemos a la brevedad.</p>
+            <p className="text-sm" style={{ color: "var(--bone)" }}>¡Listo! Hemos recibido tu mensaje, te respondemos lo antes posible.</p>
             <button onClick={close} className="kulto-btn text-sm mt-2 underline" style={{ color: "var(--slate)" }}>Cerrar</button>
           </div>
         ) : (
@@ -19452,7 +19834,7 @@ function ContactFormModal({ open, onClose, settings }) {
               {CONTACT_SUBJECTS.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
             <textarea
-              placeholder="Contanos en qué te podemos ayudar"
+              placeholder="Cuéntanos en qué te podemos ayudar"
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               rows={4}
@@ -19514,7 +19896,7 @@ function FaqSection({ settings }) {
   if (!settings?.faqEnabled || !items.length) return null;
   return (
     <section id="faq" className="max-w-3xl mx-auto px-4 md:px-6 py-16">
-      <SectionTitle eyebrow="¿Tenés dudas?" title="Preguntas frecuentes" />
+      <SectionTitle eyebrow="¿Tienes dudas?" title="Preguntas frecuentes" />
       <div className="flex flex-col gap-2">
         {items.map((f) => (
           <div key={f.id} className="rounded-2xl overflow-hidden" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
@@ -19523,11 +19905,11 @@ function FaqSection({ settings }) {
               className="kulto-btn w-full flex items-center justify-between gap-3 text-left px-5 py-4"
               style={{ color: "var(--bone)" }}
             >
-              <span className="text-sm font-semibold flex items-center gap-2"><HelpCircle size={16} style={{ color: "var(--signal)" }} /> {f.question}</span>
+              <span className="text-sm font-semibold flex items-center gap-2"><HelpCircle size={16} style={{ color: "var(--signal)" }} /> {peninsularText(f.question)}</span>
               <ChevronDown size={18} style={{ transform: openId === f.id ? "rotate(180deg)" : "none", transition: "transform .2s ease", flexShrink: 0 }} />
             </button>
             {openId === f.id && (
-              <p className="text-sm px-5 pb-4" style={{ color: "var(--slate)" }}>{f.answer}</p>
+              <p className="text-sm px-5 pb-4" style={{ color: "var(--slate)" }}>{peninsularText(f.answer)}</p>
             )}
           </div>
         ))}
@@ -19553,6 +19935,13 @@ function Footer({ settings }) {
       Envíos y tarifas
     </a>
   );
+  items.push(
+    <span className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+      <a href="/privacidad" className="kulto-btn text-xs font-semibold underline" style={{ color: "var(--slate)" }}>Privacidad</a>
+      <a href="/aviso-legal" className="kulto-btn text-xs font-semibold underline" style={{ color: "var(--slate)" }}>Aviso legal</a>
+      <a href="/condiciones" className="kulto-btn text-xs font-semibold underline" style={{ color: "var(--slate)" }}>Condiciones de compra</a>
+    </span>
+  );
   if (hasPolicies) {
     items.push(
       <button
@@ -19565,7 +19954,7 @@ function Footer({ settings }) {
       </button>
     );
   }
-  // El mail y el teléfono ya no se muestran directo acá — se piden por este
+  // El mail y el teléfono ya no se muestran directo aquí — se piden por este
   // formulario, que manda a ADMIN_EMAIL (redirigido de verdad a la casilla
   // real del dueño, ver ADMIN_NOTIFICATION_EMAIL).
   items.push(
@@ -19596,7 +19985,7 @@ function Footer({ settings }) {
   );
 
   return (
-    <footer className="px-4 md:px-6 py-6" style={{ borderTop: "1px solid var(--line)" }}>
+    <footer className="kulto-shop px-4 md:px-6 py-10" style={{ borderTop: "1px solid var(--line)" }}>
       <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
         {items.map((item, i) => (
           <React.Fragment key={i}>
@@ -19616,8 +20005,8 @@ function Footer({ settings }) {
               <button onClick={() => setPolicyOpen(false)} className="kulto-btn" style={{ color: "var(--slate)" }}><X size={18} /></button>
             </div>
             <div className="flex flex-col gap-3">
-              {hasQuality && <p className="text-xs leading-relaxed" style={{ color: "var(--slate)" }}>{settings.qualityPolicyText}</p>}
-              {hasReturns && <p className="text-xs leading-relaxed" style={{ color: "var(--slate)" }}>{settings.returnsPolicyText}</p>}
+              {hasQuality && <p className="text-xs leading-relaxed" style={{ color: "var(--slate)" }}>{peninsularText(settings.qualityPolicyText)}</p>}
+              {hasReturns && <p className="text-xs leading-relaxed" style={{ color: "var(--slate)" }}>{peninsularText(settings.returnsPolicyText)}</p>}
             </div>
           </div>
         </div>,
@@ -19706,9 +20095,9 @@ function RewardsWidget({ settings, customer, onLogin, onRedeem, liftForMobileBar
           <>
             {!customer ? (
               <div className="rounded-xl p-4 flex flex-col gap-2" style={rowStyle}>
-                <p className="font-semibold" style={{ color: "var(--bone)" }}>Sumá puntos con cada compra</p>
+                <p className="font-semibold" style={{ color: "var(--bone)" }}>Suma puntos con cada compra</p>
                 <p className="text-sm" style={{ color: "var(--slate)" }}>
-                  Iniciá sesión para ver tus puntos y canjearlos por descuentos y premios.
+                  Inicia sesión para ver tus puntos y canjearlos por descuentos y premios.
                 </p>
                 <button onClick={() => { close(); onLogin(); }} className="kulto-btn rounded-full py-2.5 font-semibold text-sm" style={{ background: accent, color: "#fff" }}>
                   Iniciar sesión
@@ -19728,7 +20117,7 @@ function RewardsWidget({ settings, customer, onLogin, onRedeem, liftForMobileBar
                     </p>
                   </>
                 ) : rewards.length > 0 ? (
-                  <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>¡Ya podés canjear cualquier premio!</p>
+                  <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>¡Ya puedes canjear cualquier premio!</p>
                 ) : null}
               </div>
             )}
@@ -19760,7 +20149,7 @@ function RewardsWidget({ settings, customer, onLogin, onRedeem, liftForMobileBar
             <button onClick={() => setView("redeem")} className="kulto-btn rounded-xl p-4 flex items-center justify-between text-left" style={rowStyle}>
               <span>
                 <span className="block font-semibold" style={{ color: "var(--bone)" }}>Formas de canjear</span>
-                <span className="block text-xs" style={{ color: "var(--slate)" }}>Qué podés pedir con tus puntos</span>
+                <span className="block text-xs" style={{ color: "var(--slate)" }}>Qué puedes pedir con tus puntos</span>
               </span>
               <ChevronRight size={18} color="var(--slate)" />
             </button>
@@ -19779,7 +20168,7 @@ function RewardsWidget({ settings, customer, onLogin, onRedeem, liftForMobileBar
               <div className="rounded-xl p-4" style={rowStyle}>
                 <p className="font-semibold" style={{ color: "var(--bone)" }}>Registrándote</p>
                 <p className="text-sm mt-1" style={{ color: "var(--slate)" }}>
-                  Al crear tu cuenta tenés {settings.signupDiscountPercent}% de descuento en tu primera compra{settings.instagramDiscountEnabled ? `, y ${settings.instagramDiscountPercent}% si además nos seguís en Instagram` : ""}.
+                  Al crear tu cuenta tienes {settings.signupDiscountPercent}% de descuento en tu primera compra{settings.instagramDiscountEnabled ? `, y ${settings.instagramDiscountPercent}% si además nos sigues en Instagram` : ""}.
                 </p>
               </div>
             )}
@@ -20006,7 +20395,7 @@ export default function App() {
   // Si el mail de la cuenta logueada es el de ADMIN_EMAIL, "Mi cuenta" muestra
   // el panel de administrador en vez de la cuenta de cliente normal.
   const [verifiedOwner,setVerifiedOwner]=useState(false);
-  const isConfirmedOwner=(user)=>!!user?.id && !!user.email_confirmed_at && user.is_anonymous!==true && normalizeEmail(user.email)===normalizeEmail(ADMIN_EMAIL);
+  const isConfirmedOwner=(user)=>isConfirmedOwnerUser(user,ADMIN_EMAIL);
   const isAdminAccount = verifiedOwner && !!customer && normalizeEmail(customer.email)===normalizeEmail(ADMIN_EMAIL);
   // Never restore owner privileges from legacy browser sessions or KV metadata.
   useEffect(()=>{
@@ -20511,12 +20900,12 @@ export default function App() {
       approxMb = JSON.stringify(product).length / (1024 * 1024);
     }
     if (approxMb > 4) {
-      window.alert(`No se guardó "${product.name}": pesa unos ${approxMb.toFixed(1)} MB y la web no podría leerlo después (el producto desaparecería del catálogo).\n\nLas fotos no se pudieron subir al almacenamiento${LAST_UPLOAD_ERROR ? ` (error: ${LAST_UPLOAD_ERROR})` : ""}. Mandame este mensaje completo y lo arreglo, o probá con menos fotos.`);
+      window.alert(`No se guardó "${product.name}": pesa unos ${approxMb.toFixed(1)} MB y la web no podría leerlo después (el producto desaparecería del catálogo).\n\nLas fotos no se pudieron subir al almacenamiento${LAST_UPLOAD_ERROR ? ` (error: ${LAST_UPLOAD_ERROR})` : ""}. Mandame este mensaje completo y lo arreglo, o prueba con menos fotos.`);
       return false;
     }
     const saveRes = await persistDraftProductVerbose(product);
     if (saveRes && saveRes.ok === false) {
-      window.alert(`No se pudo guardar "${product.name}": ${saveRes.error || "error desconocido"}.\n\nSuele pasar cuando el producto pesa demasiado (muchas fotos o fotos muy grandes). Probá con menos fotos o más livianas.`);
+      window.alert(`No se pudo guardar "${product.name}": ${saveRes.error || "error desconocido"}.\n\nSuele pasar cuando el producto pesa demasiado (muchas fotos o fotos muy grandes). Prueba con menos fotos o más livianas.`);
       return false;
     }
     await markDraftChanged();
@@ -20756,7 +21145,7 @@ export default function App() {
     setPublishing(false);
     if (pubResult && pubResult.failures && pubResult.failures.length) {
       const list = pubResult.failures.map((f) => `• ${f.name || f.id}: ${f.error || "error desconocido"}`).join("\n");
-      window.alert(`No se pudieron subir ${pubResult.failures.length} producto(s) a la web:\n\n${list}\n\nSuele pasar cuando el producto pesa demasiado (muchas fotos o fotos muy grandes) o falló la conexión. Probá con menos fotos o más livianas y volvé a tocar "Subir cambios".`);
+      window.alert(`No se pudieron subir ${pubResult.failures.length} producto(s) a la web:\n\n${list}\n\nSuele pasar cuando el producto pesa demasiado (muchas fotos o fotos muy grandes) o falló la conexión. Prueba con menos fotos o más livianas y volvé a tocar "Subir cambios".`);
     }
   };
 
@@ -20839,7 +21228,7 @@ export default function App() {
     await persistCustomer(updated);
     const emailResult = await sendEmail({
       to: updated.email,
-      subject: `Confirmá tu cuenta en ${settings?.logoText || "Kulto"}`,
+      subject: `Confirma tu cuenta en ${settings?.logoText || "Kulto"}`,
       html: buildVerificationEmailHtml(updated.name, code, settings),
     });
     return { record: updated, emailSent: emailResult.ok, emailError: emailResult.error };
@@ -20859,12 +21248,20 @@ export default function App() {
     const norm = normalizeEmail(email);
     if(norm===normalizeEmail(ADMIN_EMAIL)){
       // The owner password is verified by Supabase Auth, not the public KV row.
-      const {error}=await supabase.auth.signInWithPassword({email:norm,password});
-      if(error)return {ok:false,error:"No se pudo iniciar sesión de propietario en Supabase Auth."};
-      const verified=await supabase.auth.getUser();
+      // El error se traduce a su causa real (credenciales, correo sin
+      // confirmar, límite de intentos, red o configuración) para que el
+      // propietario sepa qué revisar; nunca se muestra la contraseña ni
+      // claves, y no hay ningún atajo de acceso alternativo.
+      let signIn;
+      try{signIn=await supabase.auth.signInWithPassword({email:norm,password});}
+      catch(error){return {ok:false,error:ownerAuthErrorMessage(error,ADMIN_EMAIL)};}
+      if(signIn.error)return {ok:false,error:ownerAuthErrorMessage(signIn.error,ADMIN_EMAIL)};
+      let verified;
+      try{verified=await supabase.auth.getUser();}
+      catch(error){await supabase.auth.signOut().catch(()=>{});return {ok:false,error:ownerAuthErrorMessage(error,ADMIN_EMAIL)};}
       if(verified.error||!isConfirmedOwner(verified.data?.user)){
         await supabase.auth.signOut();
-        return {ok:false,error:"La cuenta propietaria no está verificada."};
+        return {ok:false,error:ownerVerificationErrorMessage(verified.data?.user,verified.error,ADMIN_EMAIL)};
       }
       await storageDelete("kulto:customer-session",false);
       setVerifiedOwner(true);
@@ -20895,21 +21292,21 @@ export default function App() {
   // El cliente declara su usuario de Instagram; queda "pendiente" hasta que el
   // dueño lo confirme en Clientes (o se da directo si activó "confiar").
   const handleClaimInstagram = async (rawHandle) => {
-    if (!customer) return { ok: false, error: "Iniciá sesión primero." };
+    if (!customer) return { ok: false, error: "Inicia sesión primero." };
     const handle = normalizeIgHandle(rawHandle);
     if (!/^[a-z0-9._]{1,30}$/.test(handle)) return { ok: false, error: "Escribí tu usuario de Instagram, por ejemplo @tuusuario." };
     const updated = { ...customer, instagramHandle: handle, instagramStatus: "pending", instagramClaimedAt: new Date().toISOString() };
     try {
       await persistCustomer(updated);
     } catch {
-      return { ok: false, error: "No pudimos guardarlo. Probá de nuevo." };
+      return { ok: false, error: "No pudimos guardarlo. Prueba de nuevo." };
     }
     setCustomer(updated);
     setCustomersList((prev) => prev.map((c) => (c.email === updated.email ? updated : c)));
     sendEmail({
       to: ADMIN_EMAIL,
       subject: `Instagram para verificar: @${handle}`,
-      html: emailShell(settings?.logoText || "Kulto", `<p style="margin:0 0 8px;">${escapeEmailHtml(updated.name || updated.email)} dice que sigue la cuenta en Instagram como <strong>@${escapeEmailHtml(handle)}</strong>.</p><p style="margin:0;color:#a9a2b0;font-size:13px;">Entrá al panel → Clientes y tocá «Confirmar que nos sigue» (o «No me sigue») para darle su descuento.</p>`),
+      html: emailShell(settings?.logoText || "Kulto", `<p style="margin:0 0 8px;">${escapeEmailHtml(updated.name || updated.email)} dice que sigue la cuenta en Instagram como <strong>@${escapeEmailHtml(handle)}</strong>.</p><p style="margin:0;color:#a9a2b0;font-size:13px;">Entrá al panel → Clientes y toca «Confirmar que nos sigue» (o «No me sigue») para darle su descuento.</p>`),
     }).catch(() => { /* el aviso es un extra */ });
     return { ok: true };
   };
@@ -20968,12 +21365,12 @@ export default function App() {
     const record = {
       id: genId("cu"), name: (name || "").trim(), email: norm,
       passwordHash: null, points: 0, firstDiscountUsed: false, createdAt: Date.now(),
-      emailVerified: true, // la creó el admin a mano, no hace falta reconfirmar el mail
+      emailVerified: true, // la creó el admin a mano, no hace falta reconfirmar el correo
     };
     await persistCustomer(record);
     setCustomersList((prev) => [...prev, record]);
     const sendResult = await handleRequestPasswordReset({ email: norm });
-    return sendResult.ok ? { ok: true } : { ok: true, error: `Se creó la cuenta pero no pudimos mandar el mail (${sendResult.error || "revisá la config del servidor"}). Podés reintentar con "Contraseña" en su fila.` };
+    return sendResult.ok ? { ok: true } : { ok: true, error: `Se creó la cuenta pero no pudimos mandar el correo (${sendResult.error || "revisa la configuración del servidor"}). Puedes reintentar con "Contraseña" en su fila.` };
   };
 
   // Deja que el admin corrija el nombre o el email de un cliente si algo
@@ -20985,7 +21382,7 @@ export default function App() {
     // La cuenta de ADMIN_EMAIL es la puerta de entrada al panel — cambiarle
     // el email por error dejaría al dueño afuera de su propia tienda.
     if (oldNorm === normalizeEmail(ADMIN_EMAIL) && newNorm !== oldNorm) {
-      return { ok: false, error: "No podés cambiar el email de la cuenta principal de administrador." };
+      return { ok: false, error: "No puedes cambiar el email de la cuenta principal de administrador." };
     }
     const existing = await loadCustomer(oldNorm);
     if (!existing) return { ok: false, error: "No encontramos esa cuenta." };
@@ -21155,7 +21552,7 @@ export default function App() {
     setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
   };
 
-  // Marca si un pedido ya pagó la seña o el total (el admin lo controla a mano
+  // Marca si un pedido ya pagó la señal o el total (el admin lo controla a mano
   // al ver el pago con el código del pedido en el concepto).
   const handleSetPaymentStatus = async (order, paymentStatus) => {
     const updated = { ...order, paymentStatus };
@@ -21181,7 +21578,7 @@ export default function App() {
   // completado/entregado — manda el mail con el link y guarda cuándo se pidió
   // para que se vea en el panel (no bloquea poder pedirla de nuevo).
   const handleRequestReview = async (order) => {
-    if (!order.customerEmail) return { ok: false, error: "Este pedido no tiene mail cargado." };
+    if (!order.customerEmail) return { ok: false, error: "Este pedido no tiene correo cargado." };
     const result = await sendEmail({
       to: order.customerEmail,
       subject: `¿Cómo te quedó tu pedido ${order.id}?`,
@@ -21266,7 +21663,7 @@ export default function App() {
   // Canjea puntos por un premio: descuenta los puntos y le da al cliente un
   // código personal de un solo uso (queda guardado en su cuenta).
   const handleRedeemReward = async (rewardId) => {
-    if (!customer) return { ok: false, error: "Iniciá sesión para canjear." };
+    if (!customer) return { ok: false, error: "Inicia sesión para canjear." };
     const reward = (settings.loyaltyRewards || []).find((r) => r.id === rewardId && r.active !== false);
     if (!reward) return { ok: false, error: "Este premio ya no está disponible." };
     const cost = Number(reward.pointsCost) || 0;
@@ -21278,7 +21675,7 @@ export default function App() {
       await persistCustomer(updated);
       setCustomer(updated);
     } catch {
-      return { ok: false, error: "No pudimos guardar el canje. Probá de nuevo." };
+      return { ok: false, error: "No pudimos guardar el canje. Prueba de nuevo." };
     }
     return { ok: true, code };
   };
@@ -21322,7 +21719,7 @@ export default function App() {
           <WifiOff size={36} color="var(--slate)" />
           <p className="text-lg font-semibold" style={{ color: "var(--bone)" }}>No pudimos cargar la tienda</p>
           <p className="text-sm" style={{ color: "var(--slate)" }}>
-            Puede ser tu conexión, o que esté yendo muy lenta en este momento. Probá de nuevo.
+            Puede ser tu conexión, o que esté yendo muy lenta en este momento. Prueba de nuevo.
           </p>
           <button
             onClick={() => setLoadAttempt((n) => n + 1)}

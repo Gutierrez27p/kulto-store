@@ -25,7 +25,8 @@ export default function AnalyticsConsent() {
             también utilizamos Google Analytics para conocer visitas y mejorar la tienda.
             Puedes rechazarlo y seguir comprando con normalidad.
             {" "}<a href="https://policies.google.com/technologies/partner-sites?hl=es"
-              target="_blank" rel="noopener noreferrer" style={{color:"#f4c430",textDecoration:"underline"}}>Información de Google</a>.
+              target="_blank" rel="noopener noreferrer" style={{color:"#f4c430",textDecoration:"underline"}}>Información de Google</a> y nuestra <a href="/privacidad"
+              style={{color:"#f4c430",textDecoration:"underline"}}>política de privacidad</a>.
           </p>
           <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
             <button type="button" onClick={()=>choose("rejected")} style={{flex:1,minWidth:120,background:"transparent",color:"#f6f1e9",border:"1px solid #ddd",borderRadius:8,padding:12,cursor:"pointer"}}>Rechazar estadísticas</button>

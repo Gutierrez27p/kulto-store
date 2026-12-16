@@ -25,7 +25,7 @@
 .kulto-editorial-home .kulto-card>div:first-child{background:#f3f2ef!important;aspect-ratio:4/4.7!important}
 .kulto-editorial-home .kulto-card>div:nth-child(2){padding:12px!important;gap:5px!important}
 .kulto-editorial-home .kulto-card .font-bold{color:#191919!important}
-.kulto-editorial-home .kulto-card button[title="Agregar al carrito"]{background:#202020!important;color:#fff!important;width:29px!important;height:29px!important}
+.kulto-editorial-home .kulto-card button[title="Añadir al carrito"]{background:#202020!important;color:#fff!important;width:29px!important;height:29px!important}
 .kulto-editorial-home .kulto-card button[title="Guardar en favoritos"],.kulto-editorial-home .kulto-card button[title="Quitar de favoritos"]{background:rgba(255,255,255,.9)!important}
 .kulto-editorial-home .kulto-card button[title="Guardar en favoritos"] svg{color:#242424!important}
 .kulto-editorial-extra{padding-bottom:55px}
@@ -45,10 +45,8 @@
 }
 .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc{transform:translateY(14px);transition:grid-template-rows .35s ease,opacity .35s ease,transform .35s ease}
 .kulto-editorial-extra .kulto-banner-tile:hover .kulto-tile-desc,
-.kulto-editorial-extra .kulto-banner-tile:focus-within .kulto-tile-desc{transform:translateY(0)}
-@media(hover:none){
- .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc{transform:translateY(0)}
-}
+.kulto-editorial-extra .kulto-banner-tile:focus-within .kulto-tile-desc,
+.kulto-editorial-extra .kulto-banner-tile.is-info-visible .kulto-tile-desc{transform:translateY(0)}
 /* Garment families: short descriptions under each main group. */
 .kulto-editorial-cat span{display:block;width:100%}
 .kulto-editorial-cat-hint{display:block;margin-top:4px;font-size:11px;line-height:1.25;font-weight:500;color:#f1f1f1;opacity:.95}
@@ -154,3 +152,78 @@
  .kulto-editorial-trust{padding-bottom:48px}
 }
 @media(prefers-reduced-motion:reduce){.kulto-editorial-cat,.kulto-editorial-cat img,.kulto-editorial-home .kulto-card,.kulto-mega-tile-photo{transition:none!important}}
+
+/* Category tiles without a usable photo: branded fallback, never a black block. */
+.kulto-editorial-cat-fallback{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(150deg,#efe9dc 0%,#ddd3bd 60%,#cfdccf 130%);color:rgba(25,25,25,.35);font-size:44px;font-weight:900;font-style:italic;letter-spacing:-.05em}
+.kulto-editorial-cat img{position:absolute;inset:0}
+
+/* Banner principal: distintivo, CTA rojo y fila de confianza.
+   El resto de la portada queda como estaba. */
+.kulto-editorial-eyebrow{display:inline-block;background:rgba(232,69,44,.18);border:1px solid rgba(232,69,44,.6);border-radius:999px;padding:7px 13px}
+.kulto-editorial-hero-actions .kulto-editorial-action:first-child{background:#e8452c;color:#fff;box-shadow:0 12px 30px rgba(232,69,44,.35)}
+.kulto-editorial-hero-actions .kulto-editorial-action:first-child:hover{background:#f2543a}
+.kulto-editorial-hero-actions .kulto-editorial-action-outline{background:rgba(255,255,255,.10);backdrop-filter:blur(6px)}
+.kulto-editorial-hero-trust{display:flex;flex-wrap:wrap;gap:8px 18px;list-style:none;margin:26px 0 0;padding:16px 0 0;border-top:1px solid rgba(255,255,255,.28);max-width:640px}
+.kulto-editorial-hero-trust li{font-size:12.5px;font-weight:700;letter-spacing:.02em;color:#fff}
+.kulto-editorial-hero-trust li:before{content:"✓ ";color:#f4c430;font-weight:900}
+@media(max-width:640px){
+  .kulto-editorial-hero-actions{flex-direction:column;align-items:stretch}
+  .kulto-editorial-hero-actions .kulto-editorial-action{width:100%}
+  .kulto-editorial-hero-trust{gap:7px 14px}
+  .kulto-editorial-hero-trust li{font-size:11.5px}
+}
+
+/* KULTO SPORTSWEAR EDITORIAL — estética de gran tienda deportiva online:
+   blanco, negro, tipografía grande en mayúsculas, rejilla limpia y botones
+   rectangulares. Identidad KULTO propia, acento rojo puntual. */
+.kulto-editorial-home{--ink:#ffffff;--ink-2:#ffffff;--ink-3:#f5f5f5;--bone:#000000;--slate:#767677;--line:#e5e5e5;--sun:#000000;--signal:#e8452c;background:#ffffff;color:#000000;font-family:Arial,Helvetica,sans-serif}
+.kulto-editorial-hero{background:#f5f5f5;color:#000;min-height:clamp(520px,72vh,760px)}
+.kulto-editorial-hero-photo{object-position:center}
+.kulto-editorial-hero:before{background:linear-gradient(90deg,rgba(255,255,255,.96) 0%,rgba(255,255,255,.82) 38%,rgba(255,255,255,.18) 68%,rgba(255,255,255,0) 100%)}
+.kulto-editorial-hero-inner{padding-top:72px;padding-bottom:72px}
+.kulto-editorial-eyebrow{background:#000;border:1px solid #000;border-radius:0;color:#fff!important;letter-spacing:.18em}
+.kulto-editorial-eyebrow span{color:#e8452c}
+.kulto-editorial-hero h1{color:#000;text-shadow:none;font-size:clamp(48px,7.2vw,108px);line-height:.92;letter-spacing:-.045em}
+.kulto-editorial-hero-inner>p:not(.kulto-editorial-eyebrow){color:#222;font-size:clamp(15px,1.5vw,19px);line-height:1.55;max-width:480px}
+.kulto-editorial-hero-actions .kulto-editorial-action{border-radius:0;min-height:52px;padding:15px 26px;text-transform:uppercase;letter-spacing:.06em;font-size:13px;font-weight:800}
+.kulto-editorial-hero-actions .kulto-editorial-action:first-child{background:#000;color:#fff;box-shadow:none}
+.kulto-editorial-hero-actions .kulto-editorial-action:first-child:hover{background:#e8452c}
+.kulto-editorial-hero-actions .kulto-editorial-action-outline{background:#fff;color:#000;border:1.5px solid #000;backdrop-filter:none}
+.kulto-editorial-hero-actions .kulto-editorial-action-outline:hover{background:#000;color:#fff}
+.kulto-editorial-hero-trust{border-top:1px solid #d8d8d8}
+.kulto-editorial-hero-trust li{color:#111;text-transform:uppercase;font-size:11px;letter-spacing:.05em}
+.kulto-editorial-hero-trust li:before{color:#e8452c}
+.kulto-editorial-perks{border-top:1px solid #e5e5e5;border-bottom:1px solid #e5e5e5;background:#fff}
+.kulto-editorial-perk{text-transform:uppercase;letter-spacing:.03em;color:#000}
+.kulto-editorial-perk small{text-transform:none;letter-spacing:0;color:#767677}
+.kulto-editorial-section{padding-top:58px}
+.kulto-editorial-section-head h2{color:#000;text-transform:uppercase;font-size:clamp(28px,3.4vw,44px);letter-spacing:-.035em}
+.kulto-editorial-section-head h2 em{color:#000;font-style:normal;text-decoration:underline;text-decoration-color:#e8452c;text-decoration-thickness:4px;text-underline-offset:6px}
+.kulto-editorial-textlink{color:#000;text-transform:uppercase;letter-spacing:.06em;font-size:12px;border-bottom:2px solid #000;padding-bottom:3px}
+.kulto-editorial-cats{gap:14px}
+.kulto-editorial-cat{border-radius:0;background:#eceff1;box-shadow:none;aspect-ratio:4/5.1}
+.kulto-editorial-cat:after{background:linear-gradient(0deg,rgba(0,0,0,.18),transparent 42%)}
+.kulto-editorial-cat>span:last-child{position:absolute;left:0;right:0;bottom:0;z-index:2;background:#fff;color:#000;padding:14px 16px 15px;font-size:16px;font-weight:800;text-transform:uppercase;letter-spacing:.02em;text-shadow:none;border-top:1px solid #e5e5e5}
+.kulto-editorial-cat-hint{color:#767677;text-transform:none;letter-spacing:0;font-weight:500}
+.kulto-editorial-cat:hover,.kulto-editorial-cat:focus-visible{transform:none;box-shadow:0 0 0 2px #000}
+.kulto-editorial-cat-fallback{background:linear-gradient(150deg,#f5f5f5,#e8e8e8 65%,#dfe7df);color:rgba(0,0,0,.28)}
+.kulto-editorial-home .kulto-card{background:#fff!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+.kulto-editorial-home .kulto-card:hover{transform:none;box-shadow:0 0 0 1px #000!important}
+.kulto-editorial-home .kulto-card>div:first-child{background:#eceff1!important;border-radius:0}
+.kulto-editorial-home .kulto-card .font-bold{color:#000!important}
+.kulto-editorial-home .kulto-card button[title="Añadir al carrito"]{background:#000!important;color:#fff!important;border-radius:0!important}
+.kulto-editorial-home .kulto-card button[title="Añadir al carrito"]:hover{background:#e8452c!important}
+.kulto-editorial-custom{background:#f5f5f5;border:0;border-radius:0;box-shadow:none;color:#000}
+.kulto-editorial-custom h2{text-transform:uppercase;letter-spacing:-.035em}
+.kulto-editorial-custom .kulto-editorial-action{background:#000;color:#fff;border-radius:0;text-transform:uppercase;letter-spacing:.06em;font-size:13px;font-weight:800}
+.kulto-editorial-custom .kulto-editorial-action:hover{background:#e8452c}
+.kulto-editorial-trust .kulto-editorial-perks{background:#fff;border-color:#e5e5e5}
+.kulto-editorial-extra{background:#fff}
+.kulto-editorial-extra h2,.kulto-editorial-extra h3{text-transform:uppercase;letter-spacing:-.03em}
+@media(max-width:640px){
+  .kulto-editorial-hero{min-height:560px}
+  .kulto-editorial-hero:before{background:linear-gradient(0deg,rgba(255,255,255,.97) 0%,rgba(255,255,255,.78) 52%,rgba(255,255,255,.08) 100%)}
+  .kulto-editorial-hero-inner{padding-top:190px;padding-bottom:42px}
+  .kulto-editorial-cats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kulto-editorial-section{padding-top:42px}
+}

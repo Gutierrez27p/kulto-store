@@ -1,0 +1,247 @@
+/* KULTO ADMIN — panel de trabajo claro y moderno.
+   Todo el admin usa las variables --ink/--bone/--slate/--line/--sun/--signal,
+   así que redefinirlas aquí dentro de .kulto-admin moderniza navegación,
+   listas y formularios de una vez, sin tocar la lógica ni la tienda. */
+.kulto-admin{
+  --ink:#f6f6f4;
+  --ink-2:#ffffff;
+  --ink-3:#f0f0ec;
+  --bone:#141414;
+  --slate:#6d6d6d;
+  --line:#e4e4df;
+  --sun:#141414;
+  --signal:#e8452c;
+  background:#f6f6f4;
+  color:#141414;
+  font-family:Arial,Helvetica,sans-serif;
+  box-shadow:0 0 0 100vmax #f6f6f4;
+  clip-path:inset(0 -100vmax);
+}
+/* El modo claro general invierte la página; el admin ya es claro. */
+.kulto-root[data-mode="light"] .kulto-admin{filter:invert(1) hue-rotate(180deg)}
+.kulto-root[data-mode="light"] .kulto-admin img,
+.kulto-root[data-mode="light"] .kulto-admin video{filter:invert(1) hue-rotate(180deg) !important}
+
+/* ---------- Cabecera ---------- */
+.kulto-admin-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+.kulto-admin-eyebrow{font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#e8452c;margin:0 0 6px}
+.kulto-admin-title{font-size:clamp(28px,4vw,40px);font-weight:900;letter-spacing:-.035em;line-height:1.02;text-transform:uppercase;margin:0;color:#141414}
+.kulto-admin-subtitle{font-size:13.5px;color:#6d6d6d;margin:8px 0 0;max-width:560px;line-height:1.5}
+.kulto-admin-head-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.kulto-admin-draft-pill{display:inline-flex;align-items:center;gap:8px;padding:10px 15px;border-radius:999px;background:#141414;color:#fff;border:0;font-size:12.5px;font-weight:800;cursor:pointer}
+.kulto-admin-draft-pill:before{content:"";width:8px;height:8px;border-radius:50%;background:#f4c430}
+.kulto-admin-logout{display:inline-flex;align-items:center;gap:7px;padding:10px 15px;border-radius:999px;background:#fff;color:#141414;border:1px solid #d9d9d4;font-size:13px;font-weight:700;cursor:pointer}
+.kulto-admin-logout:hover{border-color:#141414}
+
+/* ---------- Navegación agrupada ---------- */
+.kulto-admin-layout{display:block}
+@media(min-width:768px){
+  .kulto-admin-layout{display:flex;gap:26px;align-items:flex-start}
+}
+.kulto-admin-nav{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 12px;margin:0 -16px 14px;padding-left:16px;padding-right:16px;scrollbar-width:none}
+.kulto-admin-nav::-webkit-scrollbar{display:none}
+.kulto-admin-nav-group{display:contents}
+.kulto-admin-nav-group-title{display:none}
+@media(min-width:768px){
+  .kulto-admin-nav{flex-direction:column;overflow:visible;width:252px;flex:0 0 252px;margin:0;padding:18px 14px;background:#fff;border:1px solid #e4e4df;border-radius:20px;box-shadow:0 10px 30px rgba(20,20,20,.05);position:sticky;top:92px;max-height:calc(100vh - 116px);overflow-y:auto}
+  .kulto-admin-nav-group{display:block}
+  .kulto-admin-nav-group + .kulto-admin-nav-group{margin-top:16px}
+  .kulto-admin-nav-group-title{display:block;font-size:10.5px;font-weight:800;letter-spacing:.15em;text-transform:uppercase;color:#9a9a94;margin:0 10px 8px}
+}
+.kulto-admin-nav-item{display:flex;align-items:center;gap:11px;flex:0 0 auto;padding:11px 15px;border-radius:999px;background:#fff;color:#141414;border:1px solid #e4e4df;font-size:13.5px;font-weight:700;cursor:pointer;text-align:left;white-space:nowrap;min-height:44px}
+.kulto-admin-nav-item:hover{border-color:#141414}
+.kulto-admin-nav-item.is-active{background:#141414;color:#fff;border-color:#141414}
+.kulto-admin-nav-item .kulto-admin-nav-hint{display:none}
+@media(min-width:768px){
+  .kulto-admin-nav-item{width:100%;border-radius:14px;border-color:transparent;background:transparent;padding:10px 11px;white-space:normal}
+  .kulto-admin-nav-item:hover{background:#f0f0ec;border-color:transparent}
+  .kulto-admin-nav-item.is-active{background:#141414;color:#fff}
+  .kulto-admin-nav-item .kulto-admin-nav-hint{display:block;font-size:11.5px;font-weight:500;color:#8a8a84;margin-top:2px;line-height:1.35}
+  .kulto-admin-nav-item.is-active .kulto-admin-nav-hint{color:rgba(255,255,255,.72)}
+}
+.kulto-admin-nav-badge{margin-left:auto;flex:0 0 auto;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:#e8452c;color:#fff;font-size:11.5px;font-weight:800;display:inline-flex;align-items:center;justify-content:center}
+.kulto-admin-content{flex:1;min-width:0}
+
+/* ---------- Resumen ---------- */
+.kulto-admin-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:16px}
+@media(min-width:900px){.kulto-admin-stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.kulto-admin-stat{background:#fff;border:1px solid #e4e4df;border-radius:18px;padding:18px;text-align:left;cursor:pointer;box-shadow:0 8px 24px rgba(20,20,20,.04);min-height:118px;display:flex;flex-direction:column;gap:4px}
+button.kulto-admin-stat:hover{border-color:#141414}
+.kulto-admin-stat-icon{width:38px;height:38px;border-radius:12px;background:#f0f0ec;color:#141414;display:flex;align-items:center;justify-content:center;margin-bottom:6px}
+.kulto-admin-stat.is-alert .kulto-admin-stat-icon{background:#e8452c;color:#fff}
+.kulto-admin-stat-value{font-size:30px;font-weight:900;letter-spacing:-.03em;line-height:1;color:#141414}
+.kulto-admin-stat-label{font-size:12px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#6d6d6d}
+.kulto-admin-stat-hint{font-size:12px;color:#8a8a84;line-height:1.4}
+.kulto-admin-panel-card{background:#fff;border:1px solid #e4e4df;border-radius:20px;padding:20px;box-shadow:0 8px 24px rgba(20,20,20,.04)}
+.kulto-admin-panel-card h3{font-size:15px;font-weight:900;letter-spacing:.02em;text-transform:uppercase;margin:0 0 4px;color:#141414}
+.kulto-admin-panel-card p{font-size:13px;color:#6d6d6d;line-height:1.55;margin:0}
+.kulto-admin-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
+@media(min-width:900px){.kulto-admin-quick{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.kulto-admin-quick button{display:flex;align-items:center;gap:10px;padding:14px;border-radius:14px;background:#f6f6f4;border:1px solid #e4e4df;color:#141414;font-size:13.5px;font-weight:700;cursor:pointer;text-align:left;min-height:52px}
+.kulto-admin-quick button:hover{border-color:#141414;background:#fff}
+
+/* ---------- Superficies, formularios y listas ---------- */
+.kulto-admin [style*="var(--ink-2)"]{box-shadow:0 8px 24px rgba(20,20,20,.045)}
+.kulto-admin input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]),
+.kulto-admin select,
+.kulto-admin textarea{
+  background:#fff !important;
+  color:#141414 !important;
+  border:1px solid #d9d9d4 !important;
+  border-radius:12px !important;
+  min-height:44px;
+  padding:10px 13px;
+  font-size:14px;
+  line-height:1.4;
+  outline:none;
+}
+.kulto-admin textarea{min-height:88px}
+.kulto-admin input:focus,.kulto-admin select:focus,.kulto-admin textarea:focus{
+  border-color:#141414 !important;
+  box-shadow:0 0 0 3px rgba(20,20,20,.10);
+}
+.kulto-admin input::placeholder,.kulto-admin textarea::placeholder{color:#a3a39c}
+.kulto-admin input[type="checkbox"],.kulto-admin input[type="radio"]{
+  width:19px;height:19px;accent-color:#e8452c;cursor:pointer;flex:0 0 auto;
+}
+.kulto-admin label{line-height:1.45}
+.kulto-admin .kulto-btn{min-height:40px}
+.kulto-admin button[style*="background: var(--signal)"],
+.kulto-admin button[style*="background:var(--signal)"]{color:#fff !important}
+.kulto-admin button[style*="background: var(--sun)"],
+.kulto-admin button[style*="background:var(--sun)"]{color:#fff !important}
+.kulto-admin button:focus-visible,.kulto-admin a:focus-visible{outline:2px solid #e8452c;outline-offset:2px}
+.kulto-admin img{border-radius:12px}
+.kulto-admin table{width:100%;border-collapse:collapse;background:#fff}
+.kulto-admin th{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#6d6d6d;text-align:left;padding:12px;border-bottom:1px solid #e4e4df}
+.kulto-admin td{padding:12px;border-bottom:1px solid #efefea;font-size:13.5px;color:#141414;vertical-align:middle}
+.kulto-admin ::-webkit-scrollbar{width:8px;height:8px}
+.kulto-admin ::-webkit-scrollbar-thumb{background:#d9d9d4;border-radius:99px}
+@media(max-width:767px){
+  .kulto-admin input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]),
+  .kulto-admin select,.kulto-admin textarea{font-size:16px}
+  .kulto-admin .kulto-btn{min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){
+  .kulto-admin *{transition:none !important}
+}
+
+/* ---------- Editor de producto tipo Wallapop: un paso cada vez ---------- */
+.kulto-product-editor{max-width:1180px}
+.kulto-product-editor-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+.kulto-product-editor-head h4{font-size:22px;font-weight:900;letter-spacing:-.02em;margin:0}
+.kulto-product-steps{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 12px;margin:0 -4px 8px;scrollbar-width:none}
+.kulto-product-steps::-webkit-scrollbar{display:none}
+.kulto-product-step-tab{display:flex;align-items:center;gap:10px;flex:1 0 auto;min-width:148px;padding:11px 13px;border-radius:16px;background:#f6f6f4;border:1px solid #e4e4df;color:#141414;cursor:pointer;text-align:left;min-height:56px}
+.kulto-product-step-tab:hover{border-color:#141414}
+.kulto-product-step-tab.is-active{background:#141414;color:#fff;border-color:#141414}
+.kulto-product-step-num{width:28px;height:28px;flex:0 0 28px;border-radius:50%;background:#fff;border:1px solid #d9d9d4;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900}
+.kulto-product-step-tab.is-active .kulto-product-step-num{background:#e8452c;border-color:#e8452c;color:#fff}
+.kulto-product-step-tab.is-done .kulto-product-step-num{background:#141414;color:#fff;border-color:#141414}
+.kulto-product-step-tab-text{display:flex;flex-direction:column;gap:1px;min-width:0}
+.kulto-product-step-tab-text strong{font-size:13px;line-height:1.2;white-space:nowrap}
+.kulto-product-step-tab-text small{font-size:11px;color:#8a8a84;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kulto-product-step-tab.is-active .kulto-product-step-tab-text small{color:rgba(255,255,255,.72)}
+.kulto-product-form-error{background:#fdecea;border:1px solid #f3b8ae;color:#8f1d0c;border-radius:14px;padding:12px 14px;font-size:13.5px;font-weight:700;margin:0 0 14px}
+.kulto-product-editor-layout{display:block}
+.kulto-product-editor-main{min-width:0}
+.kulto-product-step{display:flex;flex-direction:column;gap:16px;background:#fff;border:1px solid #e4e4df;border-radius:20px;padding:20px}
+.kulto-product-step-title{font-size:19px;font-weight:900;letter-spacing:-.02em;margin:0;color:#141414}
+.kulto-product-step-hint{font-size:13px;color:#6d6d6d;line-height:1.55;margin:-8px 0 2px}
+.kulto-product-advanced{border:1px solid #e4e4df;border-radius:16px;background:#fbfbfa}
+.kulto-product-advanced>summary{cursor:pointer;padding:15px 16px;font-size:13.5px;font-weight:800;color:#141414;list-style:none;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.kulto-product-advanced>summary::-webkit-details-marker{display:none}
+.kulto-product-advanced>summary:after{content:"+";font-size:18px;font-weight:900;color:#e8452c}
+.kulto-product-advanced[open]>summary:after{content:"–"}
+.kulto-product-advanced-body{display:flex;flex-direction:column;gap:16px;padding:2px 16px 16px}
+.kulto-product-preview{display:none}
+@media(min-width:1024px){
+  .kulto-product-editor-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;align-items:start}
+  .kulto-product-preview{display:block;position:sticky;top:92px}
+}
+.kulto-product-preview-label{font-size:11px;font-weight:800;letter-spacing:.13em;text-transform:uppercase;color:#8a8a84;margin:0 0 10px}
+.kulto-product-preview-card{background:#fff;border:1px solid #e4e4df;border-radius:4px;overflow:hidden;box-shadow:0 10px 30px rgba(20,20,20,.06)}
+.kulto-product-preview-media{position:relative;aspect-ratio:3/3.9;background:#eceff1;display:flex;align-items:center;justify-content:center;color:#8a8a84;font-size:13px;font-weight:700}
+.kulto-product-preview-media img{width:100%;height:100%;object-fit:contain;border-radius:0}
+.kulto-product-preview-badge{position:absolute;left:0;top:12px;background:#e8452c;color:#fff;font-size:11px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;padding:5px 9px}
+.kulto-product-preview-body{padding:14px 14px 16px}
+.kulto-product-preview-category{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#767677;margin:0 0 4px}
+.kulto-product-preview-name{font-size:16px;font-weight:700;line-height:1.3;margin:0;color:#141414}
+.kulto-product-preview-colors{display:flex;gap:5px;margin-top:10px}
+.kulto-product-preview-colors span{width:15px;height:15px;border:1px solid #b9b9b2;display:block}
+.kulto-product-preview-sizes{font-size:11.5px;letter-spacing:.05em;color:#767677;margin:8px 0 0}
+.kulto-product-preview-price{font-size:16px;margin:10px 0 0;color:#141414}
+.kulto-product-preview-price s{color:#8a8a84;font-size:13px}
+.kulto-product-preview-checklist{list-style:none;margin:14px 0 0;padding:14px 16px;background:#fff;border:1px solid #e4e4df;border-radius:16px;display:flex;flex-direction:column;gap:7px;font-size:13px;color:#444}
+.kulto-product-editor-bar{position:sticky;bottom:0;z-index:20;display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-top:1px solid #e4e4df;margin:18px -20px -20px;padding:14px 20px calc(14px + env(safe-area-inset-bottom));border-radius:0 0 16px 16px}
+.kulto-product-bar-back{display:inline-flex;align-items:center;gap:4px;padding:13px 16px;border-radius:999px;background:#fff;border:1px solid #d9d9d4;color:#141414;font-size:14px;font-weight:800;cursor:pointer;min-height:50px}
+.kulto-product-bar-back:disabled{opacity:.35;cursor:default}
+.kulto-product-bar-next{display:inline-flex;align-items:center;gap:4px;padding:13px 20px;border-radius:999px;background:#f0f0ec;border:1px solid #e4e4df;color:#141414;font-size:14px;font-weight:800;cursor:pointer;min-height:50px;margin-left:auto}
+.kulto-product-bar-save{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:1;padding:14px 20px;border-radius:999px;background:#141414;border:1px solid #141414;color:#fff;font-size:15px;font-weight:900;cursor:pointer;min-height:52px}
+.kulto-product-bar-save:hover{background:#e8452c;border-color:#e8452c}
+.kulto-product-bar-save:disabled{opacity:.6;cursor:default}
+@media(max-width:640px){
+  .kulto-product-editor{padding:16px !important}
+  .kulto-product-step{padding:16px;border-radius:18px}
+  .kulto-product-step-tab{min-width:132px}
+  .kulto-product-editor-bar{margin:16px -16px -16px;padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+  .kulto-product-bar-back{padding:12px 13px}
+  .kulto-product-bar-next{padding:12px 15px}
+  .kulto-product-bar-save{padding:13px 14px;font-size:14px}
+}
+
+/* ---------- Apartados de Productos y Subir producto ---------- */
+.kulto-admin-subnav{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 12px;margin:0 -4px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.kulto-admin-subnav::-webkit-scrollbar{display:none}
+.kulto-admin-subnav-item{flex:0 0 auto;min-height:48px;padding:12px 18px;border-radius:999px;background:#fff;border:1px solid #d9d9d4;color:#141414;font-size:14.5px;font-weight:800;cursor:pointer;white-space:nowrap}
+.kulto-admin-subnav-item:hover{border-color:#141414}
+.kulto-admin-subnav-item.is-active{background:#141414;color:#fff;border-color:#141414}
+.kulto-admin-subnav-upload{flex:0 0 auto;display:inline-flex;align-items:center;gap:7px;min-height:48px;padding:12px 18px;border-radius:999px;background:#e8452c;border:1px solid #e8452c;color:#fff;font-size:14.5px;font-weight:900;cursor:pointer;white-space:nowrap;margin-left:auto}
+.kulto-admin-subnav-upload:hover{background:#f2543a}
+.kulto-admin-nav-upload{color:#e8452c}
+.kulto-admin-nav-upload.is-active{background:#e8452c;border-color:#e8452c;color:#fff}
+.kulto-admin-upload{max-width:1180px;margin:0 auto;width:100%}
+.kulto-admin-upload-head{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.kulto-admin-upload-head h3{font-size:26px;font-weight:900;letter-spacing:-.025em;margin:0;color:#141414}
+.kulto-admin-upload-head p{font-size:13.5px;color:#6d6d6d;margin:3px 0 0}
+.kulto-admin-back-btn{display:inline-flex;align-items:center;gap:4px;min-height:48px;padding:12px 16px 12px 10px;border-radius:999px;background:#fff;border:1px solid #d9d9d4;color:#141414;font-size:14px;font-weight:800;cursor:pointer}
+.kulto-admin-back-btn:hover{border-color:#141414}
+.kulto-admin-saved-notice{display:flex;flex-direction:column;gap:12px;background:#eef7ee;border:1px solid #b9dcb9;border-radius:18px;padding:16px;margin-bottom:16px}
+.kulto-admin-saved-notice p{margin:0;font-size:14px;line-height:1.5;color:#1d3a1d}
+
+/* ---------- Móvil a todo ancho, sin encoger ni desbordar ----------
+   El panel ocupaba media pantalla: algo desbordaba a lo ancho y el
+   navegador encogía todo. Se corta el desbordamiento horizontal, cada
+   bloque puede encoger (min-width:0) y las rejillas colapsan a una
+   columna en móvil, con textos y botones de tamaño táctil cómodo. */
+.kulto-admin{width:100%;max-width:1400px;margin-inline:auto;overflow-x:clip;box-sizing:border-box}
+.kulto-admin *{box-sizing:border-box}
+.kulto-admin-content,.kulto-admin-layout{min-width:0;max-width:100%}
+.kulto-admin img,.kulto-admin video{max-width:100%}
+.kulto-admin table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+@media(max-width:767px){
+  .kulto-admin{padding-left:14px !important;padding-right:14px !important;padding-top:22px !important}
+  .kulto-admin-title{font-size:30px}
+  .kulto-admin-subtitle{font-size:14px}
+  .kulto-admin-nav{margin-left:-14px;margin-right:-14px;padding-left:14px;padding-right:14px}
+  .kulto-admin-nav-item{min-height:50px;padding:12px 17px;font-size:14.5px}
+  .kulto-admin-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .kulto-admin-stat{padding:15px;min-height:108px}
+  .kulto-admin-stat-value{font-size:27px}
+  .kulto-admin-quick{grid-template-columns:minmax(0,1fr)}
+  .kulto-admin-quick button{min-height:56px;font-size:14.5px}
+  .kulto-admin-panel-card{padding:17px}
+  /* Solo colapsan las rejillas pensadas para pantallas grandes o con
+     columnas fijas en píxeles; las de 2/3/4 columnas de móvil
+     (miniaturas, tallas) se quedan como están. */
+  .kulto-admin .grid[class*="md:grid-cols-"]:not([class*=" grid-cols-"]),
+  .kulto-admin .grid[class*="lg:grid-cols-"]:not([class*=" grid-cols-"]),
+  .kulto-admin .grid[class*="grid-cols-["]{grid-template-columns:minmax(0,1fr) !important}
+  .kulto-admin-stats{grid-template-columns:repeat(2,minmax(0,1fr)) !important}
+  .kulto-admin [class*="grid-cols-"]{min-width:0}
+  .kulto-admin input,.kulto-admin select,.kulto-admin textarea{max-width:100%}
+  .kulto-product-editor{max-width:100%}
+  .kulto-product-step-tab{min-width:138px;min-height:60px}
+  .kulto-product-step-tab-text strong{font-size:13.5px}
+  .kulto-admin-upload-head h3{font-size:23px}
+}

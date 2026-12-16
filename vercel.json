@@ -28,6 +28,18 @@
       "destination": "/api/seo-pages?kind=shipping"
     },
     {
+      "source": "/condiciones",
+      "destination": "/api/seo-pages?kind=legal&page=condiciones"
+    },
+    {
+      "source": "/aviso-legal",
+      "destination": "/api/seo-pages?kind=legal&page=aviso-legal"
+    },
+    {
+      "source": "/privacidad",
+      "destination": "/api/seo-pages?kind=legal&page=privacidad"
+    },
+    {
       "source": "/producto/:id",
       "destination": "/api/seo-pages?kind=product&id=:id"
     },
