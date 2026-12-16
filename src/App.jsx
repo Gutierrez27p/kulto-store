@@ -3,6 +3,7 @@ import { seasonalPricing, isOversizeGarment, discountableSubtotal } from "./prom
 import { backgroundSilhouette } from "./garment-mask.js";
 import { growSilhouette } from "./garment-color.js";
 import { photoGalleryForColor } from "./storefront-photo-policy.js";
+import { productCardImageCandidates, nextProductCardImage } from "./product-card-images.js";
 import { isTshirtProduct } from "./shared-tshirt-mockup.js";
 import { availableMockupScopes, mockupScopeOfProduct, modelHasScope, resolveLibraryMockup, countMockupImpact } from "./mockup-routing.js";
 import { makeArtworkBatchPlan, applyArtworkBatch } from "./mockup-artwork-batch.js";
@@ -3541,7 +3542,7 @@ function PrintSizeGuide({ settings, zone }) {
 /*  Product card                                                       */
 /* ------------------------------------------------------------------ */
 
-function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCart }) {
+function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCart, priority = false }) {
   const colors = product.colors || [];
   // Armamos una sola lista con las fotos de TODOS los colores, una atrás de
   // la otra (o el pool general del producto si no hay fotos cargadas por
@@ -3579,8 +3580,17 @@ function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCar
   const bg = product.imageBackground || "var(--ink-3)";
   const selectedPhotos = selectedColorIdx !== null ? getColorImages(colors[selectedColorIdx]) : [];
   const referenceOnly = selectedColorIdx !== null && selectedPhotos.length === 0;
-  const fallbackImage = product.photoPool?.[0] || product.mockup?.cover || images[idx] || null;
-  const cardImage = referenceOnly ? fallbackImage : (images[idx] || product.photoPool?.[0] || product.mockup?.cover || null);
+  // Foto principal igual que en producción, pero con alternativas del mismo
+  // producto: si una imagen falla al cargar se prueba la siguiente de la
+  // galería (o photoPool/mockup/cardImage/diseño) en vez de dejar la
+  // tarjeta en blanco. El icono de reserva solo sale si ninguna carga.
+  const imageCandidates = productCardImageCandidates(product, { images, idx, referenceOnly });
+  const [failedCardImages, setFailedCardImages] = useState([]);
+  useEffect(() => { setFailedCardImages([]); }, [product.id, idx, selectedColorIdx]);
+  const cardImage = nextProductCardImage(imageCandidates, failedCardImages);
+  const handleCardImageError = () => {
+    if (cardImage) setFailedCardImages((prev) => (prev.includes(cardImage) ? prev : [...prev, cardImage]));
+  };
 
 
   const prev = (e) => { e.stopPropagation(); setSelectedColorIdx(null); setIdx((i) => (i - 1 + images.length) % images.length); };
@@ -3675,7 +3685,14 @@ function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCar
     >
       <div className="kulto-product-media relative overflow-hidden" style={{ background: bg, aspectRatio: "3 / 3.9" }}>
         {cardImage ? (
-          <FastImg loading="lazy" src={cardImage} alt={product.name} className={`kulto-card-img w-full h-full ${isCover ? "object-cover" : "object-contain"}`} />
+          <FastImg
+            loading={priority ? "eager" : "lazy"}
+            {...(priority ? { fetchpriority: "high" } : {})}
+            src={cardImage}
+            alt={product.name}
+            onError={handleCardImageError}
+            className={`kulto-card-img w-full h-full ${isCover ? "object-cover" : "object-contain"}`}
+          />
         ) : (
           <div className="w-full h-full flex items-center justify-center">
             <Shirt size={40} style={{ color: "rgba(0,0,0,0.28)" }} />
@@ -5234,7 +5251,7 @@ function Home({ products, settings, reviews, customWorkGallery, onOpen, onGoCata
   const FeaturedGrid = ({ list, collection }) => (
     <>
       <div className="kulto-product-rail">
-        {list.slice(0, 8).map((p) => <ProductCard key={p.id} product={p} onOpen={onOpen} isFavorite={favorites?.includes(p.id)} onToggleFavorite={onToggleFavorite} onAddToCart={onAddToCart} />)}
+        {list.slice(0, 8).map((p, i) => <ProductCard key={p.id} product={p} priority={i < 4} onOpen={onOpen} isFavorite={favorites?.includes(p.id)} onToggleFavorite={onToggleFavorite} onAddToCart={onAddToCart} />)}
       </div>
       {list.length > 8 && (
         <div className="flex justify-center mt-6">
@@ -5436,8 +5453,8 @@ function Home({ products, settings, reviews, customWorkGallery, onOpen, onGoCata
           {(() => {
             const promo = settings.storefrontPromotion;
             const selection = products.filter(p => (promo.productIds || []).includes(p.id) && (!promo.excludeOversize || !/oversize/i.test([p.name,p.category,p.subcategory,p.garmentType,p.model].filter(Boolean).join(" "))));
-            return selection.length ? <div className="kulto-product-rail mt-5">{selection.slice(0,8).map(p =>
-              <ProductCard key={p.id} product={p} onOpen={onOpen} isFavorite={favorites?.includes(p.id)} onToggleFavorite={onToggleFavorite} onAddToCart={onAddToCart}/>
+            return selection.length ? <div className="kulto-product-rail mt-5">{selection.slice(0,8).map((p, i) =>
+              <ProductCard key={p.id} product={p} priority={i < 4} onOpen={onOpen} isFavorite={favorites?.includes(p.id)} onToggleFavorite={onToggleFavorite} onAddToCart={onAddToCart}/>
             )}</div> : null;
           })()}
         </section>
@@ -6024,11 +6041,11 @@ function Catalog({ settings, initialCollection, products, categories, groups, on
           {filtered.length ? (
             <>
               <div className={`kulto-catalog-grid is-density-${gridDensity}`}>
-                {pagedItems.map((p) => {
+                {pagedItems.map((p, itemIndex) => {
                   const picked = compareIds.includes(p.id);
                   return (
                     <div key={p.id} className="relative" style={compareMode ? { borderRadius: 16, outline: picked ? "3px solid var(--signal)" : "none", outlineOffset: 2 } : undefined}>
-                      <ProductCard product={p} onOpen={onOpen} isFavorite={favorites?.includes(p.id)} onToggleFavorite={onToggleFavorite} onAddToCart={onAddToCart} />
+                      <ProductCard product={p} priority={itemIndex < 4} onOpen={onOpen} isFavorite={favorites?.includes(p.id)} onToggleFavorite={onToggleFavorite} onAddToCart={onAddToCart} />
                       {compareMode && (
                         <button
                           type="button"

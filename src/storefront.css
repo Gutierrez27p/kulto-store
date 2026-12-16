@@ -19,6 +19,7 @@
 .kulto-product-card:hover{transform:none !important;box-shadow:none !important}
 .kulto-product-card:focus-visible{outline:2px solid #000;outline-offset:3px}
 .kulto-product-media{background:#eceff1}
+.kulto-product-media img{display:block;width:100%;height:100%}
 .kulto-product-card:hover .kulto-card-img{transform:scale(1.04)}
 .kulto-product-badges{position:absolute;top:0;left:0;z-index:3;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
 .kulto-product-badge{display:inline-block;padding:5px 9px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;line-height:1}
