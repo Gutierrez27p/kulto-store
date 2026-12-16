@@ -5232,7 +5232,7 @@ function EditorialHomeIntro({ products, settings, onGoCatalog, onGoWizard }) {
               aria-label={`Explorar ${label}`}>
               <span aria-hidden="true" className="kulto-editorial-cat-fallback">K.</span>
               {image && <img src={image} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }}/>}
-              <span>{label} <ArrowRight size={13} style={{display:"inline"}}/><small className="kulto-editorial-cat-hint">{id === "personalizar" ? hint : `${hint}${count ? ` · ${count} diseños` : ""}`}</small></span>
+              <span>{label} <ArrowRight size={13} style={{display:"inline"}}/><small className="kulto-editorial-cat-hint">{hint}</small></span>
             </button>
           ))}
         </div>
@@ -5453,11 +5453,6 @@ function Home({ products, settings, reviews, customWorkGallery, onOpen, onGoCata
         <div className="kulto-editorial-custom" style={settings?.editorialCustomBackground ? {backgroundImage:`linear-gradient(90deg,rgba(12,12,14,.83),rgba(12,12,14,.60)),url("${settings.editorialCustomBackground}")`,backgroundSize:"cover",backgroundPosition:"center"} : undefined}>
           <div><small>HECHO A TU MANERA</small><h2>Tu idea. Tu prenda.</h2>
             <p>Elige la prenda y sube tu diseño. Nosotros nos encargamos de darle forma.</p>
-            <ol className="kulto-editorial-steps">
-              <li><strong>1</strong> Elige prenda y talla</li>
-              <li><strong>2</strong> Sube tu diseño</li>
-              <li><strong>3</strong> Lo producimos y te lo enviamos</li>
-            </ol>
           </div>
           <button type="button" className="kulto-editorial-action" onClick={onGoWizard}>Crear mi diseño <ArrowRight size={16}/></button>
         </div>
@@ -5513,10 +5508,10 @@ function Home({ products, settings, reviews, customWorkGallery, onOpen, onGoCata
         <div className="kulto-editorial-section-head"><h2>El detalle <em>importa</em></h2></div>
         <div className="kulto-editorial-perks">
           {[
-            [Package,"Envíos en toda España","Tarifas por zona y recogida local"],
-            [MessageCircle,"Atención por WhatsApp","Te confirmamos cada pedido"],
-            [Lock,"Pago claro desde el inicio","50 % al confirmar y resto a la entrega"],
-            [Shirt,"Hecho bajo pedido","Tu diseño, producido para ti"]
+            [Package,"Envíos en España","Consulta las condiciones de tu pedido"],
+            [RotateCcw,"Atención personalizada","Te ayudamos con tu compra"],
+            [Lock,"Compra segura","Tus datos protegidos"],
+            [Shirt,"Estampados originales","Tu estilo, tu elección"]
           ].map(([Icon,title,sub])=><div className="kulto-editorial-perk" key={title}><Icon size={25} strokeWidth={1.5}/><div>{title}<small>{sub}</small></div></div>)}
         </div>
       </section>
