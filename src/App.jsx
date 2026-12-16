@@ -11,6 +11,7 @@ import { peninsularText, displayProductName } from "./peninsular-text.js";
 import { getDisplayMenuItems, getMegaMenuTiles, menuTileMedia, megaMenuImageStyle } from "./mega-menu-tiles.js";
 import "./editorial.css";
 import "./storefront.css";
+import "./admin.css";
 import { escapeEmailHtml, secureSixDigitCode } from "./email-safety.js";
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
@@ -115,8 +116,8 @@ const ADMIN_TAB_META = {
   pedidos: { icon: Package, hint: "Pedidos que llegan" },
   ventas: { icon: TrendingUp, hint: "Ofertas y ventas" },
   estadisticas: { icon: BarChart3, hint: "Visitas y números" },
-  compras: { icon: ShoppingBag, hint: "Reponer mercadería" },
-  costos: { icon: Calculator, hint: "Lo que compro y mi ganancia (privado)" },
+  compras: { icon: ShoppingBag, hint: "Reponer mercancía" },
+  costos: { icon: Calculator, hint: "Compras y ganancia (privado)" },
   clientes: { icon: UserPlus, hint: "Cuentas y puntos" },
   resenas: { icon: Star, hint: "Opiniones de clientes" },
   contacto: { icon: Mail, hint: "Mensajes recibidos" },
@@ -5189,9 +5190,14 @@ function EditorialHomeIntro({ products, settings, onGoCatalog, onGoWizard }) {
             <button type="button" key={label} className="kulto-editorial-cat"
               onClick={() => id === "personalizar" ? onGoWizard() : onGoCatalog({ category:"__family_" + id })}
               aria-label={`Explorar ${label}`}>
-              <span aria-hidden="true" className="kulto-editorial-cat-fallback">K.</span>
-              {image && <img src={image} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }}/>}
-              <span>{label} <ArrowRight size={13} style={{display:"inline"}}/><small className="kulto-editorial-cat-hint">{hint}</small></span>
+              <span className="kulto-editorial-cat-media">
+                <span aria-hidden="true" className="kulto-editorial-cat-fallback">K.</span>
+                {image && <img src={image} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }}/>}
+              </span>
+              <span className="kulto-editorial-cat-label">
+                <span className="kulto-editorial-cat-title"><span>{label}</span><ArrowRight size={15} aria-hidden="true"/></span>
+                <small className="kulto-editorial-cat-hint">{hint}</small>
+              </span>
             </button>
           ))}
         </div>
@@ -8864,7 +8870,7 @@ function KidSizesPicker({ sizes, onChange, inputStyle, colors = [], kidColors = 
       </label>
       {open && (
         <div className="mt-2">
-          <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Tildá los tallas de niños que hay. En la tienda el cliente elige Hombre / Mujer / Niño y ve solo los tallas (solo el número, ej. 8, 10) y colores de cada uno.</p>
+          <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Marca las tallas de niños que hay. En la tienda el cliente elige Hombre / Mujer / Niño y ve solo las tallas (solo el número, ej. 8, 10) y colores de cada uno.</p>
           <div className="flex flex-wrap gap-2 mb-2">
             {[...KID_SIZE_PRESETS, ...kids.map((k) => k.replace(/^niñ[oa]\s+/i, "")).filter((n) => !KID_SIZE_PRESETS.includes(n))].map((n) => {
               const label = `Niño ${n}`;
@@ -8877,7 +8883,7 @@ function KidSizesPicker({ sizes, onChange, inputStyle, colors = [], kidColors = 
             })}
           </div>
           <div className="flex items-center gap-2">
-            <input placeholder="Otro talla de niño (ej. 2, 18)" value={custom} onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustom(); } }} className="rounded-xl p-2 text-sm flex-1" style={inputStyle} />
+            <input placeholder="Otra talla de niño (ej. 2, 18)" value={custom} onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustom(); } }} className="rounded-xl p-2 text-sm flex-1" style={inputStyle} />
             <button type="button" onClick={addCustom} className="kulto-btn text-xs font-semibold rounded-xl px-3 py-2" style={{ background: "var(--sun)", color: "var(--ink)" }}>Añadir</button>
           </div>
           {kids.length > 0 && onChangeKidColors && colors.length > 0 && (
@@ -8929,7 +8935,7 @@ function WomanSizesPicker({ sizes, onChange, inputStyle, colors = [], womanColor
       </label>
       {open && (
         <div className="mt-2">
-          <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Tildá los tallas de mujer que hay. En la tienda el cliente elige Hombre / Mujer / Niño y ve solo los tallas de cada uno.</p>
+          <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Marca las tallas de mujer que hay. En la tienda el cliente elige Hombre / Mujer / Niño y ve solo las tallas de cada uno.</p>
           <div className="flex flex-wrap gap-2 mb-2">
             {[...WOMAN_SIZE_PRESETS, ...kids.map((k) => k.replace(/^mujer\s+/i, "")).filter((n) => !WOMAN_SIZE_PRESETS.includes(n))].map((n) => {
               const label = `Mujer ${n}`;
@@ -8942,7 +8948,7 @@ function WomanSizesPicker({ sizes, onChange, inputStyle, colors = [], womanColor
             })}
           </div>
           <div className="flex items-center gap-2">
-            <input placeholder="Otro talla de mujer (ej. 3XL)" value={custom} onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustom(); } }} className="rounded-xl p-2 text-sm flex-1" style={inputStyle} />
+            <input placeholder="Otra talla de mujer (ej. 3XL)" value={custom} onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustom(); } }} className="rounded-xl p-2 text-sm flex-1" style={inputStyle} />
             <button type="button" onClick={addCustom} className="kulto-btn text-xs font-semibold rounded-xl px-3 py-2" style={{ background: "var(--sun)", color: "var(--ink)" }}>Añadir</button>
           </div>
           {kids.length > 0 && onChangeWomanColors && colors.length > 0 && (
@@ -9185,7 +9191,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
   const [colorDraft, setColorDraft] = useState({ name: "", hex: "#E8452C", images: [], frontImage: null, backImage: null, sleeveLeftImage: null, sleeveRightImage: null });
   const [colorError, setColorError] = useState("");
   // Cola de colores de Roly cargados por número, esperando su foto — ver
-  // "Agregar por número de Roly" más abajo.
+  // "Añadir por número de Roly" más abajo.
   const [rolyInput, setRolyInput] = useState("");
   const [rolyQueue, setRolyQueue] = useState([]);
   const [rolyNotFound, setRolyNotFound] = useState([]);
@@ -9328,7 +9334,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
       return next;
     });
   };
-  // Subida directa: tocás el recuadro "Adelante"/"Atrás"/etc. y elegís la foto
+  // Subida directa: tocas el recuadro "Adelante"/"Atrás"/etc. y eliges la foto
   // de una — sin tener que subirla primero arriba y después ir a marcarla.
   const ZONE_UPLOAD_DEFS = [
     { key: "frontImage", label: "Adelante" },
@@ -9367,7 +9373,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
 
   // Foto base para generar colores solos (ver sección "Generar colores
   // automáticamente" más abajo) — misma técnica que usa Personalizar, pero
-  // acá solo con frente/espalda (sin mangas por separado).
+  // aquí solo con frente/espalda (sin mangas por separado).
   const hasBaseImagesForColors = !!baseImagesForColors.frontImage;
   const handleBaseColorZoneUpload = (zone, file) => {
     if (!file) return;
@@ -9413,9 +9419,9 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
   };
 
   const addColor = async () => {
-    // La foto ya no es obligatoria para agregar un color: así podés primero
+    // La foto ya no es obligatoria para añadir un color: así puedes primero
     // elegir/cargar todos los colores disponibles de la prenda (por nombre o
-    // por número de Roly) y después volver, de a uno, a anclarle su foto —
+    // por número de Roly) y después volver, de uno en uno, a anclarle su foto —
     // en vez de tener que subir la foto en el momento sí o sí. Un color sin
     // foto todavía se ve marcado como "Sin foto" en la lista de abajo.
     setColorError("");
@@ -9494,7 +9500,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
       tags: { ...draft.tags, oferta: hasSalePrice },
       stock: Number(draft.stock) || 0,
       // Vacío = usa el puntaje general de Ajustes → Fidelización para esta
-      // prenda; un número acá lo pisa (ver handleCheckout, que suma esto por
+      // prenda; un número aquí lo pisa (ver handleCheckout, que suma esto por
       // cada prenda del pedido en vez de una sola cifra fija para todo).
       points: draft.points === "" || draft.points === null || draft.points === undefined ? null : Number(draft.points) || 0,
       // Código corto de referencia (ej: "BEAGLE-001") en vez del id interno —
@@ -9527,8 +9533,8 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
 
   // Duplicar en otras categorías: para no tener que subir 1000 diseños 3
   // veces cada uno cuando la misma foto sirve para varias prendas (ej: la
-  // misma estampa en Oversize, Remera normal y Buzo) — reusa las mismas
-  // fotos/colores/talles del producto actual, crea una copia por cada
+  // misma estampa en Oversize, Camiseta normal y Sudadera) — reusa las mismas
+  // fotos/colores/tallas del producto actual, crea una copia por cada
   // categoría elegida, y las vincula todas con "Vincular con otro estilo"
   // (designGroup) para que en la ficha se vea "también disponible en".
   const [dupCats, setDupCats] = useState([]);
@@ -9605,7 +9611,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
         <div className="flex items-center gap-1.5 mb-1 flex-wrap">
           {[
             { n: 1, label: "Datos y fotos" },
-            { n: 2, label: "Etiquetas y talles" },
+            { n: 2, label: "Etiquetas y tallas" },
             { n: 3, label: "Fotos por color" },
             { n: 4, label: "Diseños y publicar" },
           ].map((s, i, arr) => (
@@ -9628,7 +9634,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
       {/* Photos — first and prominent, like listing an item on a marketplace app */}
       <div>
         <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Fotos</p>
-        <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>La primera es la portada. Usá las flechas para ordenarlas, o la estrella para poner una de portada.</p>
+        <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>La primera es la portada. Usa las flechas para ordenarlas, o la estrella para poner una de portada.</p>
         {draft.photoPool.length > 0 ? (
           <div className="flex flex-wrap gap-2 mb-2">
             {draft.photoPool.map((img, i) => (
@@ -9684,7 +9690,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
               style={{ background: "var(--ink-3)", border: "1px dashed var(--line)", color: "var(--slate)" }}
             >
               <Upload size={18} />
-              <span className="text-[10px]">Agregar</span>
+              <span className="text-[10px]">Añadir</span>
               <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { if (e.target.files.length) addPhotosToPool(e.target.files); e.target.value = ""; }} />
             </label>
           </div>
@@ -9694,7 +9700,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
             style={{ background: "var(--ink-3)", border: "1px dashed var(--line)", color: "var(--slate)" }}
           >
             <Upload size={24} />
-            <span className="text-sm">Tocá para subir las fotos de esta prenda</span>
+            <span className="text-sm">Toca para subir las fotos de esta prenda</span>
             <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { if (e.target.files.length) addPhotosToPool(e.target.files); e.target.value = ""; }} />
           </label>
         )}
@@ -9722,7 +9728,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
       <input placeholder="Nombre del producto" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className="rounded-xl p-3 text-sm" style={inputStyle} />
       <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: "var(--bone)" }}>
         <input type="checkbox" checked={!draft.hideCardName} onChange={(e) => setDraft({ ...draft, hideCardName: !e.target.checked })} />
-        Mostrar el nombre en la tienda (si lo desmarcás, se ve solo la prenda)
+        Mostrar el nombre en la tienda (si lo desmarcas, se ve solo la prenda)
       </label>
 
       <textarea
@@ -9742,7 +9748,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
           className="w-full rounded-xl p-3 text-sm"
           style={inputStyle}
         />
-        <p className="text-[11px] mt-1" style={{ color: "var(--slate)" }}>Opcional. Si lo dejás vacío, usa la tela de su tipo de prenda (Productos → "Telas por categoría"). Si lo escribís acá, esta tela gana. Se usa para que los clientes puedan comparar productos en el catálogo.</p>
+        <p className="text-[11px] mt-1" style={{ color: "var(--slate)" }}>Opcional. Si lo dejas vacío, usa la tela de su tipo de prenda (Productos → "Telas por categoría"). Si lo escribes aquí, esta tela gana. Se usa para que los clientes puedan comparar productos en el catálogo.</p>
       </div>
 
       <div>
@@ -9797,7 +9803,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
             {subcategorySuggestionsProd.map((s) => <option key={s} value={s} />)}
           </datalist>
           <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-            Sirve para separar modelos o variantes dentro de la misma categoría (ej: en "Sudaderas", separar "Con capucha" de "Sin capucha"; en "Camisetas", separar por modelo como "Beagle" u "Oversize"). El cliente los va a ver agrupados en el menú "Productos" del header. Dejalo vacío si esta categoría no necesita esa división.
+            Sirve para separar modelos o variantes dentro de la misma categoría (ej: en "Sudaderas", separar "Con capucha" de "Sin capucha"; en "Camisetas", separar por modelo como "Beagle" u "Oversize"). El cliente los va a ver agrupados en el menú "Productos" del header. Déjalo vacío si esta categoría no necesita esa división.
           </p>
         </div>
       )}
@@ -9821,7 +9827,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
         <label className="text-xs mb-1 block" style={{ color: "var(--slate)" }}>Vincular con otro estilo del mismo diseño (opcional)</label>
         <input
           list="design-group-options"
-          placeholder='Ej: "Dragón Ancestral" — poné el mismo texto en cada estilo (Beagle, Oversize, etc.)'
+          placeholder='Ej: "Dragón Ancestral" — pon el mismo texto en cada estilo (Beagle, Oversize, etc.)'
           value={draft.designGroup}
           onChange={(e) => setDraft({ ...draft, designGroup: e.target.value })}
           className="w-full rounded-xl p-3 text-sm"
@@ -9831,7 +9837,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
           {designGroupSuggestions.map((g) => <option key={g} value={g} />)}
         </datalist>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Si vendés el mismo diseño en varias prendas a distinto precio, escribí el mismo texto acá en cada una — el cliente va a ver un botón para pasar de un estilo al otro sin perder el diseño que le gustó.
+          Si vendes el mismo diseño en varias prendas a distinto precio, escribe el mismo texto aquí en cada una — el cliente va a ver un botón para pasar de un estilo al otro sin perder el diseño que le gustó.
         </p>
       </div>
 
@@ -9839,7 +9845,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
         <div className="rounded-2xl p-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
           <label className="text-xs mb-1 block font-semibold" style={{ color: "var(--bone)" }}>También listar en otras categorías (opcional)</label>
           <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-            Es el MISMO producto (misma foto, mismo precio, mismo stock) — tildá en qué otras categorías también querés que aparezca. Si cambiás el precio o el stock, se actualiza en todas a la vez porque es uno solo. (Distinto de "Duplicar", más abajo, que crea copias independientes.)
+            Es el MISMO producto (misma foto, mismo precio, mismo stock) — marca en qué otras categorías también quieres que aparezca. Si cambias el precio o el stock, se actualiza en todas a la vez porque es uno solo. (Distinto de "Duplicar", más abajo, que crea copias independientes.)
           </p>
           <div className="flex flex-wrap gap-2">
             {categories.filter((c) => c !== draft.category).map((c) => {
@@ -9875,7 +9881,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
         <div className="rounded-2xl p-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
           <label className="text-xs mb-1 block font-semibold" style={{ color: "var(--bone)" }}>Duplicar este diseño en otras categorías (opcional)</label>
           <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-            Para no tener que subir la misma foto varias veces: elegí en qué otras categorías también se vende este mismo diseño (ej: Oversize, Remera normal, Buzo) y se crea una copia en cada una, con las mismas fotos y colores, ya vinculadas entre sí.
+            Para no tener que subir la misma foto varias veces: elige en qué otras categorías también se vende este mismo diseño (ej: Oversize, Camiseta normal, Sudadera) y se crea una copia en cada una, con las mismas fotos y colores, ya vinculadas entre sí.
           </p>
           <div className="flex flex-wrap gap-2 mb-2">
             {categories.filter((c) => c !== draft.category).map((c) => (
@@ -9891,7 +9897,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
           </div>
           {dupCats.length > 0 && (
             <div className="flex flex-col gap-2 mb-3">
-              <p className="text-xs" style={{ color: "var(--slate)" }}>Para cada prenda elegida, indicá qué tipo es (carpeta, ej: "Con capucha") y su precio. Si dejás el precio vacío, usa el de este producto.</p>
+              <p className="text-xs" style={{ color: "var(--slate)" }}>Para cada prenda elegida, indica qué tipo es (carpeta, ej: "Con capucha") y su precio. Si dejas el precio vacío, usa el de este producto.</p>
               {dupCats.map((c) => {
                 const subs = Array.from(new Set(allProducts.filter((p) => p.category === c && p.subcategory).map((p) => p.subcategory)));
                 return (
@@ -9916,7 +9922,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
             {duplicating ? `Creando… (${dupDone}/${dupCats.length})` : `Duplicar en ${dupCats.length || ""} categoría${dupCats.length === 1 ? "" : "s"}`.trim()}
           </button>
           {!draft.name || !draft.category || !draft.price ? (
-            <p className="text-xs mt-1" style={{ color: "var(--signal)" }}>Completá nombre, categoría y precio arriba antes de duplicar.</p>
+            <p className="text-xs mt-1" style={{ color: "var(--signal)" }}>Completa nombre, categoría y precio arriba antes de duplicar.</p>
           ) : null}
         </div>
       )}
@@ -9928,13 +9934,13 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
       <div>
         <input type="number" min="0" placeholder="Puntos de fidelización (vacío = usar el general)" value={draft.points} onChange={(e) => setDraft({ ...draft, points: e.target.value })} className="w-full rounded-xl p-3 text-sm" style={inputStyle} />
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Cuántos puntos suma comprar esta prenda (por unidad). Dejalo vacío para usar el puntaje general de Ajustes → Fidelización.
+          Cuántos puntos suma comprar esta prenda (por unidad). Déjalo vacío para usar el puntaje general de Ajustes → Fidelización.
         </p>
       </div>
       <div>
         <input type="text" placeholder="Código de referencia (vacío = se genera solo, ej: BEAGLE-001)" value={draft.sku} onChange={(e) => setDraft({ ...draft, sku: e.target.value.toUpperCase() })} className="w-full rounded-xl p-3 text-sm" style={inputStyle} />
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Se usa como referencia corta en vez de un código largo — aparece en el mensaje de WhatsApp del pedido. Dejalo vacío para que se arme solo con el nombre de la prenda.
+          Se usa como referencia corta en vez de un código largo — aparece en el mensaje de WhatsApp del pedido. Déjalo vacío para que se arme solo con el nombre de la prenda.
         </p>
       </div>
 
@@ -9959,7 +9965,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
         className="kulto-btn text-sm font-semibold flex items-center gap-1 py-1"
         style={{ color: "var(--sun)" }}
       >
-        {showAdvanced ? "Ocultar" : "Mostrar"} opciones avanzadas (talles, colores, etiquetas, diseños)
+        {showAdvanced ? "Ocultar" : "Mostrar"} opciones avanzadas (tallas, colores, etiquetas, diseños)
         <ChevronRight size={15} style={{ transform: showAdvanced ? "rotate(90deg)" : "none", transition: "transform .15s" }} />
       </button>
       )}
@@ -9982,7 +9988,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
           </label>
           <div>
             <label className="text-xs mb-1 block" style={{ color: "var(--slate)" }}>
-              Precio de oferta (opcional) — si cargás uno, esta prenda pasa automáticamente a la sección "En oferta" de la web, con el precio tachado y el nuevo precio al lado. Dejalo vacío para venderla al precio normal.
+              Precio de oferta (opcional) — si cargas uno, esta prenda pasa automáticamente a la sección "En oferta" de la web, con el precio tachado y el nuevo precio al lado. Déjalo vacío para venderla al precio normal.
             </label>
             <input
               type="number"
@@ -9999,8 +10005,8 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
 
           {/* Sizes */}
           <div>
-            <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Talles que maneja esta prenda</p>
-            <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Dejalo vacío si el producto no usa talles (ej. llaveros).</p>
+            <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Tallas que maneja esta prenda</p>
+            <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Déjalo vacío si el producto no usa tallas (ej. llaveros).</p>
             <div className="flex flex-wrap gap-2 mb-2">
               {SIZE_PRESETS.map((s) => {
                 const active = draft.sizes.includes(s);
@@ -10028,7 +10034,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
             )}
             <div className="flex items-center gap-2">
               <input
-                placeholder="Otro talle (ej. Único, 6-8 años)"
+                placeholder="Otra talla (ej. Único, 6-8 años)"
                 value={customSize}
                 onChange={(e) => setCustomSize(e.target.value)}
                 className="rounded-xl p-2 text-sm flex-1"
@@ -10039,7 +10045,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
                 className="kulto-btn text-xs font-semibold rounded-xl px-3 py-2"
                 style={{ background: "var(--sun)", color: "var(--ink)" }}
               >
-                Agregar
+                Añadir
               </button>
             </div>
             <WomanSizesPicker sizes={draft.sizes} onChange={(next) => setDraft((d) => ({ ...d, sizes: next }))} inputStyle={inputStyle} colors={draft.colors || []} womanColors={draft.womanColors || []} onChangeWomanColors={(kc) => setDraft((d) => ({ ...d, womanColors: kc }))} />
@@ -10049,8 +10055,8 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
           {/* Size guide */}
           {draft.sizes.length > 0 && (
             <div>
-              <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Guía de talles (opcional)</p>
-              <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Medidas por talle — el cliente la ve antes de elegir. Dejalo vacío si no querés mostrar guía en esta prenda.</p>
+              <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Guía de tallas (opcional)</p>
+              <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Medidas por talla — el cliente la ve antes de elegir. Déjalo vacío si no quieres mostrar guía en esta prenda.</p>
               {draft.sizes.map((s) => {
                 const row = draft.sizeGuide?.find((g) => g.size === s);
                 return (
@@ -10075,11 +10081,11 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
               })}
               <div className="mt-3">
                 <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-                  ¿Preferís mostrar una foto con las medidas (por ejemplo, la tabla de talles del fabricante) en vez de escribirlas a mano? Subila acá — se muestra junto con (o en lugar de) la tabla de arriba.
+                  ¿Preferís mostrar una foto con las medidas (por ejemplo, la tabla de tallas del fabricante) en vez de escribirlas a mano? Súbela aquí — se muestra junto con (o en lugar de) la tabla de arriba.
                 </p>
                 <div className="flex items-center gap-3">
                   {draft.sizeGuideImage && (
-                    <img src={draft.sizeGuideImage} alt="Guía de talles" className="w-20 h-20 object-cover rounded-xl" style={{ border: "1px solid var(--line)" }} />
+                    <img src={draft.sizeGuideImage} alt="Guía de tallas" className="w-20 h-20 object-cover rounded-xl" style={{ border: "1px solid var(--line)" }} />
                   )}
                   <label className="kulto-btn text-xs font-semibold rounded-xl px-3 py-2 cursor-pointer" style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}>
                     {draft.sizeGuideImage ? "Cambiar imagen" : "Subir imagen"}
@@ -10171,7 +10177,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
                 <input type="checkbox" checked={draft.autoRecolor === true} onChange={(e) => setDraft({ ...draft, autoRecolor: e.target.checked })} />
                 Probar a repintar las fotos para los demás colores (experimental)
               </label>
-              <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Desactivado: al elegir un color sin fotos propias se ven las fotos del producto tal cual. Activado: se intenta repintar la prenda de la foto, pero con fondos complicados puede teñir también el fondo o dejar puntos. Para que el diseño no se toque, usá el Mockup con diseño.</p>
+              <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Desactivado: al elegir un color sin fotos propias se ven las fotos del producto tal cual. Activado: se intenta repintar la prenda de la foto, pero con fondos complicados puede teñir también el fondo o dejar puntos. Para que el diseño no se toque, usa el Mockup con diseño.</p>
               <label className="text-xs mb-1 block font-semibold" style={{ color: "var(--bone)" }}>¿De qué color es la prenda en tus fotos?</label>
               <select
                 value={Number.isInteger(draft.sourceColorIdx) ? draft.sourceColorIdx : 0}
@@ -10188,14 +10194,14 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
           <div>
             <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Colores (opcional)</p>
             <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-              Si no agregás colores, la web muestra directamente todas las fotos de arriba. Agregá colores solo si querés que, al elegir uno, cambien las fotos que se ven.
+              Si no añades colores, la web muestra directamente todas las fotos de arriba. Agregá colores solo si quieres que, al elegir uno, cambien las fotos que se ven.
             </p>
 
             <div className="mb-3 rounded-xl p-3 flex flex-col gap-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--sun)" }}>
               <div>
                 <p className="text-sm font-semibold mb-1" style={{ color: "var(--sun)" }}>Generar colores automáticamente (opcional)</p>
                 <p className="text-xs" style={{ color: "var(--slate)" }}>
-                  Subí acá la foto de esta prenda — lo ideal es que sea blanca o de un color bien clarito. A partir de esto, el sistema puede generar solo la foto de cualquier otro color que agregues (sin tener que fotografiar cada uno), conservando los pliegues y las sombras de la tela. Funciona mejor si primero le quitás el fondo con el botón de abajo.
+                  Sube aquí la foto de esta prenda — lo ideal es que sea blanca o de un color bien claro. A partir de esto, el sistema puede generar solo la foto de cualquier otro color que agregues (sin tener que fotografiar cada uno), conservando los pliegues y las sombras de la tela. Funciona mejor si primero le quitas el fondo con el botón de abajo.
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-3 max-w-xs">
@@ -10266,7 +10272,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
                   <span className="text-xs" style={{ color: "var(--bone)" }}>{c.name}</span>
                   {c.images && c.images.length > 1 && <span className="text-[10px]" style={{ color: "var(--bone)", opacity: 0.7 }}>+{c.images.length - 1}</span>}
                   {!colorHasAnyZoneImage(c) && (
-                    <span className="text-[10px] font-semibold" style={{ color: "var(--sun)" }} title="Todavía no tiene foto — tocá el color para agregársela">Sin foto</span>
+                    <span className="text-[10px] font-semibold" style={{ color: "var(--sun)" }} title="Todavía no tiene foto — toca el color para agregársela">Sin foto</span>
                   )}
                   <button onClick={(e) => { e.stopPropagation(); removeColor(i); }} style={{ color: "var(--bone)" }} aria-label="Quitar color"><X size={12} /></button>
                 </div>
@@ -10276,7 +10282,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
 
             {savedColors && savedColors.length > 0 && (
               <div className="mb-3">
-                <p className="text-xs mb-1" style={{ color: "var(--slate)" }}>Colores guardados — tocá uno para reusarlo:</p>
+                <p className="text-xs mb-1" style={{ color: "var(--slate)" }}>Colores guardados — toca uno para reusarlo:</p>
                 <div className="flex flex-wrap gap-2">
                   {savedColors.map((c, i) => (
                     <div
@@ -10298,7 +10304,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
 
             <div className="mb-3 rounded-xl p-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
               <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-                Agregar por número de Roly: escribí todos los números de esta prenda de una (ej: "01, 47, 56, 777") y quedan esperando acá para que les subas la foto uno por uno.
+                Añadir por número de Roly: escribe todos los números de esta prenda de una (ej: "01, 47, 56, 777") y quedan esperando aquí para que les subas la foto uno por uno.
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <input
@@ -10310,7 +10316,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
                   style={inputStyle}
                 />
                 <button type="button" onClick={addRolyToQueue} className="kulto-btn text-xs font-semibold px-3 py-2 rounded-full" style={{ background: "var(--signal)", color: "var(--bone)" }}>
-                  Agregar a la cola
+                  Añadir a la cola
                 </button>
               </div>
               {rolyNotFound.length > 0 && (
@@ -10336,7 +10342,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
                 </div>
               )}
               {rolyQueue.length > 0 && (
-                <p className="text-xs mt-2" style={{ color: "var(--slate)" }}>Tocá uno para cargarlo abajo y subirle la foto.</p>
+                <p className="text-xs mt-2" style={{ color: "var(--slate)" }}>Toca uno para cargarlo abajo y subirle la foto.</p>
               )}
             </div>
 
@@ -10346,7 +10352,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
             </div>
             <div className="mb-2">
               <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-                Subí una foto para cada parte de la prenda en este color (adelante, atrás, mangas). Ninguna es obligatoria en particular, pero necesitás al menos una para que el color funcione en Personalizar.
+                Sube una foto para cada parte de la prenda en este color (adelante, atrás, mangas). Ninguna es obligatoria en particular, pero necesitas al menos una para que el color funcione en Personalizar.
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {ZONE_UPLOAD_DEFS.map((zdef) => {
@@ -10397,7 +10403,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
             )}
             <div className="flex flex-wrap items-center gap-2">
               <button onClick={addColor} disabled={autoGenerating} className="kulto-btn text-xs font-semibold rounded-xl px-3 py-2" style={{ background: "var(--sun)", color: "var(--ink)", opacity: autoGenerating ? 0.7 : 1 }}>
-                {autoGenerating ? "Generando…" : editingColorIdx !== null ? "Guardar color" : "Agregar color"}
+                {autoGenerating ? "Generando…" : editingColorIdx !== null ? "Guardar color" : "Añadir color"}
               </button>
               {editingColorIdx !== null && (
                 <button onClick={() => { setEditingColorIdx(null); setColorDraft({ name: "", hex: "#E8452C", images: [], frontImage: null, backImage: null, sleeveLeftImage: null, sleeveRightImage: null }); }} className="kulto-btn text-xs px-3 py-2" style={{ color: "var(--slate)" }}>
@@ -10433,7 +10439,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
               Permitir que el cliente suba su propio diseño en esta prenda
             </label>
             <p className="text-xs mb-3" style={{ color: "var(--slate)" }}>
-              Si no tildás esto ni cargás diseños abajo, el producto se vende tal cual está en la foto — no le va a aparecer al cliente el paso de "elegí tu diseño".
+              Si no marcas esto ni cargas diseños abajo, el producto se vende tal cual está en la foto — no le va a aparecer al cliente el paso de "elige tu diseño".
             </p>
             <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Diseños propios para sublimar (opcional)</p>
             <div className="flex flex-wrap gap-2 mb-2">
@@ -10458,7 +10464,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
                 <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files[0]; if (f) { const isPng = f.type === "image/png"; fileToBase64(f, (b64) => setDesignDraft((d) => ({ ...d, image: b64 })), 1000, isPng ? 1 : 0.85, isPng ? "image/png" : "image/jpeg"); } }} />
               </label>
               <button onClick={addDesign} className="kulto-btn text-xs font-semibold rounded-xl px-3 py-2" style={{ background: "var(--sun)", color: "var(--ink)" }}>
-                {editingDesignIdx !== null ? "Guardar diseño" : "Agregar diseño"}
+                {editingDesignIdx !== null ? "Guardar diseño" : "Añadir diseño"}
               </button>
               {editingDesignIdx !== null && (
                 <button onClick={() => { setEditingDesignIdx(null); setDesignDraft({ name: "", image: "" }); }} className="kulto-btn text-xs px-3 py-2" style={{ color: "var(--slate)" }}>
@@ -10510,7 +10516,7 @@ const TEMPLATE_ZONE_DEFS = [
 ];
 
 // Para quién es la prenda — algunos proveedores tienen el mismo modelo en
-// talles/cortes de hombre, mujer o niños, y otros (como las oversize, por
+// tallas/cortes de hombre, mujer o niños, y otros (como las oversize, por
 // sueltas) sirven para cualquiera. "unisex" es el valor por defecto, así las
 // prendas ya cargadas antes de este campo siguen apareciendo para todos.
 const AUDIENCE_LABELS = { unisex: "Unisex", hombre: "Hombre", mujer: "Mujer", kids: "Niños" };
@@ -10540,9 +10546,9 @@ const emptyTemplateDraft = {
 
 const emptyTemplateColorDraft = { name: "", hex: "#E8452C", frontImage: null, backImage: null, sleeveLeftImage: null, sleeveRightImage: null };
 
-// Formulario simplificado, solo para "Personalizar": una prenda acá es un
+// Formulario simplificado, solo para "Personalizar": una prenda aquí es un
 // tipo de prenda (ej: "Camisetas", "Sudaderas con capucha") con TODOS los
-// colores en los que la tenés — el cliente los ve juntos, estilo selección de
+// colores en los que la tienes — el cliente los ve juntos, estilo selección de
 // personaje, antes de subir su diseño. No lleva stock porque se hace bajo
 // pedido, y cada color solo pide sus 4 fotos con nombre de zona (Frontal /
 // Espalda / Manga izquierda / Manga derecha) — nada del formulario largo de
@@ -10557,13 +10563,13 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
   const [editingColorIdx, setEditingColorIdx] = useState(null);
   const [colorError, setColorError] = useState("");
   // Cola de colores de Roly cargados por número, esperando su foto — ver
-  // "Agregar por número de Roly" más abajo.
+  // "Añadir por número de Roly" más abajo.
   const [rolyInput, setRolyInput] = useState("");
   const [rolyQueue, setRolyQueue] = useState([]);
   const [rolyNotFound, setRolyNotFound] = useState([]);
 
   // "Foto base": una sola tanda de 4 fotos (idealmente de la prenda en blanco
-  // o un color bien clarito, con el fondo ya quitado) a partir de la cual se
+  // o un color bien claro, con el fondo ya quitado) a partir de la cual se
   // puede generar automáticamente la foto de CUALQUIER color — sin tener que
   // sacarle una foto propia a cada uno. Ver tintImageToColor() más arriba.
   const [baseImages, setBaseImages] = useState({ frontImage: null, backImage: null, sleeveLeftImage: null, sleeveRightImage: null });
@@ -10638,7 +10644,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
     // intente guardar y se encuentre con el problema recién ahí sin saber
     // por qué.
     if (fallbackCount > 0) {
-      setSaveError(`${fallbackCount} de ${queue.length} colores no se pudieron subir a Storage y quedaron más pesados de lo normal — revisá tu conexión. Si al guardar da error, probá generarlos de a tandas más chicas.`);
+      setSaveError(`${fallbackCount} de ${queue.length} colores no se pudieron subir a Storage y quedaron más pesados de lo normal — revisa tu conexión. Si al guardar da error, prueba generarlos por tandas más chicas.`);
     }
   };
 
@@ -10723,7 +10729,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
       setAutoGenerating(false);
       source = { ...colorDraft, ...zones };
     }
-    if (!colorHasAnyPhoto(source)) { setColorError("Subí al menos la foto frontal de este color, o cargá una foto base arriba para generarlo solo."); return; }
+    if (!colorHasAnyPhoto(source)) { setColorError("Sube al menos la foto frontal de este color, o carga una foto base arriba para generarlo solo."); return; }
     setColorError("");
     const finalColor = source.name.trim()
       ? source
@@ -10858,7 +10864,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
     // generado los colores, y se puede reintentar (por ejemplo, sacando
     // alguno de los colores más pesados) sin tener que cargar todo de nuevo.
     if (result && result.ok === false) {
-      setSaveError(result.error || "No se pudo guardar. Revisa tu conexión y probá de nuevo.");
+      setSaveError(result.error || "No se pudo guardar. Revisa tu conexión y prueba de nuevo.");
       return;
     }
     setDraft({ ...emptyTemplateDraft, category: categories[0] || "" });
@@ -10870,7 +10876,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
     <div className="rounded-2xl p-5 flex flex-col gap-4" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
       <h4 className="font-semibold" style={{ color: "var(--bone)" }}>{draft.id ? "Editar prenda para personalizar" : "Nueva prenda para personalizar"}</h4>
       <p className="text-xs" style={{ color: "var(--slate)" }}>
-        Esta es una prenda (ej: "Camisetas", "Sudaderas con capucha") con todos los colores en los que la tenés — el cliente los va a ver juntos para elegir, como elegir un personaje, y recién ahí sube su diseño. No lleva stock porque se hace bajo pedido.
+        Esta es una prenda (ej: "Camisetas", "Sudaderas con capucha") con todos los colores en los que la tienes — el cliente los va a ver juntos para elegir, como elegir un personaje, y recién ahí sube su diseño. No lleva stock porque se hace bajo pedido.
       </p>
 
       <div>
@@ -10889,7 +10895,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
       <div>
         <label className="text-xs mb-1 block" style={{ color: "var(--bone)" }}>Categoría</label>
         <select value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} className="w-full rounded-xl p-3 text-sm" style={inputStyle}>
-          <option value="">Elegí una...</option>
+          <option value="">Elige una...</option>
           {categories.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
         <div className="flex gap-2 mt-2">
@@ -10912,7 +10918,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           {subcategorySuggestions.map((s) => <option key={s} value={s} />)}
         </datalist>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Si esta categoría tiene varios estilos (ej: en "Sudaderas": con o sin capucha), agrupalos acá. Si la dejás vacía, la prenda aparece directo dentro de la categoría.
+          Si esta categoría tiene varios estilos (ej: en "Sudaderas": con o sin capucha), agrúpalos aquí. Si la dejas vacía, la prenda aparece directo dentro de la categoría.
         </p>
       </div>
 
@@ -10922,7 +10928,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           {AUDIENCE_OPTIONS.map((a) => <option key={a} value={a}>{AUDIENCE_LABELS[a]}</option>)}
         </select>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Elegí "Unisex" si el corte es suelto y le queda bien a cualquiera (ej: la mayoría de las oversize). Si el proveedor la vende puntualmente para hombre, mujer o niños, elegí esa opción — el cliente va a poder filtrar por esto al elegir el modelo.
+          Elige "Unisex" si el corte es suelto y le queda bien a cualquiera (ej: la mayoría de las oversize). Si el proveedor la vende puntualmente para hombre, mujer o niños, elige esa opción — el cliente va a poder filtrar por esto al elegir el modelo.
         </p>
       </div>
 
@@ -10967,7 +10973,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           style={inputStyle}
         />
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Dejalo vacío para usar la tarifa fija general (Ajustes → Personalizar). Completalo solo si esta prenda en particular tiene un precio distinto (ej: por su gramaje o tela).
+          Déjalo vacío para usar la tarifa fija general (Ajustes → Personalizar). Completalo solo si esta prenda en particular tiene un precio distinto (ej: por su gramaje o tela).
         </p>
       </div>
 
@@ -10983,7 +10989,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           style={inputStyle}
         />
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Cuántos puntos suma pedir esta prenda personalizada (por unidad). Dejalo vacío para usar el puntaje general de Ajustes → Fidelización.
+          Cuántos puntos suma pedir esta prenda personalizada (por unidad). Déjalo vacío para usar el puntaje general de Ajustes → Fidelización.
         </p>
       </div>
 
@@ -11031,11 +11037,11 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
               {draft.cardImage && <button onClick={() => setDraft({ ...draft, cardImage: null })} className="kulto-btn text-xs" style={{ color: "var(--signal)" }}>Quitar</button>}
             </div>
             <p className="text-xs" style={{ color: "var(--slate)" }}>
-              {draft.cardImage ? "Esta foto se ve en la tarjeta de este modelo." : "Automática: se usa la foto del color de portada. Subí una acá si querés otra distinta."} No cambia las fotos de los colores. Recordá guardar la prenda.
+              {draft.cardImage ? "Esta foto se ve en la tarjeta de este modelo." : "Automática: se usa la foto del color de portada. Sube una aquí si quieres otra distinta."} No cambia las fotos de los colores. Recuerda guardar la prenda.
             </p>
             <label className="flex items-center gap-2 text-xs mt-3 cursor-pointer" style={{ color: "var(--bone)" }}>
               <input type="checkbox" checked={!draft.hideCardName} onChange={(e) => setDraft({ ...draft, hideCardName: !e.target.checked })} />
-              Mostrar el nombre en la tarjeta (si lo desmarcás, se ve solo la prenda)
+              Mostrar el nombre en la tarjeta (si lo desmarcas, se ve solo la prenda)
             </label>
           </div>
         </div>
@@ -11043,7 +11049,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           <CropModal
             source={cardCropSource}
             frameW={300} frameH={345} outW={1000} outH={1150} maxZoom={4}
-            title="Encuadrá la foto como se va a ver en la tarjeta: arrastrala y usá el zoom"
+            title="Encuadrá la foto como se va a ver en la tarjeta: arrástrala y usa el zoom"
             onConfirm={async (b64) => { setCardCropSource(null); const url = (await uploadDataUrlToStorage(b64)) || b64; setDraft((d) => ({ ...d, cardImage: url })); }}
             onCancel={() => setCardCropSource(null)}
           />
@@ -11052,7 +11058,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
       <div>
         <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Colores ({draft.colors.length})</p>
         <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-          Agregá uno por cada color en el que tenés esta prenda — todos van a aparecer juntos para que el cliente elija. El primero (marcado "Portada") es la foto que se muestra en la tarjeta de esta prenda al elegir el modelo — tocá la estrella para cambiarlo.
+          Agregá uno por cada color en el que tienes esta prenda — todos van a aparecer juntos para que el cliente elija. El primero (marcado "Portada") es la foto que se muestra en la tarjeta de esta prenda al elegir el modelo — toca la estrella para cambiarlo.
         </p>
         {draft.colors.length > 0 && (
           <div className="flex flex-wrap gap-2 mb-3">
@@ -11084,7 +11090,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           <div>
             <p className="text-sm font-semibold mb-1" style={{ color: "var(--sun)" }}>Foto base (generar colores automáticamente)</p>
             <p className="text-xs" style={{ color: "var(--slate)" }}>
-              Subí acá UNA sola tanda de fotos de esta prenda — lo ideal es que sea blanca o de un color bien clarito. A partir de esto, el sistema puede generar solo la foto de cualquier otro color (sin tener que fotografiar cada uno), conservando los pliegues y las sombras de la tela. Funciona mejor si primero le quitás el fondo con el botón de abajo.
+              Sube aquí UNA sola tanda de fotos de esta prenda — lo ideal es que sea blanca o de un color bien claro. A partir de esto, el sistema puede generar solo la foto de cualquier otro color (sin tener que fotografiar cada uno), conservando los pliegues y las sombras de la tela. Funciona mejor si primero le quitas el fondo con el botón de abajo.
             </p>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -11144,7 +11150,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
 
         <div className="mb-3 rounded-xl p-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
           <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-            Agregar por número de Roly: escribí todos los números de esta prenda de una (ej: "01, 47, 56, 777") y quedan esperando acá para que les subas la foto uno por uno{hasBaseImages ? ", o generalas todas de una con el botón de abajo" : ""}.
+            Añadir por número de Roly: escribe todos los números de esta prenda de una (ej: "01, 47, 56, 777") y quedan esperando aquí para que les subas la foto uno por uno{hasBaseImages ? ", o generalas todas de una con el botón de abajo" : ""}.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <input
@@ -11156,7 +11162,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
               style={inputStyle}
             />
             <button type="button" onClick={addRolyToQueue} className="kulto-btn text-xs font-semibold px-3 py-2 rounded-full" style={{ background: "var(--signal)", color: "var(--bone)" }}>
-              Agregar a la cola
+              Añadir a la cola
             </button>
           </div>
           {rolyNotFound.length > 0 && (
@@ -11196,20 +11202,20 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
                   : `Generar fotos para los ${rolyQueue.length} colores de la cola, automáticamente`}
               </button>
               <p className="text-[11px]" style={{ color: "var(--slate)" }}>
-                Esto crea los {rolyQueue.length} colores de una, usando la foto base de arriba — no hace falta tocar ninguno a mano. Dejá esta pantalla abierta mientras termina.
+                Esto crea los {rolyQueue.length} colores de una, usando la foto base de arriba — no hace falta tocar ninguno a mano. Deja esta pantalla abierta mientras termina.
               </p>
             </div>
           )}
           {rolyQueue.length > 0 && (
             <p className="text-xs mt-2" style={{ color: "var(--slate)" }}>
-              {hasBaseImages ? "O tocá uno para cargarlo abajo y subirle una foto propia." : "Tocá uno para cargarlo abajo y subirle la foto."}
+              {hasBaseImages ? "O toca uno para cargarlo abajo y subirle una foto propia." : "Toca uno para cargarlo abajo y subirle la foto."}
             </p>
           )}
         </div>
 
         <div className="rounded-2xl p-3 flex flex-col gap-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
           <p className="text-xs font-semibold" style={{ color: "var(--bone)" }}>
-            {editingColorIdx !== null ? "Editando color" : "Agregar color"}
+            {editingColorIdx !== null ? "Editando color" : "Añadir color"}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <input placeholder="Nombre o número (opcional)" value={colorDraft.name} onChange={(e) => setColorDraft({ ...colorDraft, name: e.target.value })} className="rounded-xl p-2 text-sm w-36" style={inputStyle} />
@@ -11254,7 +11260,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           {colorError && <p className="text-xs" style={{ color: "var(--signal)" }}>{colorError}</p>}
           <div className="flex flex-wrap items-center gap-2">
             <button onClick={addColor} className="kulto-btn text-xs font-semibold rounded-xl px-3 py-2" style={{ background: "var(--sun)", color: "var(--ink)" }}>
-              {editingColorIdx !== null ? "Guardar color" : "Agregar color"}
+              {editingColorIdx !== null ? "Guardar color" : "Añadir color"}
             </button>
             {editingColorIdx !== null && (
               <button onClick={cancelColorEdit} className="kulto-btn text-xs px-3 py-2" style={{ color: "var(--slate)" }}>
@@ -11269,7 +11275,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
       </div>
 
       <div>
-        <label className="text-xs mb-2 block" style={{ color: "var(--bone)" }}>Talles (opcional)</label>
+        <label className="text-xs mb-2 block" style={{ color: "var(--bone)" }}>Tallas (opcional)</label>
         <div className="flex flex-wrap gap-2 mb-2">
           {SIZE_PRESETS.map((s) => (
             <button key={s} onClick={() => toggleSize(s)} className="kulto-btn text-xs font-semibold rounded-full px-3 py-1.5" style={{ background: draft.sizes.includes(s) ? "var(--sun)" : "var(--ink-3)", color: draft.sizes.includes(s) ? "var(--ink)" : "var(--bone)" }}>
@@ -11283,7 +11289,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           ))}
         </div>
         <div className="flex gap-2">
-          <input value={customSize} onChange={(e) => setCustomSize(e.target.value)} placeholder="Otro talle" className="flex-1 rounded-xl p-2 text-xs" style={inputStyle} />
+          <input value={customSize} onChange={(e) => setCustomSize(e.target.value)} placeholder="Otra talla" className="flex-1 rounded-xl p-2 text-xs" style={inputStyle} />
           <button onClick={addCustomSize} className="kulto-btn text-xs font-semibold rounded-xl px-3" style={{ background: "var(--ink-3)", color: "var(--bone)" }}>Añadir</button>
         </div>
         <WomanSizesPicker sizes={draft.sizes} onChange={(next) => setDraft((d) => ({ ...d, sizes: next }))} inputStyle={inputStyle} colors={draft.colors || []} womanColors={draft.womanColors || []} onChangeWomanColors={(kc) => setDraft((d) => ({ ...d, womanColors: kc }))} />
@@ -11292,9 +11298,9 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
 
       {draft.sizes.length > 0 && (
         <div>
-          <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Guía de talles (opcional)</p>
+          <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Guía de tallas (opcional)</p>
           <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-            El cliente la ve al elegir el talle en "Personalizar" — cargarla ayuda a evitar devoluciones o quejas por el talle equivocado. Dejalo vacío si no querés mostrar guía en esta prenda.
+            El cliente la ve al elegir el talla en "Personalizar" — cargarla ayuda a evitar devoluciones o quejas por el talla equivocado. Déjalo vacío si no quieres mostrar guía en esta prenda.
           </p>
           {draft.sizes.map((s) => {
             const row = draft.sizeGuide?.find((g) => g.size === s);
@@ -11320,11 +11326,11 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           })}
           <div className="mt-3">
             <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-              ¿Preferís mostrar una foto con las medidas (por ejemplo, la tabla de talles del fabricante) en vez de escribirlas a mano? Subila acá — se muestra junto con (o en lugar de) la tabla de arriba.
+              ¿Preferís mostrar una foto con las medidas (por ejemplo, la tabla de tallas del fabricante) en vez de escribirlas a mano? Súbela aquí — se muestra junto con (o en lugar de) la tabla de arriba.
             </p>
             <div className="flex items-center gap-3">
               {draft.sizeGuideImage && (
-                <img src={draft.sizeGuideImage} alt="Guía de talles" className="w-20 h-20 object-cover rounded-xl" style={{ border: "1px solid var(--line)" }} />
+                <img src={draft.sizeGuideImage} alt="Guía de tallas" className="w-20 h-20 object-cover rounded-xl" style={{ border: "1px solid var(--line)" }} />
               )}
               <label className="kulto-btn text-xs font-semibold rounded-xl px-3 py-2 cursor-pointer" style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}>
                 {draft.sizeGuideImage ? "Cambiar imagen" : "Subir imagen"}
@@ -11470,7 +11476,7 @@ function AdminPhotoInbox({ inbox, draftProducts, categories, groups = [], onAddF
       <div className="flex items-center justify-between gap-3">
         <div>
           <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Subida masiva de fotos</h4>
-          <p className="text-xs" style={{ color: "var(--slate)" }}>Subí todos tus mockups de una vez. Después elegís, foto por foto (o varias juntas), a qué producto van.</p>
+          <p className="text-xs" style={{ color: "var(--slate)" }}>Sube todos tus mockups de una vez. Después eliges, foto por foto (o varias juntas), a qué producto van.</p>
         </div>
         <label className="kulto-btn shrink-0 text-xs font-semibold rounded-xl px-3 py-2 flex items-center gap-1" style={{ background: "var(--signal)", color: "var(--bone)" }}>
           <Upload size={14} /> Subir fotos
@@ -11504,7 +11510,7 @@ function AdminPhotoInbox({ inbox, draftProducts, categories, groups = [], onAddF
             </div>
           </div>
           <p className="text-[11px]" style={{ color: "var(--slate)" }}>
-            Tip: arrastrá el mouse sobre las fotos para marcar varias de una, o mantené Shift al hacer click para marcar todo un rango.
+            Tip: arrastra el mouse sobre las fotos para marcar varias de una, o mantené Shift al hacer click para marcar todo un rango.
           </p>
           <div className="flex flex-wrap gap-2 select-none" onMouseDown={onGridMouseDown}>
             {inbox.map((item, idx) => (
@@ -11555,7 +11561,7 @@ function AdminPhotoInbox({ inbox, draftProducts, categories, groups = [], onAddF
                     className="kulto-btn flex-1 text-xs font-semibold rounded-xl py-2.5"
                     style={{ background: "var(--ink-2)", color: "var(--bone)", opacity: draftProducts.length ? 1 : 0.5 }}
                   >
-                    Agregar a producto existente
+                    Añadir a producto existente
                   </button>
                   <button
                     onClick={() => {
@@ -11598,12 +11604,12 @@ function AdminPhotoInbox({ inbox, draftProducts, categories, groups = [], onAddF
               {mode === "existing" && (
                 <div className="flex flex-col gap-2">
                   <select value={existingId} onChange={(e) => setExistingId(e.target.value)} className="rounded-lg p-2.5 text-sm" style={inputStyle}>
-                    <option value="">Elegí el producto</option>
+                    <option value="">Elige el producto</option>
                     {draftProducts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                   </select>
                   <div className="flex gap-2">
                     <button disabled={busy} onClick={confirmExisting} className="kulto-btn flex-1 text-xs font-semibold rounded-xl py-2.5" style={{ background: "var(--signal)", color: "var(--bone)" }}>
-                      Agregar {selected.length} foto{selected.length === 1 ? "" : "s"}
+                      Añadir {selected.length} foto{selected.length === 1 ? "" : "s"}
                     </button>
                     <button onClick={reset} className="kulto-btn text-xs px-3" style={{ color: "var(--slate)" }}>Cancelar</button>
                   </div>
@@ -11619,7 +11625,7 @@ function AdminPhotoInbox({ inbox, draftProducts, categories, groups = [], onAddF
 
 // Carga rápida para cuando hay muchos diseños distintos para subir (ej: más
 // de 1000) y cada foto es un producto propio, no varias fotos de la misma
-// prenda — a diferencia de "Subida masiva de fotos" de arriba, acá NO hace
+// prenda — a diferencia de "Subida masiva de fotos" de arriba, aquí NO hace
 // falta escribir un nombre por cada uno: se elige una categoría y un precio
 // una sola vez para toda la tanda, se suben todas las fotos juntas (o una
 // carpeta entera), y cada una se convierte en un producto propio con nombre
@@ -11638,7 +11644,7 @@ function AdminBulkProductUpload({ categories, groups = [], allProducts = [], onS
   const [baseName, setBaseName] = useState("");
   // Cómo se nombra cada producto creado: "auto" = nombre base/subcategoría/
   // grupo/categoría + número (como siempre); "filename" = el nombre del
-  // archivo tal cual está en la computadora del admin, sin la extensión.
+  // archivo tal cual está en la ordenador del admin, sin la extensión.
   const [namingMode, setNamingMode] = useState("auto");
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("0");
@@ -11661,7 +11667,7 @@ function AdminBulkProductUpload({ categories, groups = [], allProducts = [], onS
     setTotal(files.length);
     const name = baseName.trim() || subcategory.trim() || group || category;
     // Cada producto de esta tanda necesita su propio código (sku) — vamos
-    // sumando los que ya creamos acá mismo a la lista de "usados", porque
+    // sumando los que ya creamos aquí mismo a la lista de "usados", porque
     // todos comparten el mismo nombre base (ej: "Camisetas_01", "_02"...).
     let knownProducts = allProducts;
     let n = 0;
@@ -11730,7 +11736,7 @@ function AdminBulkProductUpload({ categories, groups = [], allProducts = [], onS
       <div>
         <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Carga rápida de muchos diseños</h4>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Para cuando tenés un montón de diseños distintos (cada foto es una prenda propia, no varias fotos de la misma). Elegí la categoría y el precio una sola vez, subí todas las fotos juntas (o una carpeta entera) y cada una se crea sola como un producto — sin que tengas que escribirle un nombre a cada una.
+          Para cuando tienes un montón de diseños distintos (cada foto es una prenda propia, no varias fotos de la misma). Elige la categoría y el precio una sola vez, sube todas las fotos juntas (o una carpeta entera) y cada una se crea sola como un producto — sin que tengas que escribirle un nombre a cada una.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -11741,7 +11747,7 @@ function AdminBulkProductUpload({ categories, groups = [], allProducts = [], onS
           </select>
         )}
         <select value={category} onChange={(e) => setCategory(e.target.value)} className="rounded-xl p-2.5 text-sm flex-1 min-w-[140px]" style={inputStyle}>
-          <option value="">Elegí la prenda (categoría)…</option>
+          <option value="">Elige la prenda (categoría)…</option>
           {categories.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
         <input
@@ -11765,11 +11771,11 @@ function AdminBulkProductUpload({ categories, groups = [], allProducts = [], onS
           </label>
           <label className="flex items-center gap-2">
             <input type="radio" name="bulkNamingMode" checked={namingMode === "filename"} onChange={() => setNamingMode("filename")} />
-            El nombre del archivo, tal como está en tu computadora
+            El nombre del archivo, tal como está en tu ordenador
           </label>
         </div>
         <input
-          placeholder="Nombre base (opcional — si lo dejás vacío usa la subcategoría, el grupo o la categoría)"
+          placeholder="Nombre base (opcional — si lo dejas vacío usa la subcategoría, el grupo o la categoría)"
           value={baseName}
           onChange={(e) => setBaseName(e.target.value)}
           disabled={namingMode === "filename"}
@@ -11781,7 +11787,7 @@ function AdminBulkProductUpload({ categories, groups = [], allProducts = [], onS
         <input placeholder="Precio (para todas)" type="number" value={price} onChange={(e) => setPrice(e.target.value)} className="rounded-xl p-2.5 text-sm flex-1 min-w-[140px]" style={inputStyle} />
         <input placeholder="Stock (para todas, opcional)" type="number" value={stock} onChange={(e) => setStock(e.target.value)} className="rounded-xl p-2.5 text-sm flex-1 min-w-[140px]" style={inputStyle} />
       </div>
-      {!ready && <p className="text-xs" style={{ color: "var(--signal)" }}>Elegí categoría y precio antes de subir las fotos.</p>}
+      {!ready && <p className="text-xs" style={{ color: "var(--signal)" }}>Elige categoría y precio antes de subir las fotos.</p>}
       <div className="flex flex-wrap items-center gap-2">
         <label className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full cursor-pointer flex items-center gap-2 shrink-0" style={{ background: !ready || uploading ? "var(--ink-3)" : "var(--signal)", color: "var(--bone)", opacity: !ready ? 0.6 : 1 }}>
           {uploading ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} {uploading ? `Subiendo… (${done}/${total})` : "Subir fotos"}
@@ -12009,7 +12015,7 @@ function AdminCustomers({ customers, onAdjustPoints, loyaltyThreshold, isOwner, 
   };
 
   const deleteCustomer = (c) => {
-    if (window.confirm(`¿Estás seguro que querés eliminar la cuenta de "${c.name || c.email}"? Esta acción no se puede deshacer.`)) {
+    if (window.confirm(`¿Estás seguro que quieres eliminar la cuenta de "${c.name || c.email}"? Esta acción no se puede deshacer.`)) {
       onDeleteCustomer(c.email);
     }
   };
@@ -12018,8 +12024,8 @@ function AdminCustomers({ customers, onAdjustPoints, loyaltyThreshold, isOwner, 
     <div>
       <p className="text-sm font-semibold mb-1" style={{ color: "var(--bone)" }}>Clientes registrados ({customers.length})</p>
       <p className="text-xs mb-4" style={{ color: "var(--slate)" }}>
-        Acá ves a quién le queda descuento de bienvenida sin usar y cuántos puntos tiene cada uno. Podés ajustar los puntos a mano — por ejemplo, al entregar la recompensa cuando alguien llega al umbral{loyaltyThreshold ? ` (cada ${loyaltyThreshold} puntos)` : ""}.
-        {isOwner && " También podés convertir una cuenta en \"admin con permisos limitados\", eligiendo exactamente a qué secciones del panel puede entrar."}
+        Aquí ves a quién le queda descuento de bienvenida sin usar y cuántos puntos tiene cada uno. Puedes ajustar los puntos a mano — por ejemplo, al entregar la recompensa cuando alguien llega al umbral{loyaltyThreshold ? ` (cada ${loyaltyThreshold} puntos)` : ""}.
+        {isOwner && " También puedes convertir una cuenta en \"admin con permisos limitados\", eligiendo exactamente a qué secciones del panel puede entrar."}
       </p>
 
       <div className="rounded-2xl p-4 mb-4 flex flex-col gap-3" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
@@ -12270,7 +12276,7 @@ function AdminOrders({ orders, settings, onSetPaymentStatus, onSetLocalStatus, o
             </>
           ) : (
             <>
-              <span className="text-xs" style={{ color: "var(--bone)" }}>Para confirmar esta eliminación irreversible, escribí BORRAR {selectedInView.length}:</span>
+              <span className="text-xs" style={{ color: "var(--bone)" }}>Para confirmar esta eliminación irreversible, escribe BORRAR {selectedInView.length}:</span>
               <input
                 type="text"
                 autoComplete="off"
@@ -12403,7 +12409,7 @@ function AdminOrders({ orders, settings, onSetPaymentStatus, onSetLocalStatus, o
                 )}
                 {isLocalOrder(o, settings) && (
                   <div className="mt-1 rounded-xl p-3 flex flex-col gap-1" style={{ background: "var(--ink-3)", border: "1px solid var(--line)" }}>
-                    <p className="text-xs font-semibold" style={{ color: "var(--bone)" }}>Entrega personal — tocá una etapa para confirmarla (el cliente la ve al instante en "Mi pedido")</p>
+                    <p className="text-xs font-semibold" style={{ color: "var(--bone)" }}>Entrega personal — toca una etapa para confirmarla (el cliente la ve al instante en "Mi pedido")</p>
                     <LocalOrderProgress order={o} onSelect={(key) => onSetLocalStatus(o, key)} />
                   </div>
                 )}
@@ -12582,7 +12588,7 @@ function AdminSalesPanel({ products, orders, settings, onSaveSettings }) {
           <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>"En tendencia" automático</p>
         </div>
         <p className="text-xs mb-3" style={{ color: "var(--slate)" }}>
-          Combina ventas (lo que más pesa) y vistas de cada prenda para armar la sección "Tendencia" del inicio, sin que tengas que estar tildando manualmente — se suma a lo que ya marcás a mano en cada producto, nunca lo reemplaza.
+          Combina ventas (lo que más pesa) y vistas de cada prenda para armar la sección "Tendencia" del inicio, sin que tengas que estar marcando manualmente — se suma a lo que ya marcas a mano en cada producto, nunca lo reemplaza.
         </p>
         <div className="flex flex-wrap items-center gap-3 mb-2">
           <label className="kulto-btn flex items-center gap-2 text-sm" style={{ color: "var(--bone)" }}>
@@ -12610,7 +12616,7 @@ function AdminSalesPanel({ products, orders, settings, onSaveSettings }) {
           <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>"Más vendidos" automático</p>
         </div>
         <p className="text-xs mb-3" style={{ color: "var(--slate)" }}>
-          Arma solo la sección "Más vendido" del inicio con las prendas que más se vendieron (cuenta solo ventas reales, no vistas) — se suma a lo que ya marcás a mano en cada producto, nunca lo reemplaza. Un mismo diseño en varias prendas cuenta junto.
+          Arma solo la sección "Más vendido" del inicio con las prendas que más se vendieron (cuenta solo ventas reales, no vistas) — se suma a lo que ya marcas a mano en cada producto, nunca lo reemplaza. Un mismo diseño en varias prendas cuenta junto.
         </p>
         <div className="flex flex-wrap items-center gap-3 mb-2">
           <label className="kulto-btn flex items-center gap-2 text-sm" style={{ color: "var(--bone)" }}>
@@ -12756,7 +12762,7 @@ async function readZipEntries(file) {
         if (method === 8 && typeof DecompressionStream !== "undefined") {
           return new Response(raw.stream().pipeThrough(new DecompressionStream("deflate-raw"))).blob();
         }
-        throw new Error("El zip está comprimido de una forma que no puedo leer. Usá el archivo tal cual lo descargaste.");
+        throw new Error("El zip está comprimido de una forma que no puedo leer. Usa el archivo tal cual lo descargaste.");
       },
     });
     q += 46 + nlen + xlen + clen;
@@ -12875,7 +12881,7 @@ function AdminBackupPanel() {
         msg: `Listo: se descargó "kulto-copia-${day}.zip" (${mb} MB) con ${rows.length} datos y ${entries.length} fotos.` + (failed.length ? ` Atención: ${failed.length} foto(s) no se pudieron bajar (${failed.slice(0, 3).join(", ")}${failed.length > 3 ? "…" : ""}). Repetí la copia para reintentar.` : " Guardalo en un lugar seguro (Google Drive, disco externo)."),
       });
     } catch (e) {
-      setResult({ ok: false, msg: "No se pudo completar la copia: " + (e?.message || "error desconocido") + ". Podés volver a intentarlo." });
+      setResult({ ok: false, msg: "No se pudo completar la copia: " + (e?.message || "error desconocido") + ". Puedes volver a intentarlo." });
     } finally {
       setBusy(false); setStatus("");
     }
@@ -12934,7 +12940,7 @@ function AdminBackupPanel() {
       });
       setResult({
         ok: !photoFail.length && !rowFail.length,
-        msg: `Restaurado: ${doneRows} de ${prepared.length} datos y ${photos.length - photoFail.length} de ${photos.length} fotos.` + (rowFail.length || photoFail.length ? ` No se pudieron restaurar ${rowFail.length} dato(s) y ${photoFail.length} foto(s) — repetí la restauración.` : " Recargá la web (Ctrl+F5) para verlo. Después tocá \"Optimizar fotos ahora\" para volver a crear las miniaturas."),
+        msg: `Restaurado: ${doneRows} de ${prepared.length} datos y ${photos.length - photoFail.length} de ${photos.length} fotos.` + (rowFail.length || photoFail.length ? ` No se pudieron restaurar ${rowFail.length} dato(s) y ${photoFail.length} foto(s) — repite la restauración.` : " Recargá la web (Ctrl+F5) para verlo. Después toca \"Optimizar fotos ahora\" para volver a crear las miniaturas."),
       });
     } catch (e) {
       setResult({ ok: false, msg: "No se pudo restaurar: " + (e?.message || "error desconocido") });
@@ -12951,7 +12957,7 @@ function AdminBackupPanel() {
         <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>Copia de seguridad de toda la web</p>
       </div>
       <p className="text-xs" style={{ color: "var(--slate)" }}>
-        Descarga un solo archivo (.zip) con todo lo que tenés cargado, tal cual está ahora: productos, grupos, carpetas, colores, categorías, diseños, pedidos, clientes, reseñas, ajustes y todas las fotos. Si algún día se borra algo, lo restaurás desde ese mismo archivo. Hacela cada tanto (por ejemplo, una vez por semana o después de subir mucho contenido) y guardá el archivo fuera de la web: en Google Drive o un disco. Dejá esta pantalla abierta hasta que termine. Ojo: el archivo incluye datos de tus clientes, no lo compartas.
+        Descarga un solo archivo (.zip) con todo lo que tienes cargado, tal cual está ahora: productos, grupos, carpetas, colores, categorías, diseños, pedidos, clientes, reseñas, ajustes y todas las fotos. Si algún día se borra algo, lo restaurás desde ese mismo archivo. Hacela cada tanto (por ejemplo, una vez por semana o después de subir mucho contenido) y guarda el archivo fuera de la web: en Google Drive o un disco. Deja esta pantalla abierta hasta que termine. Ojo: el archivo incluye datos de tus clientes, no lo compartas.
       </p>
       <div className="flex flex-wrap gap-2">
         <button
@@ -13045,7 +13051,7 @@ function AdminImageOptimizer() {
       await Promise.all([worker(), worker(), worker(), worker()]);
       setResult({ ok: true, msg: `Listo: ${created} miniaturas nuevas, ${already} ya existían${failed ? `, ${failed} no se pudieron crear` : ""}. Recargá la web (Ctrl+F5) para ver la diferencia.` });
     } catch (e) {
-      setResult({ ok: false, msg: "Algo falló: " + (e?.message || "error desconocido") + ". Podés volver a tocar el botón, retoma donde quedó." });
+      setResult({ ok: false, msg: "Algo falló: " + (e?.message || "error desconocido") + ". Puedes volver a tocar el botón, retoma donde quedó." });
     } finally {
       setRunning(false);
       setStatus("");
@@ -13059,7 +13065,7 @@ function AdminImageOptimizer() {
         <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>Velocidad de la web — optimizar fotos</p>
       </div>
       <p className="text-xs" style={{ color: "var(--slate)" }}>
-        Las tarjetas del catálogo pasan a cargar una miniatura liviana (los PNG con fondo transparente conservan su transparencia) y la foto original completa solo se descarga al abrir el producto. Las fotos que subas de ahora en más ya generan su miniatura solas. Este botón hace lo mismo con las fotos que ya tenés cargadas. No borra ni cambia ninguna foto original. Puede tardar unos minutos: dejá esta pantalla abierta hasta que termine. Se puede repetir sin problema.
+        Las tarjetas del catálogo pasan a cargar una miniatura ligera (los PNG con fondo transparente conservan su transparencia) y la foto original completa solo se descarga al abrir el producto. Las fotos que subas de ahora en más ya generan su miniatura solas. Este botón hace lo mismo con las fotos que ya tienes cargadas. No borra ni cambia ninguna foto original. Puede tardar unos minutos: deja esta pantalla abierta hasta que termine. Se puede repetir sin problema.
       </p>
       <button
         type="button"
@@ -13089,7 +13095,7 @@ function AdminImageOptimizer() {
 // no lo permite, por seguridad, ni siquiera para el dueño de la cuenta) —
 // pero Looker Studio (otra herramienta gratis de Google, que lee los mismos
 // datos de Analytics) sí permite insertar un reporte así, con gráficos
-// reales que se actualizan solos. Acá el admin pega el link de ESE reporte
+// reales que se actualizan solos. Aquí el admin pega el link de ESE reporte
 // una sola vez y después lo ve directo en esta pestaña, sin entrar a Google.
 function AdminAnalyticsPanel({ settings, onSaveSettings }) {
   const [urlDraft, setUrlDraft] = useState(settings?.analyticsEmbedUrl || "");
@@ -13133,14 +13139,14 @@ function AdminAnalyticsPanel({ settings, onSaveSettings }) {
         <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>Estadísticas (Google Analytics / Looker Studio)</p>
       </div>
       <p className="text-xs" style={{ color: "var(--slate)" }}>
-        Google no deja mostrar Analytics directamente dentro de otra página. La forma de tener tus estadísticas acá, sin entrar a Google cada vez, es crear un reporte gratis en Looker Studio (conectado a tu misma cuenta de Analytics) y pegar acá el link para "insertar" ese reporte:
+        Google no deja mostrar Analytics directamente dentro de otra página. La forma de tener tus estadísticas aquí, sin entrar a Google cada vez, es crear un reporte gratis en Looker Studio (conectado a tu misma cuenta de Analytics) y pegar aquí el link para "insertar" ese reporte:
       </p>
       <ol className="text-xs flex flex-col gap-1.5 list-decimal pl-4" style={{ color: "var(--slate)" }}>
-        <li>Entrá a <span style={{ color: "var(--bone)" }}>lookerstudio.google.com</span> con el mismo Gmail de Analytics y creá un "Informe en blanco".</li>
-        <li>Como fuente de datos, elegí el conector "Google Analytics" y seleccioná tu propiedad de Kulto.</li>
-        <li>Agregá los gráficos que quieras ver (Looker Studio trae plantillas ya armadas con un clic, si no querés armarlo a mano).</li>
+        <li>Entrá a <span style={{ color: "var(--bone)" }}>lookerstudio.google.com</span> con el mismo Gmail de Analytics y crea un "Informe en blanco".</li>
+        <li>Como fuente de datos, elige el conector "Google Analytics" y selecciona tu propiedad de Kulto.</li>
+        <li>Agregá los gráficos que quieras ver (Looker Studio trae plantillas ya armadas con un clic, si no quieres armarlo a mano).</li>
         <li>Arriba a la derecha, "Compartir" → "Insertar informe" → activalo y copiá el link que te da (empieza con lookerstudio.google.com/embed/...).</li>
-        <li>Pegá ese link acá abajo y guardá.</li>
+        <li>Pegá ese link aquí abajo y guarda.</li>
       </ol>
       <input
         placeholder="https://lookerstudio.google.com/embed/reporting/..."
@@ -13220,7 +13226,7 @@ function AdminFabricPanel({ products, settings, onSave, categories = [] }) {
       {open && (
         <div className="mt-4 flex flex-col gap-3">
           <p className="text-xs" style={{ color: "var(--slate)" }}>
-            Una tela por categoría: todos los productos de esa categoría la usan (incluidos sus estilos y carpetas, como Beagle u Oversize dentro de Camisetas). Un mismo diseño vendido en otra prenda es otro producto con su propia categoría, así que toma la tela de esa prenda. Si un producto necesita una tela distinta, la escribís en el producto mismo y esa gana.
+            Una tela por categoría: todos los productos de esa categoría la usan (incluidos sus estilos y carpetas, como Beagle u Oversize dentro de Camisetas). Un mismo diseño vendido en otra prenda es otro producto con su propia categoría, así que toma la tela de esa prenda. Si un producto necesita una tela distinta, la escribes en el producto mismo y esa gana.
           </p>
           {rows.map((r) => {
             const value = drafts[r.key] !== undefined ? drafts[r.key] : (map[r.key] || "");
@@ -13242,8 +13248,8 @@ function AdminFabricPanel({ products, settings, onSave, categories = [] }) {
                 />
                 {!r.sub && (
                   <div className="flex gap-2 mt-2 pl-5">
-                    <input value={newType[r.cat] || ""} onChange={(e) => setNewType((x) => ({ ...x, [r.cat]: e.target.value }))} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addType(r.cat); } }} placeholder={`+ Agregar tipo de ${r.cat.toLowerCase()} (ej: Joana)`} className="flex-1 rounded-xl p-2 text-xs" style={inputStyle} />
-                    <button type="button" onClick={() => addType(r.cat)} className="kulto-btn text-xs font-semibold rounded-xl px-3" style={{ background: "var(--sun)", color: "var(--ink)" }}>Agregar</button>
+                    <input value={newType[r.cat] || ""} onChange={(e) => setNewType((x) => ({ ...x, [r.cat]: e.target.value }))} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addType(r.cat); } }} placeholder={`+ Añadir tipo de ${r.cat.toLowerCase()} (ej: Joana)`} className="flex-1 rounded-xl p-2 text-xs" style={inputStyle} />
+                    <button type="button" onClick={() => addType(r.cat)} className="kulto-btn text-xs font-semibold rounded-xl px-3" style={{ background: "var(--sun)", color: "var(--ink)" }}>Añadir</button>
                   </div>
                 )}
               </div>
@@ -13359,7 +13365,7 @@ function AdminCostsPanel({ templates = [], settings }) {
             <input type="checkbox" checked={state.sellWithVat} onChange={(e) => persist({ ...state, sellWithVat: e.target.checked })} />
             Mis precios de venta ya incluyen IVA
           </label>
-          <label className="flex items-center gap-2 cursor-pointer" title="Si podés descontar el IVA que pagás en tus compras, el costo real es sin IVA.">
+          <label className="flex items-center gap-2 cursor-pointer" title="Si puedes descontar el IVA que pagás en tus compras, el costo real es sin IVA.">
             <input type="checkbox" checked={state.deduct} onChange={(e) => persist({ ...state, deduct: e.target.checked })} />
             Por defecto, descuento el IVA de mis compras (se puede cambiar en cada fila)
           </label>
@@ -13378,20 +13384,20 @@ function AdminCostsPanel({ templates = [], settings }) {
 
       <div className="flex flex-wrap items-center gap-2">
         <button onClick={addItem} className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full flex items-center gap-2" style={{ background: "var(--signal)", color: "var(--bone)" }}>
-          <Plus size={16} /> Agregar producto
+          <Plus size={16} /> Añadir producto
         </button>
         <input placeholder="Buscar en mi lista…" value={query} onChange={(e) => setQuery(e.target.value)} className="rounded-xl p-2.5 text-sm flex-1 min-w-[160px]" style={inputStyle} />
       </div>
 
       <datalist id="kulto-costs-names">{tplOptions.map((o) => <option key={o.label} value={o.label}>{o.price != null ? `${eur(o.price)} en tu tienda` : ""}</option>)}</datalist>
-      {state.items.length === 0 && <p className="text-sm text-center py-8" style={{ color: "var(--slate)" }}>Todavía no anotaste nada. Tocá "Agregar producto".</p>}
+      {state.items.length === 0 && <p className="text-sm text-center py-8" style={{ color: "var(--slate)" }}>Todavía no anotaste nada. Toca "Añadir producto".</p>}
       {shown.map((it) => {
         const c = calc(it);
         const good = c.profit >= 0;
         return (
           <div key={it.id} className="rounded-2xl p-4 flex flex-col gap-3" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
             <div className="flex items-center gap-2">
-              <input list="kulto-costs-names" placeholder="Producto (elegí una prenda de Personalizar o escribí la tuya)" value={it.name} onChange={(e) => pickName(it.id, e.target.value)} className="rounded-xl p-2.5 text-sm flex-1 min-w-0" style={inputStyle} />
+              <input list="kulto-costs-names" placeholder="Producto (elige una prenda de Personalizar o escribe la tuya)" value={it.name} onChange={(e) => pickName(it.id, e.target.value)} className="rounded-xl p-2.5 text-sm flex-1 min-w-0" style={inputStyle} />
               <button onClick={() => removeItem(it.id)} className="kulto-btn p-2 rounded-full shrink-0" style={{ color: "var(--signal)" }} aria-label="Borrar fila"><Trash2 size={16} /></button>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -13505,7 +13511,7 @@ function AdminRestockPanel({ products, onQuickRestock, settings, onSaveSettings 
         <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>Prendas que conviene comprar o encargar</p>
       </div>
       <p className="text-xs -mt-2" style={{ color: "var(--slate)" }}>
-        Como trabajás bajo pedido, acá ves qué prendas están sin stock o con poco, y cuántos clientes están esperando que vuelvan — para saber qué encargarle al proveedor antes de que te lo pidan.
+        Como trabajás bajo pedido, aquí ves qué prendas están sin stock o con poco, y cuántos clientes están esperando que vuelvan — para saber qué encargarle al proveedor antes de que te lo pidan.
       </p>
 
       <div className="flex items-center gap-2 rounded-xl p-3" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
@@ -13570,7 +13576,7 @@ function AdminRestockPanel({ products, onQuickRestock, settings, onSaveSettings 
             );
           })}
           <p className="text-xs" style={{ color: "var(--slate)" }}>
-            Sumar stock acá lo hace directo, sin pasar por "Publicar cambios" — si el stock pasa de 0 para arriba, se les avisa por mail automáticamente a los clientes que pidieron que les notifiquen.
+            Sumar stock aquí lo hace directo, sin pasar por "Publicar cambios" — si el stock pasa de 0 para arriba, se les avisa por mail automáticamente a los clientes que pidieron que les notifiquen.
           </p>
         </div>
       )}
@@ -13607,7 +13613,7 @@ function AdminHomeCategoryCovers({ settings, products, onSave }) {
   const [mediaBusy,setMediaBusy] = useState(false);
   const uploadPreview = async (file,target) => {
     if(!file)return;
-    if(!["image/jpeg","image/png","image/webp"].includes(file.type)){setMessage("Elegí JPG, PNG o WebP.");return;}
+    if(!["image/jpeg","image/png","image/webp"].includes(file.type)){setMessage("Elige JPG, PNG o WebP.");return;}
     setMediaBusy(true);setMessage("");
     try{
       const data=await new Promise(resolve=>fileToBase64(file,resolve,1900,.9,"image/jpeg"));
@@ -13647,7 +13653,7 @@ function AdminHomeCategoryCovers({ settings, products, onSave }) {
   };
   const upload = async (id, file) => {
     if (!file) return;
-    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) { setMessage("Subí una imagen JPG, PNG o WebP."); return; }
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) { setMessage("Sube una imagen JPG, PNG o WebP."); return; }
     setBusy(id); setMessage("");
     try {
       const b64 = await new Promise(resolve => fileToBase64(file, resolve, 1400, 0.86, "image/jpeg"));
@@ -13672,7 +13678,7 @@ function AdminHomeCategoryCovers({ settings, products, onSave }) {
     <section className="space-y-5">
       <div>
         <h2 className="kulto-display text-2xl" style={{color:"var(--bone)"}}>Diseño del Inicio</h2>
-        <p className="text-sm mt-2" style={{color:"var(--slate)"}}>Elegí una imagen independiente para cada recuadro de «Explora KULTO». No hace falta cambiar las fotos de tus productos y las categorías originales se conservan.</p>
+        <p className="text-sm mt-2" style={{color:"var(--slate)"}}>Elige una imagen independiente para cada recuadro de «Explora KULTO». No hace falta cambiar las fotos de tus productos y las categorías originales se conservan.</p>
       </div>
       <div className="rounded-2xl p-5 space-y-3" style={{background:"var(--ink-2)",border:"1px solid var(--line)"}}>
         <h3 className="font-semibold">Imagen principal — vista previa antes de guardar</h3>
@@ -13686,7 +13692,7 @@ function AdminHomeCategoryCovers({ settings, products, onSave }) {
         <h3 className="font-semibold mt-5">Fondo de «Tu idea. Tu prenda.»</h3>
         <p className="text-xs" style={{color:"var(--slate)"}}>Sin imagen se mantiene exactamente el fondo oscuro actual.</p>
         <label className="block cursor-pointer p-3 text-center rounded-xl text-sm" style={{border:"1px dashed var(--line)"}}>Elegir imagen de fondo<input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp" disabled={mediaBusy} onChange={e=>{uploadPreview(e.target.files?.[0],"custom");e.target.value="";}}/></label>
-        <div className="rounded-xl p-7" style={{background:customDraft?`linear-gradient(90deg,rgba(12,12,14,.83),rgba(12,12,14,.6)),url("${customDraft}") center/cover`:"#252525",color:"white"}}><small>HECHO A TU MANERA</small><h3 className="text-2xl font-black">TU IDEA. TU PRENDA.</h3><p className="text-xs mt-2">Elegí la prenda y subí tu diseño.</p></div>
+        <div className="rounded-xl p-7" style={{background:customDraft?`linear-gradient(90deg,rgba(12,12,14,.83),rgba(12,12,14,.6)),url("${customDraft}") center/cover`:"#252525",color:"white"}}><small>HECHO A TU MANERA</small><h3 className="text-2xl font-black">TU IDEA. TU PRENDA.</h3><p className="text-xs mt-2">Elige la prenda y sube tu diseño.</p></div>
         {customDraft && <button type="button" className="underline text-xs" onClick={()=>setCustomDraft("")}>Quitar foto y recuperar fondo original</button>}
         <button type="button" disabled={mediaBusy} onClick={saveHomeMedia} className="kulto-btn rounded-full font-semibold px-4 py-2.5 text-sm" style={{background:"var(--sun)",color:"var(--ink)"}}>{mediaBusy?"Procesando…":"Guardar las imágenes y tamaños"}</button>
         {message && <p role="status" className="text-xs">{message}</p>}
@@ -13698,7 +13704,7 @@ function AdminHomeCategoryCovers({ settings, products, onSave }) {
       </div>
       <div className="rounded-2xl p-5 space-y-4" style={{background:"var(--ink-2)",border:"1px solid var(--line)"}}>
         <h3 className="font-semibold">Portadas de categorías</h3>
-        <p className="text-xs" style={{color:"var(--slate)"}}>Las imágenes se guardan en Storage y se reutilizan para todos los visitantes. Si quitás una, se recuperará la primera foto disponible de un producto de esa familia. Para «Personaliza», aparecerá la K. si no hay foto manual.</p>
+        <p className="text-xs" style={{color:"var(--slate)"}}>Las imágenes se guardan en Storage y se reutilizan para todos los visitantes. Si quitas una, se recuperará la primera foto disponible de un producto de esa familia. Para «Personaliza», aparecerá la K. si no hay foto manual.</p>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {categories.map(cat=>{
             const fallback = products.find(p=>garmentFamilyOf(p)===cat.id && (p.photoPool?.[0] || getColorImages(p.colors?.[0])[0]));
@@ -13837,7 +13843,7 @@ function AdminBannerSettings({ settings, groups = [], onSave }) {
 
       {!draft && (
         <button onClick={openNew} className="kulto-btn rounded-full py-3 font-semibold flex items-center justify-center gap-2 w-fit px-5" style={{ background: "var(--signal)", color: "var(--bone)" }}>
-          <Plus size={16} /> Agregar banner
+          <Plus size={16} /> Añadir banner
         </button>
       )}
 
@@ -13853,7 +13859,7 @@ function AdminBannerSettings({ settings, groups = [], onSave }) {
             <textarea value={draft.subtitle} onChange={(e) => setDraft({ ...draft, subtitle: e.target.value })} rows={2} className="w-full rounded-xl p-3 text-sm" style={inputStyle} />
           </div>
           <div>
-            <label className="text-xs mb-1 block" style={{ color: "var(--bone)" }}>Contorno del texto (para que se lea sobre fotos claras o con mucho detalle). Elegí por separado el del título y el de la descripción; en 0 no lleva contorno.</label>
+            <label className="text-xs mb-1 block" style={{ color: "var(--bone)" }}>Contorno del texto (para que se lea sobre fotos claras o con mucho detalle). Elige por separado el del título y el de la descripción; en 0 no lleva contorno.</label>
             {[
               ["Título", "textOutlineWidth", "textOutlineColor"],
               ["Descripción", "subtitleOutlineWidth", "subtitleOutlineColor"],
@@ -13904,7 +13910,7 @@ function AdminBannerSettings({ settings, groups = [], onSave }) {
             </div>
             {draft.image && (
               <p className="text-xs mt-2" style={{ color: "var(--slate)" }}>
-                Tocá "Recortar / acomodar" para arrastrar la foto y hacerle zoom hasta dejar visible exactamente la parte que querés — no hace falta que sea la imagen entera.
+                Toca "Recortar / acomodar" para arrastrar la foto y hacerle zoom hasta dejar visible exactamente la parte que quieres — no hace falta que sea la imagen entera.
               </p>
             )}
           </div>
@@ -13948,7 +13954,7 @@ function AdminBannerSettings({ settings, groups = [], onSave }) {
               </div>
               <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
                 {draft.layout === "tile"
-                  ? "Se muestra del tamaño de una tarjeta de producto. Si ponés varios banners \"tarjeta\" seguidos en \"Secciones del inicio\", se acomodan solos en una fila tipo grilla."
+                  ? "Se muestra del tamaño de una tarjeta de producto. Si pones varios banners \"tarjeta\" seguidos en \"Secciones del inicio\", se acomodan solos en una fila tipo grilla."
                   : draft.layout === "row"
                   ? "Ocupa todo el ancho de la grilla de productos, de punta a punta de esa franja (con los mismos márgenes que las cajas de producto), pero sin llegar a los bordes reales de la pantalla."
                   : "Ocupa todo el ancho de la pantalla, como los banners de adidas.es."}
@@ -14000,7 +14006,7 @@ function AdminBannerSettings({ settings, groups = [], onSave }) {
                 {BANNER_FOCUS_OPTIONS.map(([val, label]) => <option key={val} value={val}>{label}</option>)}
               </select>
               <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-                Útil cuando el banner recorta la foto por ser más chico que la imagen original — elegí qué parte querés que quede siempre visible.
+                Útil cuando el banner recorta la foto por ser más chico que la imagen original — elige qué parte quieres que quede siempre visible.
               </p>
             </div>
           )}
@@ -14028,7 +14034,7 @@ function AdminBannerSettings({ settings, groups = [], onSave }) {
                   {groups.map((g) => <option key={g} value={g}>{g}</option>)}
                 </select>
               ) : (
-                <p className="text-xs" style={{ color: "var(--slate)" }}>Todavía no creaste grupos de catálogo. Creá uno primero en la pestaña "Productos".</p>
+                <p className="text-xs" style={{ color: "var(--slate)" }}>Todavía no creaste grupos de catálogo. Crea uno primero en la pestaña "Productos".</p>
               )}
               <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
                 Ej: un banner "Kulto Anime" que lleve directo al grupo "Anime" del catálogo.
@@ -14078,7 +14084,7 @@ function AdminBannerSettings({ settings, groups = [], onSave }) {
           frameH={BANNER_CROP_FRAME_H}
           outW={BANNER_CROP_OUT_W}
           outH={BANNER_CROP_OUT_H}
-          title="Arrastrá y hacé zoom para elegir qué parte del banner se ve"
+          title="Arrastra y haz zoom para elegir qué parte del banner se ve"
         />
       )}
     </div>
@@ -14131,7 +14137,7 @@ function AdminBrandSettings({ settings, onSave }) {
     <div className="rounded-2xl p-5 flex flex-col gap-4 max-w-md" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
       <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Marca</h4>
       <p className="text-xs" style={{ color: "var(--slate)" }}>
-        Subí tu logo en PNG con fondo transparente para que se vea bien sobre el fondo oscuro. Se usa en la cabecera de la web, como ícono de la pestaña del navegador (favicon) y como ícono de la app cuando alguien la instala en su celular — para que se vea bien en los tres lugares, que sea cuadrado. Al cambiarlo acá y guardar, ya queda listo: no hace falta tocar nada más ni volver a publicar el sitio.
+        Sube tu logo en PNG con fondo transparente para que se vea bien sobre el fondo oscuro. Se usa en la cabecera de la web, como ícono de la pestaña del navegador (favicon) y como ícono de la app cuando alguien la instala en su móvil — para que se vea bien en los tres lugares, que sea cuadrado. Al cambiarlo aquí y guardar, ya queda listo: no hace falta tocar nada más ni volver a publicar el sitio.
       </p>
       <p className="text-xs" style={{ color: "var(--sun)" }}>
         Ojo: en los celulares donde la app ya estaba instalada, el ícono nuevo puede tardar en aparecer (Android) o directamente no actualizarse (iPhone — ahí Apple no lo permite). Siempre se ve bien en las instalaciones nuevas.
@@ -14214,7 +14220,7 @@ function AdminBrandSettings({ settings, onSave }) {
           Mostrar el globito flotante de WhatsApp (abajo a la derecha, en toda la web)
         </label>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Es independiente del número de arriba — lo podés prender o apagar cuando quieras, aunque ya tengas un número cargado. Arranca apagado.
+          Es independiente del número de arriba — lo puedes prender o apagar cuando quieras, aunque ya tengas un número cargado. Arranca apagado.
         </p>
       </div>
 
@@ -14261,7 +14267,7 @@ function AdminBrandSettings({ settings, onSave }) {
 // Ventana flotante para reposicionar la foto de un paso dentro de la forma
 // elegida (círculo, cuadrado, etc.), arrastrando la imagen directamente con
 // el mouse o el dedo — como al elegir la foto de perfil en WhatsApp. Calcula
-// el arrastre en base al tamaño real de la imagen para que lo que se ve acá
+// el arrastre en base al tamaño real de la imagen para que lo que se ve aquí
 // sea exactamente lo que después queda en la web.
 function ImageFocalPointModal({ image, shape, initialFocalX, initialFocalY, initialFocalZoom, onCancel, onSave }) {
   const MODAL_SIZE = 300;
@@ -14339,7 +14345,7 @@ function ImageFocalPointModal({ image, shape, initialFocalX, initialFocalY, init
           <button onClick={onCancel} className="kulto-btn p-1 rounded-full" style={{ color: "var(--slate)" }} aria-label="Cerrar"><X size={18} /></button>
         </div>
         <p className="text-xs text-center" style={{ color: "var(--slate)" }}>
-          Arrastrá la foto con el mouse o el dedo, y usá el control de abajo para agrandarla o achicarla, hasta que quede como querés adentro de la forma.
+          Arrastra la foto con el mouse o el dedo, y usa el control de abajo para agrandarla o achicarla, hasta que quede como quieres adentro de la forma.
         </p>
         <div
           className="relative overflow-hidden select-none"
@@ -14449,7 +14455,7 @@ function AdminHowItWorksSettings({ settings, onSave }) {
       <div>
         <h4 className="font-semibold" style={{ color: "var(--bone)" }}>"Crea una prenda única" — pasos a seguir</h4>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Se muestran debajo del título "Crea una prenda única" en el inicio, entre los banners. Subí una foto por cada paso (ej: elegir la prenda, elegir el color, subir el diseño) y agregale un texto corto si querés.
+          Se muestran debajo del título "Crea una prenda única" en el inicio, entre los banners. Sube una foto por cada paso (ej: elegir la prenda, elegir el color, subir el diseño) y agregale un texto corto si quieres.
         </p>
       </div>
       <div>
@@ -14533,7 +14539,7 @@ function AdminHowItWorksSettings({ settings, onSave }) {
         })}
       </div>
       <label className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full cursor-pointer flex items-center gap-2 w-fit" style={{ background: "var(--signal)", color: "var(--bone)" }}>
-        <Upload size={16} /> Agregar paso
+        <Upload size={16} /> Añadir paso
         <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => { addStep(e.target.files[0]); e.target.value = ""; }} />
       </label>
       {saved && <p className="text-xs flex items-center gap-1" style={{ color: "var(--sun)" }}><Check size={12} /> Guardado</p>}
@@ -14596,7 +14602,7 @@ function AdminProductsMenu({ items, categories, groups, onSave }) {
       <div>
         <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Menú "Productos" del header</h4>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Al lado de "Catálogo" en el menú flotante, agregá los accesos directos que quieras (ej: "Llaveros", "Lanyards"). Cada uno lleva al catálogo ya filtrado por la categoría o el grupo que elijas. Si un acceso es de tipo "Categoría" y esa categoría tiene productos con "Subcategoría" cargada (ver formulario de producto), automáticamente aparece una flechita para desplegar esas subcategorías debajo — no hace falta configurar nada más acá para eso.
+          Al lado de "Catálogo" en el menú flotante, añade los accesos directos que quieras (ej: "Llaveros", "Lanyards"). Cada uno lleva al catálogo ya filtrado por la categoría o el grupo que elijas. Si un acceso es de tipo "Categoría" y esa categoría tiene productos con "Subcategoría" cargada (ver formulario de producto), automáticamente aparece una flechita para desplegar esas subcategorías debajo — no hace falta configurar nada más aquí para eso.
         </p>
       </div>
       {(categories.length > 0 || groups.length > 0) && (() => {
@@ -14620,8 +14626,8 @@ function AdminProductsMenu({ items, categories, groups, onSave }) {
         };
         return (
           <div className="rounded-2xl p-3" style={{ background: "var(--ink-3)", border: "1px solid var(--line)" }}>
-            <p className="text-sm font-semibold mb-1" style={{ color: "var(--bone)" }}>Elegí cuáles se ven en el menú</p>
-            <p className="text-xs mb-3" style={{ color: "var(--slate)" }}>Tocá para mostrar u ocultar. Las nuevas categorías que crees al subir productos aparecen acá para tildarlas.</p>
+            <p className="text-sm font-semibold mb-1" style={{ color: "var(--bone)" }}>Elige cuáles se ven en el menú</p>
+            <p className="text-xs mb-3" style={{ color: "var(--slate)" }}>Toca para mostrar u ocultar. Las nuevas categorías que crees al subir productos aparecen aquí para tildarlas.</p>
             {categories.length > 0 && <p className="text-xs mb-1.5" style={{ color: "var(--slate)" }}>Categorías</p>}
             <div className="flex flex-wrap gap-2 mb-3">{categories.map((c) => chip("category", c))}</div>
             {groups.length > 0 && <p className="text-xs mb-1.5" style={{ color: "var(--slate)" }}>Grupos / temáticas</p>}
@@ -14692,7 +14698,7 @@ function AdminProductsMenu({ items, categories, groups, onSave }) {
         className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full flex items-center gap-2 w-fit"
         style={{ background: "var(--signal)", color: "var(--bone)", opacity: !categories.length && !groups.length ? 0.5 : 1 }}
       >
-        <Plus size={16} /> Agregar acceso directo
+        <Plus size={16} /> Añadir acceso directo
       </button>
       {saved && <p className="text-xs flex items-center gap-1" style={{ color: "var(--sun)" }}><Check size={12} /> Guardado</p>}
     </div>
@@ -14887,7 +14893,7 @@ function AdminSectionSettings({ settings, onSave }) {
       <div>
         <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Secciones del inicio</h4>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Arrastrá cada bloque desde el ícono (o usá las flechas) para cambiar el orden en que aparecen en la página de inicio, y ocultá los que no quieras mostrar por ahora, sin borrar nada. A la derecha vas viendo un esquema de cómo va quedando. Los banners que marcaste como "sección" en la pestaña de Banners también aparecen acá para que los ubiques donde quieras.
+          Arrastra cada bloque desde el ícono (o usa las flechas) para cambiar el orden en que aparecen en la página de inicio, y oculta los que no quieras mostrar por ahora, sin borrar nada. A la derecha vas viendo un esquema de cómo va quedando. Los banners que marcaste como "sección" en la pestaña de Banners también aparecen aquí para que los ubiques donde quieras.
         </p>
       </div>
       <div className="grid md:grid-cols-[1fr_auto] gap-5 items-start">
@@ -14970,7 +14976,7 @@ function AdminThemeSettings({ settings, onSave }) {
     <div className="rounded-2xl p-5 flex flex-col gap-4 max-w-md" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
       <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Colores de la web</h4>
       <p className="text-xs" style={{ color: "var(--slate)" }}>
-        Estos son los colores generales del sitio (no los colores de cada producto, que se cargan aparte en cada prenda). Podés pegar directamente el código hexadecimal (ej: #E8452C) en vez de buscarlo en el selector.
+        Estos son los colores generales del sitio (no los colores de cada producto, que se cargan aparte en cada prenda). Puedes pegar directamente el código hexadecimal (ej: #E8452C) en vez de buscarlo en el selector.
       </p>
       <div className="flex flex-col gap-3">
         {fields.map((f) => {
@@ -15184,7 +15190,7 @@ function AdminCheckoutPaymentSettings({ settings, onSave }) {
     <div className="rounded-2xl p-5 flex flex-col gap-3 max-w-md" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
       <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Pago del pedido (señal al comprar)</h4>
       <p className="text-xs" style={{ color: "var(--slate)" }}>
-        Al terminar la compra, el cliente ve cuánto tiene que pagar para que prepares el pedido y los datos de pago. Tiene que poner el código del pedido como concepto, así sabés de quién es cada pago. Si el envío es fuera de Barcelona y alrededores (zonas en Ajustes → Entrega local), el pago se pide en el momento; en la zona local también se pide, pero puede coordinarse en persona.
+        Al terminar la compra, el cliente ve cuánto tiene que pagar para que prepares el pedido y los datos de pago. Tiene que poner el código del pedido como concepto, así sabes de quién es cada pago. Si el envío es fuera de Barcelona y alrededores (zonas en Ajustes → Entrega local), el pago se pide en el momento; en la zona local también se pide, pero puede coordinarse en persona.
       </p>
       <label className="flex items-center gap-2 text-sm" style={{ color: "var(--bone)" }}>
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
@@ -15284,7 +15290,7 @@ function AdminDepositSettings({ settings, onSave }) {
       <div className="pt-2" style={{ borderTop: "1px solid var(--line)" }}>
         <h4 className="font-semibold mb-1" style={{ color: "var(--bone)" }}>Tarifa fija para prendas personalizadas</h4>
         <p className="text-xs mb-3" style={{ color: "var(--slate)" }}>
-          Este es el precio único que se cobra por cualquier prenda armada en "Personalizar" (remera, buzo, etc., sin importar cuál). La cambiás acá una sola vez y se aplica sola a todas — ya no hace falta poner un precio al cargar cada prenda base.
+          Este es el precio único que se cobra por cualquier prenda armada en "Personalizar" (camiseta, sudadera, etc., sin importar cuál). La cambias aquí una sola vez y se aplica sola a todas — ya no hace falta poner un precio al cargar cada prenda base.
         </p>
         <div>
           <label className="text-sm mb-1 block" style={{ color: "var(--bone)" }}>Precio fijo (€)</label>
@@ -15398,7 +15404,7 @@ function AdminPrintSizeGuideSettings({ settings, onSave }) {
     <div className="rounded-2xl p-5 flex flex-col gap-4 max-w-md" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
       <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Guía de tamaños del diseño (Personalizar)</h4>
       <p className="text-xs" style={{ color: "var(--slate)" }}>
-        Se muestra en el paso 4 de Personalizar, junto a la prenda, para aclarar qué tamaño aproximado va a tener el diseño adelante y atrás — así el cliente no se lleva una sorpresa cuando le llega el pedido. Podés poner el texto que quieras (por ejemplo, medidas estándar y a qué distancia del cuello queda) y, si querés, sumar una imagen de referencia para cada lado.
+        Se muestra en el paso 4 de Personalizar, junto a la prenda, para aclarar qué tamaño aproximado va a tener el diseño adelante y atrás — así el cliente no se lleva una sorpresa cuando le llega el pedido. Puedes poner el texto que quieras (por ejemplo, medidas estándar y a qué distancia del cuello queda) y, si quieres, sumar una imagen de referencia para cada lado.
       </p>
       <label className="flex items-center gap-2 text-sm" style={{ color: "var(--bone)" }}>
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
@@ -15470,7 +15476,7 @@ function AdminEmailTestSettings({ settings }) {
         <p className="text-xs font-semibold" style={{ color: "var(--sun)" }}>✓ Se mandó bien. Revisá tu bandeja de entrada (y la de spam, sobre todo si todavía no verificaste tu propio dominio en Resend).</p>
       )}
       {result && !result.ok && (
-        <p className="text-xs font-semibold" style={{ color: "var(--signal)" }}>✗ No se pudo mandar: {result.error || "error desconocido"}. Si dice que falta RESEND_API_KEY, andá a Vercel → tu proyecto → Settings → Environment Variables y agregala (conseguí la clave gratis en resend.com), después hacé un redeploy.</p>
+        <p className="text-xs font-semibold" style={{ color: "var(--signal)" }}>✗ No se pudo mandar: {result.error || "error desconocido"}. Si dice que falta RESEND_API_KEY, andá a Vercel → tu proyecto → Settings → Environment Variables y agregala (conseguí la clave gratis en resend.com), después haz un redeploy.</p>
       )}
     </div>
   );
@@ -15655,7 +15661,7 @@ function AdminFaqSettings({ settings, onSave }) {
         />
         <div className="flex gap-2">
           <button onClick={addOrUpdate} className="kulto-btn flex-1 text-xs font-semibold rounded-xl px-3 py-2" style={{ background: "var(--sun)", color: "var(--ink)" }}>
-            {editingId ? "Guardar cambios" : "Agregar pregunta"}
+            {editingId ? "Guardar cambios" : "Añadir pregunta"}
           </button>
           {editingId && (
             <button onClick={cancelEdit} className="kulto-btn text-xs px-3" style={{ color: "var(--slate)" }}>Cancelar</button>
@@ -15749,7 +15755,7 @@ function AdminBenefitsPanel({ settings, onSave }) {
       <div>
         <h3 className="text-lg font-bold" style={{ color: "var(--bone)" }}>Beneficios y recompensas</h3>
         <p className="text-sm" style={{ color: "var(--slate)" }}>
-          Acá manejás el botón «Recompensas», los premios que se canjean con puntos y los códigos promocionales del carrito. Cada uno tiene su color. Recordá apretar «Guardar todo» al terminar.
+          Aquí manejás el botón «Recompensas», los premios que se canjean con puntos y los códigos promocionales del carrito. Cada uno tiene su color. Recuerda apretar «Guardar todo» al terminar.
         </p>
       </div>
 
@@ -15768,7 +15774,7 @@ function AdminBenefitsPanel({ settings, onSave }) {
         </div>
         <label className="text-xs" style={{ color: "var(--slate)" }}>Texto extra en «Formas de ganar» (opcional)</label>
         <textarea rows={2} value={earnText} onChange={(e) => setEarnText(e.target.value)} className="rounded-xl p-2 text-sm" style={inputStyle} />
-        <label className="text-xs" style={{ color: "var(--slate)" }}>Texto en «Formas de canjear» (si lo dejás vacío se usa uno por defecto)</label>
+        <label className="text-xs" style={{ color: "var(--slate)" }}>Texto en «Formas de canjear» (si lo dejas vacío se usa uno por defecto)</label>
         <textarea rows={2} value={redeemText} onChange={(e) => setRedeemText(e.target.value)} className="rounded-xl p-2 text-sm" style={inputStyle} />
         <p className="text-xs" style={{ color: "var(--slate)" }}>
           Los puntos por prenda se cambian en Ajustes → «Cuentas, descuento y fidelidad», y los puntos de cada producto en su ficha.
@@ -15795,7 +15801,7 @@ function AdminBenefitsPanel({ settings, onSave }) {
             <button onClick={() => setRewards((rs) => rs.filter((x) => x.id !== r.id))} className="kulto-btn" style={{ color: "var(--signal)" }} aria-label="Eliminar"><Trash2 size={16} /></button>
           </div>
         ))}
-        <button onClick={addR} className="kulto-btn self-start text-sm font-semibold px-4 py-2 rounded-full flex items-center gap-1" style={{ background: "var(--ink-3)", color: "var(--bone)" }}><Plus size={14} /> Agregar premio</button>
+        <button onClick={addR} className="kulto-btn self-start text-sm font-semibold px-4 py-2 rounded-full flex items-center gap-1" style={{ background: "var(--ink-3)", color: "var(--bone)" }}><Plus size={14} /> Añadir premio</button>
       </div>
 
       <div className="rounded-2xl p-5 flex flex-col gap-3" style={cardStyle}>
@@ -15840,7 +15846,7 @@ function AdminBenefitsPanel({ settings, onSave }) {
             </div>
           );
         })}
-        <button onClick={addC} className="kulto-btn self-start text-sm font-semibold px-4 py-2 rounded-full flex items-center gap-1" style={{ background: "var(--ink-3)", color: "var(--bone)" }}><Plus size={14} /> Agregar código</button>
+        <button onClick={addC} className="kulto-btn self-start text-sm font-semibold px-4 py-2 rounded-full flex items-center gap-1" style={{ background: "var(--ink-3)", color: "var(--bone)" }}><Plus size={14} /> Añadir código</button>
       </div>
 
       {error && <p className="text-sm" style={{ color: "var(--signal)" }}>{error}</p>}
@@ -15936,7 +15942,7 @@ function AdminLoyaltySettings({ settings, onSave }) {
                 Darlo apenas el cliente diga que nos sigue (sin que yo lo confirme)
               </label>
               <p className="text-xs" style={{ color: "var(--slate)" }}>
-                Instagram no permite que la web compruebe sola quién te sigue. El cliente escribe su usuario y te llega un aviso; vos lo confirmás en Clientes → «Confirmar que nos sigue». Si activás la casilla de arriba, se da sin revisar (más rápido, pero alguien podría poner un usuario falso). Si no sigue la cuenta, lo marcás «No me sigue» y se queda con el descuento común.
+                Instagram no permite que la web compruebe sola quién te sigue. El cliente escribe su usuario y te llega un aviso; vos lo confirmás en Clientes → «Confirmar que nos sigue». Si activás la casilla de arriba, se da sin revisar (más rápido, pero alguien podría poner un usuario falso). Si no sigue la cuenta, lo marcas «No me sigue» y se queda con el descuento común.
               </p>
             </div>
           )}
@@ -16022,7 +16028,7 @@ function AdminDesignFeedbackSettings({ settings, onSave }) {
           className="flex-1 rounded-xl p-2.5 text-sm"
           style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}
         />
-        <button onClick={addOption} className="kulto-btn text-xs font-semibold rounded-xl px-3" style={{ background: "var(--sun)", color: "var(--ink)" }}>Agregar</button>
+        <button onClick={addOption} className="kulto-btn text-xs font-semibold rounded-xl px-3" style={{ background: "var(--sun)", color: "var(--ink)" }}>Añadir</button>
       </div>
       <button onClick={save} className="kulto-btn rounded-full py-3 font-semibold flex items-center justify-center gap-2" style={{ background: saved ? "var(--sun)" : "var(--signal)", color: saved ? "var(--ink)" : "var(--bone)" }}>
         {saved ? <><Check size={16} /> Guardado</> : "Guardar"}
@@ -16033,7 +16039,7 @@ function AdminDesignFeedbackSettings({ settings, onSave }) {
 
 // El formulario para cargar reseñas "a mano" (crear una desde cero) era
 // solo para probar cómo se verían mientras se armaba la web — ya no está:
-// acá solo se moderan las que realmente dejan los clientes.
+// aquí solo se moderan las que realmente dejan los clientes.
 function AdminReviews({ reviews, onSave, onDelete, onReorder }) {
   const pendingCount = reviews.filter((r) => r.status === "pendiente").length;
 
@@ -16075,7 +16081,7 @@ function AdminReviews({ reviews, onSave, onDelete, onReorder }) {
   );
 }
 
-// Mensajes que llegaron por el formulario de "Contacto" — acá el admin ve
+// Mensajes que llegaron por el formulario de "Contacto" — aquí el admin ve
 // cada uno, puede marcarlo resuelto o no, aprobar o rechazar un cambio o
 // devolución pedido, regalar un % de descuento para la próxima compra (le
 // genera un código), y responder por mail directo desde el panel.
@@ -16176,7 +16182,7 @@ function AdminContactMessages({ messages, onUpdate, onDelete, onReply }) {
                     </div>
                   )}
                   {m.discountPercent && (
-                    <p className="text-[11px] mt-1" style={{ color: "var(--slate)" }}>Es un código para mencionar cuando haga su próximo pedido — como acá el pedido se cierra por WhatsApp, se lo aplicás vos a mano en ese momento.</p>
+                    <p className="text-[11px] mt-1" style={{ color: "var(--slate)" }}>Es un código para mencionar cuando haga su próximo pedido — como aquí el pedido se cierra por WhatsApp, se lo aplicás vos a mano en ese momento.</p>
                   )}
                 </div>
 
@@ -16312,7 +16318,7 @@ function AdminBulkColorsBySubcategory({ templateProducts = [], onSaveVerbose }) 
       <div>
         <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Aplicar los mismos colores a varias prendas</h4>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Elegí una categoría (y opcionalmente una subcategoría), pegá los números de Roly UNA sola vez, y se generan y guardan esos colores en todas las prendas que entren en ese grupo y ya tengan su propia "Foto base" cargada — cada una pintada con su propia foto, no se mezclan entre sí.
+          Elige una categoría (y opcionalmente una subcategoría), pegá los números de Roly UNA sola vez, y se generan y guardan esos colores en todas las prendas que entren en ese grupo y ya tengan su propia "Foto base" cargada — cada una pintada con su propia foto, no se mezclan entre sí.
         </p>
       </div>
 
@@ -16354,7 +16360,7 @@ function AdminBulkColorsBySubcategory({ templateProducts = [], onSaveVerbose }) 
             </p>
             {withoutBase.length > 0 && (
               <p className="mt-1" style={{ color: "var(--sun)" }}>
-                Sin foto base (no van a recibir nada acá, hay que subírsela primero abriéndolas una por una): {withoutBase.map((p) => p.name).join(", ")}
+                Sin foto base (no van a recibir nada aquí, hay que subírsela primero abriéndolas una por una): {withoutBase.map((p) => p.name).join(", ")}
               </p>
             )}
           </>
@@ -16373,7 +16379,7 @@ function AdminBulkColorsBySubcategory({ templateProducts = [], onSaveVerbose }) 
             style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}
           />
           <button onClick={addToQueue} className="kulto-btn rounded-xl px-4 text-sm font-semibold" style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}>
-            Agregar
+            Añadir
           </button>
         </div>
         {notFound.length > 0 && (
@@ -16404,7 +16410,7 @@ function AdminBulkColorsBySubcategory({ templateProducts = [], onSaveVerbose }) 
           : `Generar y guardar en ${withBase.length} prenda${withBase.length === 1 ? "" : "s"}`}
       </button>
       {running && (
-        <p className="text-xs" style={{ color: "var(--slate)" }}>Dejá esta pantalla abierta mientras termina — puede tardar varios minutos si son muchas prendas y colores.</p>
+        <p className="text-xs" style={{ color: "var(--slate)" }}>Deja esta pantalla abierta mientras termina — puede tardar varios minutos si son muchas prendas y colores.</p>
       )}
 
       {results.length > 0 && (
@@ -16523,7 +16529,7 @@ function AdminPersonalizeGroupImages({ templateProducts = [], settings, onSave, 
       <div>
         <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Fotos de portada en "Personalizar"</h4>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          El cliente elige en 3 pasos: primero la <b>categoría</b>, después el <b>estilo</b> y por último el <b>modelo</b>. Cada nivel tiene su propia foto, independiente de las demás. Si no subís una, se usa automáticamente la foto de uno de los modelos de adentro.
+          El cliente elige en 3 pasos: primero la <b>categoría</b>, después el <b>estilo</b> y por último el <b>modelo</b>. Cada nivel tiene su propia foto, independiente de las demás. Si no subes una, se usa automáticamente la foto de uno de los modelos de adentro.
         </p>
       </div>
       <div className="flex flex-col gap-2">
@@ -16543,7 +16549,7 @@ function AdminPersonalizeGroupImages({ templateProducts = [], settings, onSave, 
         <CropModal
           source={cropJob.source}
           frameW={300} frameH={345} outW={1000} outH={1150} maxZoom={4}
-          title="Encuadrá la foto como se va a ver en la tarjeta: arrastrala y usá el zoom"
+          title="Encuadrá la foto como se va a ver en la tarjeta: arrástrala y usa el zoom"
           onConfirm={confirmCrop}
           onCancel={() => setCropJob(null)}
         />
@@ -16620,7 +16626,7 @@ function AdminPersonalizeCardColors({ templateProducts = [], settings, onSave })
       <div>
         <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Color de fondo de las tarjetas en "Personalizar"</h4>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Elegí el color de fondo que se ve detrás de cada prenda en las tarjetas del paso 1. Podés poner uno para todas, o uno distinto para cada categoría y cada estilo (el de la categoría o estilo tiene prioridad sobre el general). "Sin fondo" deja la prenda flotando sobre la tarjeta (es lo que se usa si no elegís ninguno).
+          Elige el color de fondo que se ve detrás de cada prenda en las tarjetas del paso 1. Puedes poner uno para todas, o uno distinto para cada categoría y cada estilo (el de la categoría o estilo tiene prioridad sobre el general). "Sin fondo" deja la prenda flotando sobre la tarjeta (es lo que se usa si no eliges ninguno).
         </p>
       </div>
       <div className="flex flex-col gap-3">
@@ -16642,7 +16648,7 @@ function AdminPersonalizeSubcategoryPrices({ templateProducts = [], settings, on
   // Antes esto solo juntaba las prendas que YA tenían un "Subgrupo / estilo"
   // cargado — si una prenda nueva se subía sin llenar ese campo (es
   // opcional), se quedaba afuera de esta lista entera y no se le podía poner
-  // precio acá. Ahora, a la prenda que no tiene subgrupo le usamos su nombre
+  // precio aquí. Ahora, a la prenda que no tiene subgrupo le usamos su nombre
   // como identificador, así SIEMPRE aparece una fila por cada prenda que se
   // suba a "Personalizar", tenga o no un subgrupo cargado.
   const subcategories = Array.from(new Set(templateProducts.map((p) => p.subcategory || p.name).filter(Boolean)));
@@ -16676,7 +16682,7 @@ function AdminPersonalizeSubcategoryPrices({ templateProducts = [], settings, on
       <div>
         <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Precios por estilo en "Personalizar"</h4>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Ponele un precio a cada estilo de prenda (Beagle, Oversize, Vendetta, Chow, etc.) — así podés vender el mismo diseño en varios estilos a distinto precio, sin tener que poner precio prenda por prenda. Si dejás uno vacío, se usa el precio general de Personalizar.
+          Ponele un precio a cada estilo de prenda (Beagle, Oversize, Vendetta, Chow, etc.) — así puedes vender el mismo diseño en varios estilos a distinto precio, sin tener que poner precio prenda por prenda. Si dejas uno vacío, se usa el precio general de Personalizar.
         </p>
       </div>
       <div className="flex flex-col gap-2">
@@ -16824,11 +16830,11 @@ function AdminDesignLibrary({ designs, onAdd, onRemove, folders = [], categories
       <div>
         <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Diseños propios de Kulto</h4>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Subí tus diseños en PNG acá una sola vez. Van a aparecer en Personalizar para que el cliente los elija y los ubique en la prenda que quiera, adelante o atrás. Si tenés muchos, agrupalos en carpetas — y si le asignás una categoría a la carpeta (ej: "Mates"), esos diseños van a aparecer solo cuando el cliente esté personalizando esa categoría, en vez de en todas.
+          Sube tus diseños en PNG aquí una sola vez. Van a aparecer en Personalizar para que el cliente los elija y los ubique en la prenda que quiera, adelante o atrás. Si tienes muchos, agrúpalos en carpetas — y si le asignás una categoría a la carpeta (ej: "Mates"), esos diseños van a aparecer solo cuando el cliente esté personalizando esa categoría, en vez de en todas.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <input placeholder="Nombre del diseño (opcional, si subís uno solo)" value={name} onChange={(e) => setName(e.target.value)} className="rounded-xl p-2 text-sm flex-1 min-w-[160px]" style={inputStyle} />
+        <input placeholder="Nombre del diseño (opcional, si subes uno solo)" value={name} onChange={(e) => setName(e.target.value)} className="rounded-xl p-2 text-sm flex-1 min-w-[160px]" style={inputStyle} />
         <label className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full cursor-pointer flex items-center gap-2 shrink-0" style={{ background: uploading ? "var(--ink-3)" : "var(--signal)", color: "var(--bone)" }}>
           {uploading ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} {uploading ? "Subiendo…" : "Subir PNG"}
           <input type="file" accept="image/png" multiple className="hidden" disabled={uploading} onChange={(e) => { handleFiles(e.target.files); e.target.value = ""; }} />
@@ -16850,7 +16856,7 @@ function AdminDesignLibrary({ designs, onAdd, onRemove, folders = [], categories
         "Subir carpeta" te deja elegir una carpeta entera de tu compu y sube de una todas las imágenes que tenga adentro (ignora lo que no sea foto).
       </p>
       {openFolder && (
-        <p className="text-xs" style={{ color: "var(--slate)" }}>Lo que subas acá va a entrar directo en la carpeta "{openFolder.name}".</p>
+        <p className="text-xs" style={{ color: "var(--slate)" }}>Lo que subas aquí va a entrar directo en la carpeta "{openFolder.name}".</p>
       )}
       {error && <p className="text-xs" style={{ color: "var(--signal)" }}>{error}</p>}
 
@@ -16921,7 +16927,7 @@ function AdminDesignLibrary({ designs, onAdd, onRemove, folders = [], categories
           <div className="rounded-xl p-3 flex flex-col gap-2" style={{ background: "var(--ink-3)", border: "1px solid var(--line)" }}>
             <p className="text-xs font-semibold" style={{ color: "var(--bone)" }}>Disponible en estas prendas (opcional)</p>
             <p className="text-[11px]" style={{ color: "var(--slate)" }}>
-              Marcá todas las prendas donde el cliente puede usar los diseños de esta carpeta (ej: camisetas Beagle, Jamaica y sudaderas). Si no marcás ninguna, se usa la categoría de arriba (o todas las prendas).
+              Marcá todas las prendas donde el cliente puede usar los diseños de esta carpeta (ej: camisetas Beagle, Jamaica y sudaderas). Si no marcas ninguna, se usa la categoría de arriba (o todas las prendas).
             </p>
             {garmentOptions.length === 0 && <p className="text-[11px]" style={{ color: "var(--slate)" }}>Todavía no hay prendas cargadas en Personalizar.</p>}
             {garmentOptions.map((grp) => (
@@ -16947,10 +16953,10 @@ function AdminDesignLibrary({ designs, onAdd, onRemove, folders = [], categories
               : "Sin categoría asignada: estos diseños se ven siempre, sin importar qué producto esté personalizando el cliente."}
           </p>
           <p className="text-xs" style={{ color: "var(--slate)" }}>
-            Tocá la estrella de hasta 4 diseños para elegir la portada de esta carpeta — es lo que se ve de afuera, sin entrar.
+            Toca la estrella de hasta 4 diseños para elegir la portada de esta carpeta — es lo que se ve de afuera, sin entrar.
           </p>
           {designsInOpenFolder.length === 0 ? (
-            <EmptyState text="Esta carpeta todavía no tiene diseños — subí uno nuevo arriba, o asignale uno ya existente desde 'Todos los diseños'." />
+            <EmptyState text="Esta carpeta todavía no tiene diseños — sube uno nuevo arriba, o asignale uno ya existente desde 'Todos los diseños'." />
           ) : (
             <div className="flex flex-wrap gap-3">{designsInOpenFolder.map(renderDesign)}</div>
           )}
@@ -17000,7 +17006,7 @@ function AdminDesignLibrary({ designs, onAdd, onRemove, folders = [], categories
 // Galería de fotos de "trabajos personalizados" (pedidos reales ya hechos)
 // para mostrar en el inicio, cerca de "Personalizar" — misma lógica que la
 // librería de diseños de arriba: subida múltiple, con una leyenda opcional
-// por foto (ej: "Remera oversize a pedido de @usuario").
+// por foto (ej: "Camiseta oversize a pedido de @usuario").
 const CUSTOMWORK_SPEED_MIN = 0.1;
 const CUSTOMWORK_SPEED_MAX = 2;
 
@@ -17080,7 +17086,7 @@ function AdminCustomWorkGallery({ items, onAdd, onRemove, speed = 0.5, onSpeedCh
       <div>
         <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Trabajos personalizados (galería del inicio)</h4>
         <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Subí fotos de pedidos personalizados reales que ya entregaste. Después de elegir las fotos vas a poder acomodar cada una (arrastrar y hacer zoom) para que se vea exactamente la parte que querés, sin que se corte feo. Aparecen en el inicio, cerca de "Personalizar", en una tira que se desliza sola despacio y se detiene si pasás el mouse — activala y ubicala en "Secciones del inicio" más abajo.
+          Sube fotos de pedidos personalizados reales que ya entregaste. Después de elegir las fotos vas a poder acomodar cada una (arrastrar y hacer zoom) para que se vea exactamente la parte que quieres, sin que se corte feo. Aparecen en el inicio, cerca de "Personalizar", en una tira que se desliza sola despacio y se detiene si pasás el mouse — activala y ubicala en "Secciones del inicio" más abajo.
         </p>
       </div>
       <div className="rounded-xl p-3" style={{ background: "var(--ink-3)", border: "1px solid var(--line)" }}>
@@ -17137,7 +17143,7 @@ function AdminCustomWorkGallery({ items, onAdd, onRemove, speed = 0.5, onSpeedCh
           onConfirm={handleCropConfirm}
           onCancel={handleCropCancel}
           fitMode="contain"
-          title="Se ve tu foto completa. Si querés recortarla más de cerca, usá el zoom."
+          title="Se ve tu foto completa. Si quieres recortarla más de cerca, usa el zoom."
         />
       )}
     </div>
@@ -17176,7 +17182,7 @@ function AdminGarmentMockupLibrary({ products, models, designLibrary = [], onSav
     let b64=await new Promise(resolve=>fileToBase64(file,resolve,1400,1,"image/png"));
     if(removeBg){
       const cleaned=await removeImageBackground(b64);
-      if(!cleaned)throw Error("No se pudo quitar el fondo; subí un PNG transparente o una máscara.");
+      if(!cleaned)throw Error("No se pudo quitar el fondo; sube un PNG transparente o una máscara.");
       b64=cleaned;
     }
     const url=b64?.startsWith("https://")?b64:await uploadDataUrlToStorage(b64);
@@ -17197,7 +17203,7 @@ function AdminGarmentMockupLibrary({ products, models, designLibrary = [], onSav
     finally{setSaving(false)}
   };
   const saveNew = async () => {
-    if(!front?.url){setStatus("Primero subí el frente limpio de la prenda.");return;}
+    if(!front?.url){setStatus("Primero sube el frente limpio de la prenda.");return;}
     const modelName=name.trim() || selectedScope.label;
     setSaving(true);setStatus("");
     try{
@@ -17271,7 +17277,7 @@ function AdminGarmentMockupLibrary({ products, models, designLibrary = [], onSav
         ...m,targetScope:newScope,garmentKind:target.garmentKind,
         isDefaultForScope:false,sharedForAllTshirts:false
       }:m));
-      setStatus("Relación actualizada. Elegí «Usar en estos productos» para activar la nueva categoría.");
+      setStatus("Relación actualizada. Elige «Usar en estos productos» para activar la nueva categoría.");
     }catch(e){setStatus(e?.message||"No se pudo cambiar el tipo");}
     finally{setSaving(false)}
   };
@@ -17292,7 +17298,7 @@ function AdminGarmentMockupLibrary({ products, models, designLibrary = [], onSav
     const acceptable=Array.from(files||[]).filter(f=>["image/png","image/webp"].includes(f.type)).slice(0,120);
     const plan=makeArtworkBatchPlan(acceptable,products);
     setBatchPlan(plan);
-    setStatus(acceptable.length?"Comprobá las coincidencias antes de guardar. No se sustituirán diseños existentes.":"Seleccioná archivos PNG/WebP válidos.");
+    setStatus(acceptable.length?"Comprobá las coincidencias antes de guardar. No se sustituirán diseños existentes.":"Selecciona archivos PNG/WebP válidos.");
   };
   const checkTransparentArt = async dataUrl => {
     const image=await loadMockupImg(dataUrl);
@@ -17335,11 +17341,11 @@ function AdminGarmentMockupLibrary({ products, models, designLibrary = [], onSav
   const readyLibraryArt=existingArtPlan.filter(item=>item.status==="ready");
   const uploadOneArt = async file => {
     const product=products.find(p=>String(p.id)===selectedProductId);
-    if(!product||!file){setStatus("Elegí primero un producto y un archivo.");return;}
+    if(!product||!file){setStatus("Elige primero un producto y un archivo.");return;}
     setSaving(true);setStatus("");
     try {
       const base64=await new Promise(resolve=>fileToBase64(file,resolve,1400,1,"image/png"));
-      if(!await checkTransparentArt(base64))throw Error("El diseño no tiene transparencia. Usá el estampado original, no la foto de la camiseta.");
+      if(!await checkTransparentArt(base64))throw Error("El diseño no tiene transparencia. Usa el estampado original, no la foto de la camiseta.");
       const url=await uploadDataUrlToStorage(base64);
       if(!url)throw Error("No se pudo subir el diseño.");
       const field=selectedSide==="back"?"backDesign":"design";
@@ -17401,8 +17407,8 @@ function AdminGarmentMockupLibrary({ products, models, designLibrary = [], onSav
     </div>}
     <div className="space-y-3">
       <h3 className="font-bold text-lg">2. Mockups ya subidos ({models.length})</h3>
-      <p className="text-xs" style={{color:"var(--slate)"}}>Seleccioná qué modelo usa cada tipo. No tendrás que subir o asignar el mismo mockup por cada diseño.</p>
-      {models.length===0&&<p className="text-sm" style={{color:"var(--slate)"}}>Todavía no hay mockups en la biblioteca. Podés crear el primero arriba.</p>}
+      <p className="text-xs" style={{color:"var(--slate)"}}>Selecciona qué modelo usa cada tipo. No tendrás que subir o asignar el mismo mockup por cada diseño.</p>
+      {models.length===0&&<p className="text-sm" style={{color:"var(--slate)"}}>Todavía no hay mockups en la biblioteca. Puedes crear el primero arriba.</p>}
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {models.map(m=>{
           const target=m.targetScope||(["camiseta-clasica","camiseta-oversize"].includes(m.garmentKind)?"camisetas":m.garmentKind);
@@ -17444,7 +17450,7 @@ function AdminGarmentMockupLibrary({ products, models, designLibrary = [], onSav
       <button type="button" disabled={saving||!readyLibraryArt.length} onClick={()=>importBatch(readyLibraryArt)} className="kulto-btn rounded-lg px-4 py-2 text-sm font-semibold" style={{background:"var(--sun)",color:"var(--ink)"}}>Vincular automáticamente los diseños ya cargados</button>
       <div className="border-t pt-4 space-y-3" style={{borderColor:"var(--line)"}}>
         <h4 className="font-semibold">O subir muchos PNG juntos</h4>
-        <p className="text-xs" style={{color:"var(--slate)"}}>Elegí varios PNG a la vez desde una carpeta; se buscará coincidencia exacta con nombre o SKU. Para una cara trasera, añade «-espalda» al nombre del archivo (ejemplo: JA-01-espalda.png). Los archivos no encontrados se muestran para revisión y NO se asignan.</p>
+        <p className="text-xs" style={{color:"var(--slate)"}}>Elige varios PNG a la vez desde una carpeta; se buscará coincidencia exacta con nombre o SKU. Para una cara trasera, añade «-espalda» al nombre del archivo (ejemplo: JA-01-espalda.png). Los archivos no encontrados se muestran para revisión y NO se asignan.</p>
         <input aria-label="Subir diseños PNG en lote" type="file" multiple accept="image/png,image/webp" disabled={saving} className="block w-full text-xs" onChange={e=>{presentUploads(e.target.files);e.target.value=""}}/>
         {batchPlan.length>0&&<div className="space-y-2">
           <p className="text-sm">{batchPlan.length} archivos · {readyBatch.length} coincidencias listas · {(planStats.ambiguous||0)+(planStats.collision||0)} ambiguos · {planStats.unmatched||0} sin coincidencia · {planStats.existing||0} ya vinculados</p>
@@ -17460,7 +17466,7 @@ function AdminGarmentMockupLibrary({ products, models, designLibrary = [], onSav
       <div className="border-t pt-4 space-y-3" style={{borderColor:"var(--line)"}}>
         <h4 className="font-semibold">Vincular manualmente un diseño que no coincide</h4>
         <select aria-label="Producto para diseño manual" value={selectedProductId} onChange={e=>setSelectedProductId(e.target.value)} className="w-full rounded-lg p-2" style={labelStyle}>
-          <option value="">Elegí un producto</option>
+          <option value="">Elige un producto</option>
           {products.map(p=><option key={p.id} value={p.id}>{p.name} · {p.sku||p.category}</option>)}
         </select>
         <select value={selectedSide} onChange={e=>setSelectedSide(e.target.value)} className="w-full rounded-lg p-2" style={labelStyle} aria-label="Cara del diseño"><option value="front">Delante</option><option value="back">Espalda</option></select>
@@ -17488,7 +17494,7 @@ function AdminPromotionsPanel({ products, settings, onSaveSettings }) {
     if (!file) return;
     setSaveError(""); setUploadingCampaignImage(true);
     try {
-      if (!file.type.startsWith("image/")) throw Error("Elegí una imagen JPG, PNG o WebP.");
+      if (!file.type.startsWith("image/")) throw Error("Elige una imagen JPG, PNG o WebP.");
       const base64=await new Promise(resolve=>fileToBase64(file,resolve,1600,0.88,"image/jpeg"));
       const url=await uploadDataUrlToStorage(base64);
       if(!url) throw Error("No se pudo guardar la portada.");
@@ -17512,7 +17518,7 @@ function AdminPromotionsPanel({ products, settings, onSaveSettings }) {
   const save = async () => {
     setSaveError(""); setSaved(false);
     if (draft.enabled && !draft.title.trim()) { setSaveError("Escribí un título antes de activar la promoción."); return; }
-    if (draft.enabled && !(draft.productIds||[]).some(id=>eligible.some(p=>p.id===id))) { setSaveError("Seleccioná al menos una prenda elegible."); return; }
+    if (draft.enabled && !(draft.productIds||[]).some(id=>eligible.some(p=>p.id===id))) { setSaveError("Selecciona al menos una prenda elegible."); return; }
     setSavingCampaign(true);
     try {
       await onSaveSettings({storefrontPromotion:{...draft,productIds:(draft.productIds || []).filter(id=>eligible.some(p=>p.id===id))}});
@@ -17543,7 +17549,7 @@ function AdminPromotionsPanel({ products, settings, onSaveSettings }) {
       <label className="flex gap-3 items-center text-sm"><input type="checkbox" checked={!!draft.excludeOversize} onChange={e=>setDraft({...draft,excludeOversize:e.target.checked})}/> Excluir camisetas oversize aunque compartan diseño</label>
       <p className="text-xs" style={{color:"var(--slate)"}}>La selección se hace por prenda/producto, no por ilustración. Una camiseta clásica puede participar aunque exista el mismo diseño en una oversize. El descuento se calcula automáticamente en el carrito al alcanzar la cantidad mínima seleccionada, sin cambiar los precios originales.</p>
       <h3 className="font-semibold">Seleccionar promociones por carpetas</h3>
-      <p className="text-xs" style={{color:"var(--slate)"}}>Incluí una categoría completa con un clic. Abrí sus subcarpetas para excluir un modelo o diseño concreto. No hace falta marcar todas las prendas una a una.</p>
+      <p className="text-xs" style={{color:"var(--slate)"}}>Incluí una categoría completa con un clic. Abre sus subcarpetas para excluir un modelo o diseño concreto. No hace falta marcar todas las prendas una a una.</p>
       <div className="space-y-2">
         {promoFolders.map(folder=>{
           const ids=folder.items.map(p=>p.id);
@@ -17583,7 +17589,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
   // El dueño (isOwner) siempre ve todas las pestañas. Una cuenta de admin con
   // permisos limitados solo ve — y solo puede abrir — las que le dieron.
   const allowedTabs = isOwner ? ADMIN_TAB_KEYS : (permissions || []);
-  const [tab, setTab] = useState(() => (allowedTabs.includes("productos") ? "productos" : (allowedTabs[0] || "productos")));
+  const [tab, setTab] = useState(() => (isOwner ? "resumen" : (allowedTabs[0] || "productos")));
   // El menú de accesos rápidos (ver Header) puede pedir saltar directo a una
   // pestaña puntual desde cualquier parte de la web — jumpTo trae un objeto
   // nuevo cada vez que se elige un destino (aunque sea el mismo de antes),
@@ -17693,7 +17699,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
       const res = onSaveProductsBulk
         ? await onSaveProductsBulk(list, (done, total) => setBulkProgress({ done, total }))
         : await (async () => { for (const p of list) await onSaveProduct(p); return { ok: list.length, failed: 0 }; })();
-      setBulkMessage(res.failed ? `Se guardaron ${res.ok} y ${res.failed} no se pudieron guardar. Probá de nuevo con esos.` : `Listo: ${res.ok} producto${res.ok === 1 ? "" : "s"} actualizado${res.ok === 1 ? "" : "s"}. Recordá "Publicar cambios" para que lo vean los clientes.`);
+      setBulkMessage(res.failed ? `Se guardaron ${res.ok} y ${res.failed} no se pudieron guardar. Probá de nuevo con esos.` : `Listo: ${res.ok} producto${res.ok === 1 ? "" : "s"} actualizado${res.ok === 1 ? "" : "s"}. Recuerda "Publicar cambios" para que lo vean los clientes.`);
       return res;
     } catch (e) {
       setBulkMessage("No se pudo guardar: " + (e?.message || "error de conexión") + ". Probá de nuevo.");
@@ -17716,7 +17722,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
     // "Sin carpeta" (oldName vacío) no es una carpeta de verdad: ponerle nombre
     // crea una carpeta nueva con todos esos productos adentro.
     const input = oldName
-      ? window.prompt(`Nuevo nombre para la carpeta "${oldName}" (dejalo vacío para sacar todos los productos de la carpeta):`, oldName)
+      ? window.prompt(`Nuevo nombre para la carpeta "${oldName}" (déjalo vacío para sacar todos los productos de la carpeta):`, oldName)
       : window.prompt(`Escribí el nombre de la carpeta nueva para estos ${folderItems.length} productos sin carpeta:`, "");
     if (input === null) return;
     const next = input.trim();
@@ -17724,12 +17730,12 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
     await applyBulk(folderItems.map((p) => ({ id: p.id, patch: { subcategory: next } })));
   };
   // Botón de carpeta en cada producto: no hace falta ir a la barra de arriba.
-  // Si el producto está tildado junto a otros, se mueven todos los tildados.
+  // Si el producto está marcado junto a otros, se mueven todos los tildados.
   const moveOneToFolder = async (p) => {
     const ids = selectedProductIds.includes(p.id) ? selectedProductIds : [p.id];
     const existing = Array.from(new Set(sellableProducts.map((x) => x.subcategory).filter(Boolean))).sort((x, y) => x.localeCompare(y, "es"));
     const input = window.prompt(
-      `Carpeta para ${ids.length === 1 ? `"${p.name}"` : `${ids.length} productos`}.${existing.length ? `\nYa existen: ${existing.join(", ")}` : ""}\nEscribí el nombre (dejalo vacío para sacarlo de su carpeta):`,
+      `Carpeta para ${ids.length === 1 ? `"${p.name}"` : `${ids.length} productos`}.${existing.length ? `\nYa existen: ${existing.join(", ")}` : ""}\nEscribí el nombre (déjalo vacío para sacarlo de su carpeta):`,
       p.subcategory || ""
     );
     if (input === null) return;
@@ -17747,8 +17753,8 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
   // "kulto_07" solo en Oversize — sin entrar a editar cada uno. Usa el mismo
   // mecanismo de "designGroup" que ya vincula un mismo diseño entre estilos
   // (ver "Vincular con otro estilo" / "Duplicar en otras categorías" del
-  // formulario de producto): tildar un modelo nuevo crea una copia vinculada
-  // en esa categoría, destildar uno borra esa copia.
+  // formulario de producto): marcar un modelo nuevo crea una copia vinculada
+  // en esa categoría, desmarcar uno borra esa copia.
   const [expandedModelsFor, setExpandedModelsFor] = useState(null);
   const [savingModelsFor, setSavingModelsFor] = useState(null);
   const linkedVariants = (p) => (p.designGroup ? sellableProducts.filter((x) => x.designGroup === p.designGroup) : [p]);
@@ -17852,7 +17858,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
     setBulkModelCats([]);
     setSelectedProductIds([]);
   };
-  // Para cambiar precio, stock y/o talles de varios productos seleccionados
+  // Para cambiar precio, stock y/o tallas de varios productos seleccionados
   // de una sola vez (además de poder seguir editando cada uno individual
   // con el lápiz, como siempre). Cada campo se aplica solo si se completó —
   // dejar un campo vacío no toca ese dato en los productos seleccionados.
@@ -17970,39 +17976,135 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
     setConfirmingDiscard(false);
   };
 
+  // Resumen con datos reales ya cargados en el panel (sin consultas nuevas).
+  const pendingOrders = orders.filter((o) => !o.archived && o.status !== "completado").length;
+  const activeOrders = orders.filter((o) => !o.archived).length;
+  const goAdminTab = (key) => { setTab(key); try { window.scrollTo({ top: 0 }); } catch { /* nada */ } };
+  const canOpenTab = (key) => allowedTabs.includes(key) && (key !== "costos" || isOwner);
+  const adminNavGroups = [
+    { title: "Tienda", keys: ["productos", "inicio", "mockups", "promociones", "personalizar"] },
+    { title: "Ventas", keys: ["pedidos", "ventas", "estadisticas", "compras", "costos"] },
+    { title: "Clientes", keys: ["clientes", "resenas", "contacto", "beneficios"] },
+    { title: "Sistema", keys: ["ajustes"] },
+  ];
+  const summaryStats = [
+    { label: "Pedidos pendientes", value: pendingOrders, hint: "Por preparar o completar", icon: Package, tab: "pedidos", alert: pendingOrders > 0 },
+    { label: "Productos", value: sellableProducts.length, hint: "Prendas a la venta en la tienda", icon: Shirt, tab: "productos" },
+    { label: "Prendas base", value: templateProducts.length, hint: "Para el personalizador", icon: Sparkles, tab: "personalizar" },
+    { label: "Fotos por clasificar", value: photoInbox.length, hint: "En la bandeja de fotos", icon: Upload, tab: "productos", alert: photoInbox.length > 0 },
+    { label: "Pedidos activos", value: activeOrders, hint: "Sin archivar", icon: TrendingUp, tab: "pedidos" },
+    { label: "Clientes", value: customers.length, hint: "Cuentas registradas", icon: UserPlus, tab: "clientes" },
+    { label: "Reseñas", value: reviews.length, hint: "Opiniones recibidas", icon: Star, tab: "resenas" },
+    { label: "Diseños", value: designLibrary.length, hint: "En la biblioteca de diseños", icon: LayoutGrid, tab: "personalizar" },
+  ].filter((stat) => canOpenTab(stat.tab));
+  const quickActions = [
+    ["productos", "Añadir o editar productos"],
+    ["pedidos", "Revisar pedidos"],
+    ["inicio", "Cambiar la portada"],
+    ["personalizar", "Personalizador y diseños"],
+    ["promociones", "Crear una promoción"],
+    ["ajustes", "Envíos, pagos y marca"],
+  ].filter(([key]) => canOpenTab(key));
+
   return (
-    <div className="max-w-[1400px] mx-auto px-4 md:px-6 py-10">
-      <div className="flex items-center justify-between mb-6">
-        <SectionTitle eyebrow="Solo para el equipo Kulto" title="Panel de administrador" />
-        <button onClick={onLogout} className="kulto-btn text-sm flex items-center gap-1 px-3 py-2 rounded-full" style={{ color: "var(--slate)", border: "1px solid var(--line)" }}>
-          <LogOut size={15} /> Salir
-        </button>
+    <div className="kulto-admin max-w-[1400px] mx-auto px-4 md:px-6 py-8 md:py-10">
+      <div className="kulto-admin-head">
+        <div>
+          <p className="kulto-admin-eyebrow">Solo para el equipo KULTO</p>
+          <h2 className="kulto-admin-title">Panel de administrador</h2>
+          <p className="kulto-admin-subtitle">Gestiona productos, pedidos, diseños y ajustes de la tienda desde un solo sitio.</p>
+        </div>
+        <div className="kulto-admin-head-actions">
+          {hasDraftChanges && canOpenTab("productos") && (
+            <button type="button" onClick={() => goAdminTab("productos")} className="kulto-admin-draft-pill">
+              Cambios sin publicar
+            </button>
+          )}
+          <button onClick={onLogout} className="kulto-admin-logout">
+            <LogOut size={15} /> Salir
+          </button>
+        </div>
       </div>
 
-      <div className="md:flex md:gap-6 md:items-start">
-      <nav className="flex md:flex-col gap-2 mb-6 md:mb-0 overflow-x-auto md:overflow-visible kulto-scrollbar pb-1 -mx-4 px-4 md:mx-0 md:px-3 md:py-3 md:w-60 md:shrink-0 md:sticky md:top-4 md:rounded-2xl" style={{ background: "transparent", border: "none" }}>
-        <p className="hidden md:block text-xs font-bold px-3 pb-1" style={{ color: "var(--slate)", letterSpacing: "0.08em" }}>MENÚ</p>
-        {ADMIN_TABS.filter(([key]) => allowedTabs.includes(key) && (key !== "costos" || isOwner)).map(([key, label]) => {
-          const meta = ADMIN_TAB_META[key] || {};
-          const Icon = meta.icon || LayoutGrid;
-          const active = tab === key;
-          return (
-            <button
-              key={key}
-              onClick={() => { setTab(key); try { window.scrollTo({ top: 0 }); } catch { /* nada */ } }}
-              className="kulto-btn shrink-0 whitespace-nowrap flex items-center gap-3 text-left px-3 py-2.5 rounded-xl"
-              style={{ background: active ? "var(--signal)" : "var(--ink-2)", color: "var(--bone)", border: "1px solid var(--line)" }}
-            >
-              <Icon size={18} className="shrink-0" />
+      <div className="kulto-admin-layout">
+      <nav className="kulto-admin-nav" aria-label="Secciones del panel de administrador">
+        {isOwner && (
+          <div className="kulto-admin-nav-group">
+            <p className="kulto-admin-nav-group-title">General</p>
+            <button type="button" onClick={() => goAdminTab("resumen")} className={`kulto-admin-nav-item${tab === "resumen" ? " is-active" : ""}`} aria-current={tab === "resumen" ? "page" : undefined}>
+              <LayoutGrid size={18} className="shrink-0" />
               <span className="min-w-0">
-                <span className="block text-sm font-semibold">{label}</span>
-                {meta.hint && <span className="hidden md:block text-xs font-normal" style={{ color: active ? "rgba(255,255,255,0.85)" : "var(--slate)", whiteSpace: "normal" }}>{meta.hint}</span>}
+                <span className="block">Resumen</span>
+                <span className="kulto-admin-nav-hint">Lo importante de un vistazo</span>
               </span>
+              {pendingOrders > 0 && <span className="kulto-admin-nav-badge" aria-label={`${pendingOrders} pedidos pendientes`}>{pendingOrders}</span>}
             </button>
+          </div>
+        )}
+        {adminNavGroups.map((group) => {
+          const groupTabs = ADMIN_TABS.filter(([key]) => group.keys.includes(key) && canOpenTab(key));
+          if (!groupTabs.length) return null;
+          return (
+            <div key={group.title} className="kulto-admin-nav-group">
+              <p className="kulto-admin-nav-group-title">{group.title}</p>
+              {groupTabs.map(([key, label]) => {
+                const meta = ADMIN_TAB_META[key] || {};
+                const Icon = meta.icon || LayoutGrid;
+                const active = tab === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => goAdminTab(key)}
+                    className={`kulto-admin-nav-item${active ? " is-active" : ""}`}
+                    aria-current={active ? "page" : undefined}
+                  >
+                    <Icon size={18} className="shrink-0" />
+                    <span className="min-w-0">
+                      <span className="block">{label}</span>
+                      {meta.hint && <span className="kulto-admin-nav-hint">{meta.hint}</span>}
+                    </span>
+                    {key === "pedidos" && pendingOrders > 0 && <span className="kulto-admin-nav-badge" aria-label={`${pendingOrders} pedidos pendientes`}>{pendingOrders}</span>}
+                  </button>
+                );
+              })}
+            </div>
           );
         })}
       </nav>
-      <div className="flex-1 min-w-0">
+      <div className="kulto-admin-content">
+
+      {tab === "resumen" && isOwner && (
+        <div>
+          <div className="kulto-admin-stats">
+            {summaryStats.map((stat) => {
+              const Icon = stat.icon;
+              return (
+                <button key={stat.label} type="button" onClick={() => goAdminTab(stat.tab)} className={`kulto-admin-stat${stat.alert ? " is-alert" : ""}`}>
+                  <span className="kulto-admin-stat-icon"><Icon size={19} /></span>
+                  <span className="kulto-admin-stat-value">{stat.value}</span>
+                  <span className="kulto-admin-stat-label">{stat.label}</span>
+                  <span className="kulto-admin-stat-hint">{stat.hint}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="kulto-admin-panel-card">
+            <h3>Acciones rápidas</h3>
+            <p>{hasDraftChanges ? "Tienes cambios sin publicar: revísalos en Productos y súbelos cuando estén listos." : "Todo publicado. Elige qué quieres hacer ahora:"}</p>
+            <div className="kulto-admin-quick">
+              {quickActions.map(([key, label]) => {
+                const Icon = (ADMIN_TAB_META[key] || {}).icon || LayoutGrid;
+                return (
+                  <button key={key} type="button" onClick={() => goAdminTab(key)}>
+                    <Icon size={18} className="shrink-0" /> {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {tab === "promociones" && <AdminPromotionsPanel products={sellableProducts} settings={settings} onSaveSettings={onSaveSettings} />}
 
@@ -18027,7 +18129,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
               <div className="rounded-2xl p-4 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3" style={{ background: "var(--ink-2)", border: "1px solid var(--signal)" }}>
                 <div>
                   <p className="text-sm font-semibold" style={{ color: "var(--signal)" }}>Hay {bad.length} producto{bad.length === 1 ? "" : "s"} guardado{bad.length === 1 ? "" : "s"} que no se pueden leer</p>
-                  <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>Pesan demasiado (suele ser por fotos que quedaron pegadas dentro del producto en vez de subirse al almacenamiento), por eso no aparecen ni acá ni en la web. Hay que borrarlos y volver a cargarlos con menos fotos o más livianas.</p>
+                  <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>Pesan demasiado (suele ser por fotos que quedaron pegadas dentro del producto en vez de subirse al almacenamiento), por eso no aparecen ni aquí ni en la web. Hay que borrarlos y volver a cargarlos con menos fotos o más ligeras.</p>
                 </div>
                 <button
                   onClick={async () => {
@@ -18050,10 +18152,10 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
           >
             <div>
               <p className="text-sm font-semibold" style={{ color: hasDraftChanges ? "var(--sun)" : "var(--slate)" }}>
-                {hasDraftChanges ? "Tenés cambios sin publicar" : "No hay cambios pendientes"}
+                {hasDraftChanges ? "Tienes cambios sin publicar" : "No hay cambios pendientes"}
               </p>
               <p className="text-xs mt-0.5" style={{ color: "var(--slate)" }}>
-                Acá podés subir fotos, armar productos y cambiar categorías con calma — nadie los ve hasta que toques "Subir cambios".
+                Aquí puedes subir fotos, armar productos y cambiar categorías con calma — nadie los ve hasta que toques "Subir cambios".
               </p>
             </div>
             <div className="flex gap-2 shrink-0">
@@ -18194,7 +18296,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
               {selectedProductIds.length === 0 && sellableProducts.length > 0 && (
                 <div className="rounded-xl p-3 text-xs flex gap-2 items-start" style={{ background: "var(--ink-2)", border: "1px dashed var(--line)", color: "var(--slate)" }}>
                   <FolderPlus size={14} className="shrink-0 mt-0.5" style={{ color: "var(--sun)" }} />
-                  <span>Para crear carpetas dentro de un grupo (ej: Naruto dentro de "anime"): abrí el grupo, tildá los productos que van juntos y arriba va a aparecer el cuadro "Carpeta" — escribí el nombre y tocá "Meter en carpeta".</span>
+                  <span>Para crear carpetas dentro de un grupo (ej: Naruto dentro de "anime"): abre el grupo, marca los productos que van juntos y arriba va a aparecer el cuadro "Carpeta" — escribe el nombre y toca "Meter en carpeta".</span>
                 </div>
               )}
               {(bulkProgress || bulkMessage) && (
@@ -18204,7 +18306,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                 </div>
               )}
               <div className="flex items-center justify-between gap-2 flex-wrap" style={selectedProductIds.length > 0 ? { position: "sticky", top: 8, zIndex: 30, background: "var(--ink)", border: "1px solid var(--sun)", borderRadius: 16, padding: 8 } : undefined}>
-                <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>Productos ({pfActive ? `${filteredSellable.length} de ${sellableProducts.length}` : sellableProducts.length}){selectedProductIds.length > 0 ? ` · ${selectedProductIds.length} tildado${selectedProductIds.length === 1 ? "" : "s"}` : ""}</p>
+                <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>Productos ({pfActive ? `${filteredSellable.length} de ${sellableProducts.length}` : sellableProducts.length}){selectedProductIds.length > 0 ? ` · ${selectedProductIds.length} marcado${selectedProductIds.length === 1 ? "" : "s"}` : ""}</p>
                 {selectedProductIds.length > 0 && (
                   <div className="flex items-center gap-2 flex-wrap">
                     {groups.length > 0 && (
@@ -18279,7 +18381,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                       className="kulto-btn text-xs font-semibold px-3 py-1.5 rounded-full flex items-center gap-1 shrink-0"
                       style={{ background: bulkEditOpen ? "var(--sun)" : "var(--ink-3)", color: bulkEditOpen ? "var(--ink)" : "var(--bone)", border: "1px solid var(--line)" }}
                     >
-                      <Pencil size={13} /> Precio / stock / talles
+                      <Pencil size={13} /> Precio / stock / tallas
                     </button>
                     <button
                       type="button"
@@ -18295,7 +18397,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                 )}
               </div>
               <p className="text-xs -mt-2" style={{ color: "var(--slate)" }}>
-                Toca un producto para editarlo, o marcá el círculo para seleccionar varios: podés moverlos todos juntos a otro grupo/temática, decir en qué otras prendas están disponibles, o borrarlos de una. Esta lista incluye tus cambios sin publicar. Las prendas base para Personalizar no aparecen acá — tienen su propia pestaña.
+                Toca un producto para editarlo, o marca el círculo para seleccionar varios: puedes moverlos todos juntos a otro grupo/temática, decir en qué otras prendas están disponibles, o borrarlos de una. Esta lista incluye tus cambios sin publicar. Las prendas base para Personalizar no aparecen aquí — tienen su propia pestaña.
               </p>
               {selectedProductIds.length > 0 && bulkModelsOpen && (
                 <div className="rounded-xl p-3 flex flex-col gap-2 -mt-1" style={{ background: "var(--ink-3)", border: "1px solid var(--line)" }}>
@@ -18330,7 +18432,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
               {selectedProductIds.length > 0 && bulkEditOpen && (
                 <div id="kulto-bulk-edit-panel" className="rounded-xl p-3 flex flex-col gap-3 -mt-1" style={{ background: "var(--ink-3)", border: "1px solid var(--line)" }}>
                   <p className="text-[11px]" style={{ color: "var(--slate)" }}>
-                    Cambiá precio, stock, talles y/o colores para los {selectedProductIds.length} seleccionados de una sola vez. Dejá un campo vacío (o sin tildar) para no tocar ese dato — podés seguir editando cada producto individualmente con el lápiz cuando quieras.
+                    Cambiá precio, stock, tallas y/o colores para los {selectedProductIds.length} seleccionados de una sola vez. Deja un campo vacío (o sin marcar) para no tocar ese dato — puedes seguir editando cada producto individualmente con el lápiz cuando quieras.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <input
@@ -18353,7 +18455,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                   <div className="flex flex-col gap-1.5">
                     <label className="flex items-center gap-2 text-[11px]" style={{ color: "var(--slate)" }}>
                       <input type="checkbox" checked={bulkSizesOn} onChange={(e) => setBulkSizesOn(e.target.checked)} style={{ accentColor: "var(--signal)" }} />
-                      Cambiar talles (reemplaza los talles actuales de cada seleccionado por estos)
+                      Cambiar tallas (reemplaza las tallas actuales de cada seleccionado por estas)
                     </label>
                     {bulkSizesOn && (
                       <div className="flex flex-wrap gap-1.5">
@@ -18392,7 +18494,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                         })}
                       </div>
                     ) : (
-                      <p className="text-[11px]" style={{ color: "var(--slate)" }}>Todavía no hay colores guardados — usá los números de Roly de abajo.</p>
+                      <p className="text-[11px]" style={{ color: "var(--slate)" }}>Todavía no hay colores guardados — usa los números de Roly de abajo.</p>
                     )}
                     <div className="flex flex-wrap items-center gap-2">
                       <input
@@ -18403,7 +18505,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                         className="rounded-lg p-2 text-xs flex-1 min-w-[150px]"
                         style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}
                       />
-                      <button type="button" onClick={addBulkRoly} className="kulto-btn text-[11px] font-semibold px-3 py-2 rounded-full" style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}>Agregar</button>
+                      <button type="button" onClick={addBulkRoly} className="kulto-btn text-[11px] font-semibold px-3 py-2 rounded-full" style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}>Añadir</button>
                     </div>
                     {bulkRolyMissing.length > 0 && <p className="text-[11px]" style={{ color: "var(--signal)" }}>No encontré estos números: {bulkRolyMissing.join(", ")}</p>}
                     {bulkColors.length > 0 && (
@@ -18421,7 +18523,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                       <input type="checkbox" checked={bulkColorsReplace} onChange={(e) => setBulkColorsReplace(e.target.checked)} style={{ accentColor: "var(--signal)" }} />
                       Reemplazar los colores que ya tienen (si no, se agregan a los que ya tienen)
                     </label>
-                    <p className="text-[10px]" style={{ color: "var(--slate)" }}>Los colores nuevos quedan "Sin foto": después le subís la foto a cada uno desde el lápiz del producto.</p>
+                    <p className="text-[10px]" style={{ color: "var(--slate)" }}>Los colores nuevos quedan "Sin foto": después le subes la foto a cada uno desde el lápiz del producto.</p>
                   </div>
                   <button
                     type="button"
@@ -18640,7 +18742,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                                 disabled={movingSelected}
                                 className="kulto-btn text-[11px] font-semibold px-2.5 py-1 rounded-full"
                                 style={{ background: p.hideCardName ? "var(--sun)" : "var(--ink)", color: p.hideCardName ? "var(--ink)" : "var(--bone)", border: "1px solid var(--line)" }}
-                                title={p.hideCardName ? "El nombre está oculto en la tienda. Tocá para mostrarlo." : "Ocultar el nombre de este producto en la tienda"}
+                                title={p.hideCardName ? "El nombre está oculto en la tienda. Toca para mostrarlo." : "Ocultar el nombre de este producto en la tienda"}
                               >
                                 {p.hideCardName ? "Nombre oculto" : "Ocultar nombre"}
                               </button>
@@ -18669,7 +18771,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                             {modelsOpen && (
                               <div className="rounded-xl p-3 flex flex-col gap-2 ml-2" style={{ background: "var(--ink-3)", border: "1px solid var(--line)" }} onClick={(e) => e.stopPropagation()}>
                                 <p className="text-[11px]" style={{ color: "var(--slate)" }}>
-                                  Tildá las prendas donde también se vende "{p.name}", elegí qué tipo es (carpeta) y ponele su precio — cada prenda puede costar distinto. Destildar una la saca (borra esa copia).
+                                  Tildá las prendas donde también se vende "{p.name}", elige qué tipo es (carpeta) y ponele su precio — cada prenda puede costar distinto. Destildar una la saca (borra esa copia).
                                 </p>
                                 <div className="flex flex-col gap-2">
                                   {categories.map((cat) => {
@@ -18720,7 +18822,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                                               className="kulto-btn text-[11px] font-semibold px-3 py-2 rounded-full"
                                               style={{ background: "var(--sun)", color: "var(--ink)", opacity: busy || (!!existing && cfg?.sub === undefined && cfg?.price === undefined) ? 0.5 : 1 }}
                                             >
-                                              {existing ? "Guardar" : "Agregar"}
+                                              {existing ? "Guardar" : "Añadir"}
                                             </button>
                                           </div>
                                         )}
@@ -18757,7 +18859,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
           <div className="grid md:grid-cols-2 gap-6">
             <div className="flex flex-col gap-6">
               <div className="rounded-2xl p-3 text-xs" style={{ background: "var(--ink-2)", border: "1px dashed var(--line)", color: "var(--slate)" }}>
-                Acá cargás y editás únicamente las prendas base que se usan en "Personalizar" — no se mezclan con el catálogo de venta normal.
+                Aquí cargas y editás únicamente las prendas base que se usan en "Personalizar" — no se mezclan con el catálogo de venta normal.
               </div>
               <AdminTemplateForm
                 categories={categories}
@@ -18900,7 +19002,7 @@ function Header({ page, setPage, cartCount, onOpenCart, logoImage, logoText, cus
   // Menú flotante de "Productos" (desktop) — lista "Catálogo" + los accesos
   // directos que el admin haya elegido a mano en Ajustes (no se arma solo
   // listando grupos, esos son otra cosa, se usan para los banners). El
-  // desplegable del celular usa su propio estado porque se despliega inline
+  // desplegable del móvil usa su propio estado porque se despliega inline
   // en vez de flotar.
   const [catalogMenuOpen, setCatalogMenuOpen] = useState(false);
   const [catalogMenuOpenMobile, setCatalogMenuOpenMobile] = useState(false);
@@ -18910,7 +19012,7 @@ function Header({ page, setPage, cartCount, onOpenCart, logoImage, logoText, cus
   const displayMenuItems = getDisplayMenuItems(products, productsMenuItems, GARMENT_FAMILIES, garmentFamilyOf);
   // Qué acceso directo (de categoría) tiene desplegado su lista de
   // subcategorías ahora mismo — uno a la vez, y por separado en desktop y
-  // celular porque son dos desplegables independientes.
+  // móvil porque son dos desplegables independientes.
   const [expandedMenuItemId, setExpandedMenuItemId] = useState(null);
   const [expandedMenuItemIdMobile, setExpandedMenuItemIdMobile] = useState(null);
   const goCatalog = (item) => {
@@ -19288,7 +19390,7 @@ function MarqueeStrip() {
 }
 
 // Botón para instalar la web como app (PWA). En Android/Chrome el navegador
-// dispara el evento "beforeinstallprompt" y acá lo guardamos para poder
+// dispara el evento "beforeinstallprompt" y aquí lo guardamos para poder
 // mostrar nuestro propio botón "Instalar" (en vez de esperar a que el
 // cliente encuentre la opción sola en el menú del navegador). En iPhone/iPad
 // (Safari) ese evento no existe — ahí la instalación es manual, así que
@@ -19591,7 +19693,7 @@ function Footer({ settings }) {
       </button>
     );
   }
-  // El mail y el teléfono ya no se muestran directo acá — se piden por este
+  // El mail y el teléfono ya no se muestran directo aquí — se piden por este
   // formulario, que manda a ADMIN_EMAIL (redirigido de verdad a la casilla
   // real del dueño, ver ADMIN_NOTIFICATION_EMAIL).
   items.push(
