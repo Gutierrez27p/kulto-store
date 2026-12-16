@@ -7,8 +7,119 @@ export const safeId = (id) => typeof id === "string" && /^p_[a-z0-9]+$/i.test(id
 export const slug = (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 export const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 export const xml = escapeHtml;
-export const productUrl = (id) => ORIGIN + "/producto/" + encodeURIComponent(id);
 export const categoryUrl = (name) => ORIGIN + "/categoria/" + slug(name);
+export const collectionUrl = (name) => ORIGIN + "/coleccion/" + slug(name);
+export const INSTAGRAM_URL = "https://instagram.com/kulto25";
+export const OG_IMAGE = ORIGIN + "/icon-512.png";
+
+// Mismo criterio de nombre visible que src/peninsular-text.js (duplicado
+// mínimo para que las funciones serverless no dependan del bundle SPA).
+const GENERIC_DESIGN_NAMES = new Map([
+  ["anime", "Anime Spirit"], ["cromo", "Chrome Wave"], ["cromado", "Chrome Wave"],
+  ["oriental", "Tokyo Lines"], ["woman", "Woman Power"],
+  ["born of shadows", "Born of Shadows"],
+  ["camisetas premium oversize", "Oversize Premium"],
+  ["camiseta premium oversize", "Oversize Premium"],
+  ["camisetas oversize", "Oversize"], ["camisetas clasicas", "Clásica KULTO"],
+  ["camisetas clásicas", "Clásica KULTO"],
+]);
+export function displayProductName(product) {
+  const raw = String(product?.name || product?.designs?.[0]?.name || "").trim();
+  if (!raw) return "Prenda KULTO";
+  const cleaned = raw.replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
+  const match = cleaned.match(/^(.*?)[\s-]*(\d{1,3})$/);
+  const base = (match ? match[1] : cleaned).trim();
+  const edition = match ? match[2].padStart(2, "0") : "";
+  const mapped = GENERIC_DESIGN_NAMES.get(base.toLowerCase());
+  if (mapped) return edition ? `${mapped} ${edition}` : mapped;
+  return cleaned;
+}
+export function garmentLabel(product) {
+  const text = [product?.category, product?.subcategory, product?.group, product?.name].join(" ").toLowerCase();
+  if (/sudadera|hoodie/.test(text)) return "Sudadera personalizada";
+  if (/oversize/.test(text)) return "Camiseta oversize personalizada";
+  if (/top|crop/.test(text)) return "Top personalizado";
+  if (/tote|bolsa/.test(text)) return "Tote bag personalizada";
+  if (/camiseta|remera/.test(text)) return "Camiseta personalizada";
+  return "Prenda personalizada";
+}
+export function productPath(product) {
+  if (!product || typeof product === "string") return "/producto/" + encodeURIComponent(product || "");
+  const base = slug(garmentLabel(product) + " " + displayProductName(product)).slice(0, 80).replace(/-$/, "");
+  return "/producto/" + (base ? base + "-" : "") + product.id;
+}
+export const productUrl = (product) => ORIGIN + productPath(product);
+// Acepta la URL antigua /producto/p_xxx y la nueva /producto/<slug>-p_xxx.
+export function parseProductParam(value) {
+  const match = String(value || "").match(/(p_[a-z0-9]+)$/i);
+  return match && safeId(match[1]) ? match[1] : null;
+}
+export function priceOf(product) {
+  const price = Number(product?.tags?.oferta && product?.salePrice ? product.salePrice : product?.price);
+  return Number.isFinite(price) && price >= 0 ? price : null;
+}
+export const formatEuro = (value) => Number(value).toFixed(2).replace(".", ",") + " €";
+
+// Solo campos públicos y comerciales de ajustes: nunca contactos ni pagos.
+export function publicSettings(settings) {
+  const s = settings && typeof settings === "object" ? settings : {};
+  const num = (v) => Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null;
+  return {
+    freeShippingThreshold: num(s.freeShippingThreshold),
+    depositPercent: num(s.depositPercent) || 50,
+    personalizedBasePrice: num(s.personalizedBasePrice),
+    banners: (Array.isArray(s.banners) ? s.banners : [])
+      .filter(b => b && b.active !== false && typeof b.title === "string" && b.title.trim())
+      .map(b => ({
+        title: b.title.trim().slice(0, 80),
+        subtitle: typeof b.subtitle === "string" ? b.subtitle.trim().slice(0, 300) : "",
+        image: typeof b.image === "string" && /^https:\/\//i.test(b.image) ? b.image : null,
+        group: typeof b.ctaGroup === "string" ? b.ctaGroup.trim().slice(0, 80) : "",
+      })),
+  };
+}
+export async function publishedSettings() {
+  return publicSettings(parseJson(await readOne("kulto:settings"), null));
+}
+export async function loadProducts(ids) {
+  const products = [];
+  for (let i = 0; i < ids.length; i += 80) {
+    const batch = ids.slice(i, i + 80);
+    const rows = await readKeys(batch.map(id => "kulto:product:" + id));
+    for (const id of batch) {
+      const p = parseJson(rows.get("kulto:product:" + id), null);
+      if (p && p.id === id && !p.tags?.template && !p.hidden) products.push(p);
+    }
+  }
+  return products;
+}
+export const LANDINGS = [
+  { path: "/camisetas-personalizadas", h1: "Camisetas personalizadas en España",
+    title: "Camisetas personalizadas con tu diseño | KULTO STORE",
+    description: "Crea tu camiseta personalizada con tu foto o diseño: vista previa antes de estampar, producción a pedido y envíos a toda España.",
+    keywords: ["camiseta", "remera"], exclude: ["sudadera"],
+    intro: "Sube tu foto, tu logo o tu diseño y lo estampamos en la camiseta que elijas, en el color y la talla que quieras. Antes de producirla ves la vista previa y confirmas el diseño, así sabes exactamente cómo va a quedar tu prenda." },
+  { path: "/sudaderas-personalizadas", h1: "Sudaderas personalizadas en España",
+    title: "Sudaderas personalizadas con tu diseño | KULTO STORE",
+    description: "Sudaderas personalizadas a pedido con tu diseño o foto: vista previa antes de estampar y envíos a toda España.",
+    keywords: ["sudadera", "hoodie"], exclude: [],
+    intro: "Tu diseño también puede ir en una sudadera: elige modelo, color y talla, sube tu imagen y confirma la vista previa antes de que la produzcamos a pedido para ti." },
+  { path: "/camisetas-oversize", h1: "Camisetas oversize con diseños originales",
+    title: "Camisetas oversize streetwear | KULTO STORE",
+    description: "Camisetas oversize de estilo urbano con diseños originales y opción de personalizar la tuya. Envíos a toda España.",
+    keywords: ["oversize"], exclude: ["sudadera"],
+    intro: "El corte oversize es la base del streetwear de KULTO: prendas amplias con diseños originales de nuestras colecciones y la opción de crear la tuya con tu propio diseño." },
+  { path: "/ropa-personalizada-barcelona", h1: "Ropa personalizada en Barcelona",
+    title: "Camisetas y sudaderas personalizadas en Barcelona | KULTO STORE",
+    description: "Ropa personalizada a pedido con envío a Barcelona centro, Eixample, Poblenou, Badalona y toda España. Vista previa antes de estampar.",
+    keywords: ["camiseta", "sudadera", "oversize"], exclude: [],
+    intro: "KULTO es una tienda online de ropa personalizada que produce a pedido y envía a Barcelona centro, el Eixample, Poblenou, Badalona y el resto del área metropolitana. Elige camiseta, oversize o sudadera, sube tu diseño, confirma la vista previa y lo producimos para ti; también puedes recoger en Sabadell si te viene mejor." },
+  { path: "/ropa-personalizada-sabadell", h1: "Ropa personalizada en Sabadell y Barcelona",
+    title: "Ropa personalizada en Sabadell | KULTO STORE",
+    description: "Camisetas y sudaderas personalizadas a pedido desde Sabadell, con recogida local y envíos a Barcelona y toda España.",
+    keywords: ["camiseta", "sudadera", "oversize"], exclude: [],
+    intro: "KULTO produce ropa personalizada a pedido en Sabadell: camisetas, oversize y sudaderas con tu diseño, recogida local si estás cerca y envíos a Barcelona y al resto de España." },
+];
 
 export async function readKeys(keys) {
   if (!SUPABASE || !PUBLIC_KEY) throw Error("Falta configuración de lectura del catálogo.");
@@ -74,7 +185,10 @@ export function layout({title,description,canonical,body,schema,image,robots,ogT
     '<link rel="canonical" href="'+escapeHtml(canonical)+'"><meta name="robots" content="'+(robots||"index,follow")+'">'+
     '<meta property="og:type" content="'+escapeHtml(ogType||"product")+'"><meta property="og:locale" content="es_ES">'+
     '<meta property="og:title" content="'+escapeHtml(title)+'"><meta property="og:description" content="'+escapeHtml(description)+'">'+
-    (image?'<meta property="og:image" content="'+escapeHtml(image)+'">':'')+graph+
-    '<style>body{margin:0;background:#15131a;color:#f5f0e9;font:16px/1.6 system-ui,Arial,sans-serif}a{color:inherit}header,main,footer{max-width:1060px;margin:auto;padding:20px}header{font-weight:900;letter-spacing:.1em}main{min-height:60vh}h1{font-size:clamp(28px,5vw,54px);line-height:1.15}img{max-width:100%;height:auto;border-radius:14px}.product{display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1fr);gap:30px;align-items:center}.cta{display:inline-block;background:#f4c430;color:#15131a;padding:14px 22px;text-decoration:none;border-radius:8px;font-weight:800}.muted{color:#bab2a8}.list{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}.tile{padding:18px;border:1px solid #444;border-radius:12px;text-decoration:none}footer{border-top:1px solid #555}@media(max-width:650px){.product{grid-template-columns:1fr}}</style></head>'+
+    '<meta property="og:site_name" content="KULTO STORE"><meta property="og:url" content="'+escapeHtml(canonical)+'">'+
+    '<meta property="og:image" content="'+escapeHtml(image||OG_IMAGE)+'">'+
+    '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="'+escapeHtml(title)+'">'+
+    '<meta name="twitter:description" content="'+escapeHtml(description)+'"><meta name="twitter:image" content="'+escapeHtml(image||OG_IMAGE)+'">'+graph+
+    '<style>body{margin:0;background:#15131a;color:#f5f0e9;font:16px/1.6 system-ui,Arial,sans-serif}a{color:inherit}header,main,footer{max-width:1060px;margin:auto;padding:20px}header{font-weight:900;letter-spacing:.1em}main{min-height:60vh}h1{font-size:clamp(28px,5vw,54px);line-height:1.15}img{max-width:100%;height:auto;border-radius:14px}.product{display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1fr);gap:30px;align-items:center}.cta{display:inline-block;background:#f4c430;color:#15131a;padding:14px 22px;text-decoration:none;border-radius:8px;font-weight:800}.muted{color:#bab2a8}.list{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}.tile{padding:18px;border:1px solid #444;border-radius:12px;text-decoration:none;display:block}.tile img{width:100%;aspect-ratio:4/5;object-fit:cover;background:#eee;margin-bottom:10px}.tile strong{display:block}.faq h3{margin-bottom:4px}footer{border-top:1px solid #555}@media(max-width:650px){.product{grid-template-columns:1fr}}</style></head>'+
     '<body><header><a href="'+ORIGIN+'/">KULTO STORE</a></header><main>'+body+'</main><footer><a href="'+ORIGIN+'/">KULTO STORE · España</a> · <a href="'+ORIGIN+'/envios">Envíos</a> · <a href="'+ORIGIN+'/privacidad">Privacidad</a> · <a href="'+ORIGIN+'/aviso-legal">Aviso legal</a> · <a href="'+ORIGIN+'/condiciones">Condiciones de compra</a></footer></body></html>';
 }
