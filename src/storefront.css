@@ -164,3 +164,106 @@
   .kulto-editorial-home .kulto-editorial-cats .kulto-editorial-cat-title{font-size:14.5px}
   .kulto-editorial-home .kulto-editorial-cats .kulto-editorial-cat-hint{font-size:12px}
 }
+
+/* ---------- Contraste y banners originales de colecciones ----------
+   La pasada sportswear aclaró el fondo del bloque «Tu idea. Tu prenda.»
+   pero dejó el texto blanco de la versión oscura: ilegible. Aquí se fija
+   el bloque como banner oscuro con texto blanco (coherente con la tienda
+   blanca/negra y el acento rojo), con colores explícitos que ningún modo
+   claro/oscuro/inversión puede dejar sin contraste: en modo claro la
+   inversión global lo vuelve claro con texto oscuro, también legible. */
+.kulto-editorial-home .kulto-editorial-custom{
+  background-color:#141414;
+  background-image:linear-gradient(118deg,#141414 0%,#2b2b2b 100%);
+  color:#ffffff;border:0;border-radius:14px;box-shadow:none;
+}
+.kulto-editorial-home .kulto-editorial-custom small{color:#ffb59f}
+.kulto-editorial-home .kulto-editorial-custom h2{color:#ffffff !important}
+.kulto-editorial-home .kulto-editorial-custom p{color:#f2f2f2}
+.kulto-editorial-home .kulto-editorial-custom .kulto-editorial-action{background:#e8452c;color:#ffffff;border-radius:999px}
+.kulto-editorial-home .kulto-editorial-custom .kulto-editorial-action:hover{background:#f2543a;color:#ffffff}
+
+/* Promoción estacional: mismo criterio, banner oscuro legible siempre. */
+.kulto-editorial-home .kulto-seasonal-promo-head{background-color:#141414;color:#ffffff}
+.kulto-editorial-home .kulto-seasonal-promo-head h2{color:#ffffff !important}
+.kulto-editorial-home .kulto-seasonal-promo-head p{color:#f2f2f2}
+.kulto-editorial-home .kulto-seasonal-promo-head small{color:#f4ce53}
+.kulto-editorial-home .kulto-seasonal-promo .kulto-editorial-action{background:#e8452c;color:#ffffff}
+.kulto-editorial-home .kulto-seasonal-promo .kulto-editorial-action:hover{background:#f2543a;color:#ffffff}
+
+/* Secciones extra de la portada (favoritos, ofertas, tendencia, CTA,
+   trabajos personalizados y reseñas): texto oscuro sobre blanco, sin
+   depender de variables que la pasada sportswear haya redefinido. */
+.kulto-editorial-home .kulto-editorial-extra{background:#ffffff;color:#111111}
+.kulto-editorial-home .kulto-editorial-extra h2{color:#111111 !important}
+.kulto-editorial-home .kulto-editorial-extra section{color:#111111}
+.kulto-editorial-home .kulto-editorial-trust .kulto-editorial-perks{background:#ffffff;border:1px solid #e5e5e5;color:#111111}
+.kulto-editorial-home .kulto-editorial-perk{color:#111111}
+.kulto-editorial-home .kulto-editorial-perk small{color:#5f5f5f}
+.kulto-editorial-home .kulto-editorial-perk svg{color:#e8452c}
+
+/* Fila de tallas con altura reservada: aunque una prenda no tenga tallas,
+   el precio queda alineado con el de las tarjetas vecinas. */
+.kulto-product-sizes{display:block;min-height:1.4em;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kulto-product-colors{min-height:16px}
+
+/* Banners de colecciones como en la web original (vídeo de producción):
+   tarjetas redondeadas con la imagen a todo color protagonista, título
+   abajo sobre degradado oscuro, descripción que sube al pasar el ratón
+   (visible y recortada en móvil, donde no hay ratón) y banner ancho con
+   su botón rojo. Se restauran las variables oscuras originales dentro
+   del banner para que la tienda blanca no lo aplane a blanco/negro.
+   Enlaces y destinos al catálogo: intactos, solo cambia el aspecto. */
+.kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile{
+  --ink:#15131a;--ink-2:#242129;--ink-3:#322f35;
+  --bone:#f3efe6;--slate:#ddd7d0;--sun:#facc15;--signal:#e8452c;
+  --line:rgba(255,255,255,.18);
+  border-radius:22px;overflow:hidden;isolation:isolate;
+  background-color:#242129;color:#f3efe6;
+  box-shadow:0 14px 34px -18px rgba(0,0,0,.45);
+}
+.kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile h3{
+  color:#f3efe6 !important;text-transform:uppercase;letter-spacing:-.045em;
+}
+.kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile p{color:#f3efe6}
+.kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc-text{
+  color:#ffffff;background:rgba(0,0,0,.72);
+}
+.kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-btn{
+  background:#e8452c;color:#ffffff;border-radius:999px;
+}
+.kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-btn:hover{background:#f2543a;color:#ffffff}
+.kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile-img{transition:transform .4s ease}
+.kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile:hover .kulto-banner-tile-img,
+.kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile:focus-visible .kulto-banner-tile-img{transform:scale(1.06)}
+.kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc{
+  display:grid;grid-template-rows:0fr;opacity:0;transform:translateY(14px);
+  transition:grid-template-rows .35s ease,opacity .35s ease,transform .35s ease;
+}
+.kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc>div{overflow:hidden;min-height:0}
+.kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile:hover .kulto-tile-desc,
+.kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile:focus-within .kulto-tile-desc{
+  grid-template-rows:1fr;opacity:1;transform:translateY(0);
+}
+.kulto-editorial-home .kulto-editorial-extra .kulto-banner-clickable{cursor:pointer}
+.kulto-editorial-home .kulto-editorial-extra .kulto-banner-clickable:hover{
+  transform:scale(1.012);
+  box-shadow:0 0 0 3px var(--banner-glow,transparent),0 18px 40px -14px var(--banner-glow,transparent);
+}
+.kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile:focus-visible{outline:3px solid #e8452c;outline-offset:3px}
+@media(hover:none){
+  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc{
+    grid-template-rows:1fr;opacity:1;transform:translateY(0);
+  }
+  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc-text{
+    display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;
+  }
+}
+@media(max-width:767px){
+  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile{border-radius:16px}
+}
+@media(prefers-reduced-motion:reduce){
+  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile,
+  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile-img,
+  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc{transition:none !important}
+}

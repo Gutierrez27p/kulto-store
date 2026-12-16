@@ -13,6 +13,7 @@ import "./editorial.css";
 import "./storefront.css";
 import "./admin.css";
 import { escapeEmailHtml, secureSixDigitCode } from "./email-safety.js";
+import { ownerAuthErrorMessage, ownerVerificationErrorMessage, isConfirmedOwnerUser } from "./owner-auth-errors.js";
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -3750,7 +3751,7 @@ function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCar
             {colors.length > 6 && <span className="text-xs" style={{ color: "#767677" }}>+{colors.length - 6} colores</span>}
           </div>
         )}
-        {sizeText && <span className="kulto-product-sizes">{sizeText}</span>}
+        <span className="kulto-product-sizes" aria-hidden={!sizeText}>{sizeText || "\u00a0"}</span>
         <div className="kulto-product-price">
           {onSale ? (
             <>
@@ -20134,7 +20135,7 @@ export default function App() {
   // Si el mail de la cuenta logueada es el de ADMIN_EMAIL, "Mi cuenta" muestra
   // el panel de administrador en vez de la cuenta de cliente normal.
   const [verifiedOwner,setVerifiedOwner]=useState(false);
-  const isConfirmedOwner=(user)=>!!user?.id && !!user.email_confirmed_at && user.is_anonymous!==true && normalizeEmail(user.email)===normalizeEmail(ADMIN_EMAIL);
+  const isConfirmedOwner=(user)=>isConfirmedOwnerUser(user,ADMIN_EMAIL);
   const isAdminAccount = verifiedOwner && !!customer && normalizeEmail(customer.email)===normalizeEmail(ADMIN_EMAIL);
   // Never restore owner privileges from legacy browser sessions or KV metadata.
   useEffect(()=>{
@@ -20987,12 +20988,20 @@ export default function App() {
     const norm = normalizeEmail(email);
     if(norm===normalizeEmail(ADMIN_EMAIL)){
       // The owner password is verified by Supabase Auth, not the public KV row.
-      const {error}=await supabase.auth.signInWithPassword({email:norm,password});
-      if(error)return {ok:false,error:"No se pudo iniciar sesión de propietario en Supabase Auth."};
-      const verified=await supabase.auth.getUser();
+      // El error se traduce a su causa real (credenciales, correo sin
+      // confirmar, límite de intentos, red o configuración) para que el
+      // propietario sepa qué revisar; nunca se muestra la contraseña ni
+      // claves, y no hay ningún atajo de acceso alternativo.
+      let signIn;
+      try{signIn=await supabase.auth.signInWithPassword({email:norm,password});}
+      catch(error){return {ok:false,error:ownerAuthErrorMessage(error,ADMIN_EMAIL)};}
+      if(signIn.error)return {ok:false,error:ownerAuthErrorMessage(signIn.error,ADMIN_EMAIL)};
+      let verified;
+      try{verified=await supabase.auth.getUser();}
+      catch(error){await supabase.auth.signOut().catch(()=>{});return {ok:false,error:ownerAuthErrorMessage(error,ADMIN_EMAIL)};}
       if(verified.error||!isConfirmedOwner(verified.data?.user)){
         await supabase.auth.signOut();
-        return {ok:false,error:"La cuenta propietaria no está verificada."};
+        return {ok:false,error:ownerVerificationErrorMessage(verified.data?.user,verified.error,ADMIN_EMAIL)};
       }
       await storageDelete("kulto:customer-session",false);
       setVerifiedOwner(true);
