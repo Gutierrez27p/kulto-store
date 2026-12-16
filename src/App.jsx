@@ -7,7 +7,7 @@ import { productCardImageCandidates, nextProductCardImage } from "./product-card
 import { isTshirtProduct } from "./shared-tshirt-mockup.js";
 import { availableMockupScopes, mockupScopeOfProduct, modelHasScope, resolveLibraryMockup, countMockupImpact } from "./mockup-routing.js";
 import { makeArtworkBatchPlan, applyArtworkBatch } from "./mockup-artwork-batch.js";
-import { coverForHomeCategory, firstCategoryImage } from "./home-category-covers.js";
+import { coverForHomeCategory, categoryImageCandidates } from "./home-category-covers.js";
 import { peninsularText, displayProductName } from "./peninsular-text.js";
 import { getDisplayMenuItems, getMegaMenuTiles, menuTileMedia, megaMenuImageStyle } from "./mega-menu-tiles.js";
 import "./editorial.css";
@@ -111,6 +111,7 @@ const ADMIN_TABS = [
 const ADMIN_TAB_KEYS = ADMIN_TABS.map(([key]) => key);
 const ADMIN_TAB_META = {
   productos: { icon: Shirt, hint: "Fotos, precios y stock" },
+  "subir-producto": { icon: Upload, hint: "Nuevo producto paso a paso" },
   inicio: { icon: LayoutGrid, hint: "Portadas, categorías y banners" },
   mockups: { icon: Boxes, hint: "Modelos y asignación masiva" },
   promociones: { icon: Gift, hint: "Campañas y productos incluidos" },
@@ -5164,12 +5165,37 @@ function CustomWorkCarousel({ items = [], speed = 0.5 }) {
 
 /* Editorial home: only catalogue data is used; no products, names or prices
    are replaced. The existing product editor and cart continue to own state. */
+// Portada de categoría: prueba las candidatas en orden (configurada,
+// fotos de productos de la categoría…) y solo deja el fallback «K.» si
+// ninguna carga. Carga prioritaria: son las primeras imágenes de la
+// portada, no deben esperar al lazy como el resto.
+function CategoryCoverImage({ candidates }) {
+  const [failed, setFailed] = useState([]);
+  const src = (candidates || []).find((c) => !failed.includes(c));
+  if (!src) return null;
+  return (
+    <img
+      src={src}
+      alt=""
+      loading="eager"
+      fetchpriority="high"
+      onError={() => setFailed((prev) => (prev.includes(src) ? prev : [...prev, src]))}
+    />
+  );
+}
+
 function EditorialHomeIntro({ products, settings, onGoCatalog, onGoWizard }) {
   const uniqueCategories = [...new Set((products || []).flatMap(p => [p.category, ...(p.extraCategories || [])]).filter(Boolean))];
   const categories = [...GARMENT_FAMILIES.filter(f=>products.some(p=>garmentFamilyOf(p)===f.id)), {id:"personalizar",title:"Personaliza",subtitle:"Crea tu propio diseño"}].map(({id,title,subtitle}) => {
     const familyProducts = products.filter(p => garmentFamilyOf(p) === id);
-    const autoPhoto = firstCategoryImage(familyProducts);
-    return {id,label:title,hint:subtitle,count:familyProducts.length,image:coverForHomeCategory(settings?.homeCategoryCovers,id,autoPhoto)};
+    // «Personaliza» no es una familia de prenda: sus candidatas salen de
+    // las prendas personalizables/base, o de cualquier producto si no hay.
+    const coverSource = id === "personalizar"
+      ? (products.filter(p => p.tags?.customDesign || p.tags?.template).length
+          ? products.filter(p => p.tags?.customDesign || p.tags?.template)
+          : products)
+      : familyProducts;
+    return {id,label:title,hint:subtitle,count:familyProducts.length,images:categoryImageCandidates(settings?.homeCategoryCovers,id,coverSource)};
   });
   const fallbackHero = "https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=1800&q=85";
   const hero = settings?.heroImage || settings?.heroImages?.[0] || fallbackHero;
@@ -5204,13 +5230,13 @@ function EditorialHomeIntro({ products, settings, onGoCatalog, onGoWizard }) {
           <button type="button" className="kulto-editorial-textlink" onClick={() => onGoCatalog({})}>Ver todas las categorías →</button>
         </div>
         <div className="kulto-editorial-cats">
-          {categories.map(({ id, label, hint, count, image }) => (
+          {categories.map(({ id, label, hint, count, images }) => (
             <button type="button" key={label} className="kulto-editorial-cat"
               onClick={() => id === "personalizar" ? onGoWizard() : onGoCatalog({ category:"__family_" + id })}
               aria-label={`Explorar ${label}`}>
               <span className="kulto-editorial-cat-media">
                 <span aria-hidden="true" className="kulto-editorial-cat-fallback">K.</span>
-                {image && <img src={image} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }}/>}
+                <CategoryCoverImage candidates={images} />
               </span>
               <span className="kulto-editorial-cat-label">
                 <span className="kulto-editorial-cat-title"><span>{label}</span><ArrowRight size={15} aria-hidden="true"/></span>
@@ -6745,7 +6771,12 @@ function PickFlipCard({ title, hideName = false, thumb, thumbFill = false, bg, d
 }
 
 function Wizard({ products, categories, settings, designLibrary, designFolders, onAddToCart, onOpenProduct, favorites, onToggleFavorite, onGoHome }) {
-  const [step, setStep] = useState(1); // 1 prenda, 2 color, 3 talla, 4 diseño (fuente/adelante/atrás/vista final)
+  const [step, setStep] = useState(1);
+  // Colores guardados: la librería puede tener cientos; por defecto se ven
+  // los ya elegidos y unos pocos habituales, con buscador y «ver todos».
+  const [savedColorQuery, setSavedColorQuery] = useState("");
+  const [showAllSavedColors, setShowAllSavedColors] = useState(false);
+  const [mockupOpen, setMockupOpen] = useState(null); // 1 prenda, 2 color, 3 talla, 4 diseño (fuente/adelante/atrás/vista final)
   const [prod, setProd] = useState(null);
   const [colorIdx, setColorIdx] = useState(0);
   const [colorConfirm, setColorConfirm] = useState(null);
@@ -10091,11 +10122,26 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
             </div>
             {draft.colors.length > 0 && <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Toca un color de la lista para editarlo.</p>}
 
-            {savedColors && savedColors.length > 0 && (
+            {savedColors && savedColors.length > 0 && (() => {
+              const q = savedColorQuery.trim().toLowerCase();
+              const isChosen = (c) => draft.colors.some((d) => d.name === c.name && d.hex === c.hex);
+              const matches = q ? savedColors.filter((c) => String(c.name || "").toLowerCase().includes(q)) : savedColors;
+              const visibleSavedColors = q || showAllSavedColors
+                ? matches
+                : [...savedColors.filter(isChosen), ...savedColors.filter((c) => !isChosen(c)).slice(0, 12)];
+              return (
               <div className="mb-3">
-                <p className="text-xs mb-1" style={{ color: "var(--slate)" }}>Colores guardados — toca uno para reusarlo:</p>
+                <p className="text-xs mb-1" style={{ color: "var(--slate)" }}>Colores guardados ({savedColors.length}) — toca uno para reusarlo:</p>
+                <input
+                  value={savedColorQuery}
+                  onChange={(e) => setSavedColorQuery(e.target.value)}
+                  placeholder="Buscar un color guardado…"
+                  aria-label="Buscar un color guardado"
+                  className="w-full rounded-xl p-2 text-sm mb-2"
+                  style={inputStyle}
+                />
                 <div className="flex flex-wrap gap-2">
-                  {savedColors.map((c, i) => (
+                  {visibleSavedColors.map((c, i) => (
                     <div
                       key={i}
                       onClick={() => pickSavedColor(c)}
@@ -10110,8 +10156,22 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
                     </div>
                   ))}
                 </div>
+                {q && matches.length === 0 && (
+                  <p className="text-xs mt-2" style={{ color: "var(--slate)" }}>Ningún color guardado coincide con «{savedColorQuery.trim()}».</p>
+                )}
+                {!q && savedColors.length > visibleSavedColors.length && (
+                  <button type="button" onClick={() => setShowAllSavedColors(true)} className="kulto-btn text-xs font-semibold px-3 py-2 rounded-full mt-2" style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}>
+                    Ver todos los colores ({savedColors.length})
+                  </button>
+                )}
+                {!q && showAllSavedColors && savedColors.length > 12 && (
+                  <button type="button" onClick={() => setShowAllSavedColors(false)} className="kulto-btn text-xs font-semibold px-3 py-2 rounded-full mt-2" style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}>
+                    Ver menos colores
+                  </button>
+                )}
               </div>
-            )}
+              );
+            })()}
 
             <div className="mb-3 rounded-xl p-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
               <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
@@ -10279,7 +10339,16 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
               )}
             </div>
           </div>
-          <AdminMockupEditor draft={draft} setDraft={setDraft} inputStyle={inputStyle} />
+          <details
+            className="kulto-product-advanced"
+            open={mockupOpen ?? !!(draft.mockup && (draft.mockup.base || draft.mockup.backBase || draft.mockup.design || draft.mockup.backDesign || draft.mockup.cover || draft.mockup.logoLight || draft.mockup.logoDark))}
+            onToggle={(e) => setMockupOpen(e.currentTarget.open)}
+          >
+            <summary>Mockup avanzado{draft.mockup && (draft.mockup.base || draft.mockup.design || draft.mockup.cover) ? " · en uso" : ""}</summary>
+            <div className="kulto-product-advanced-body">
+              <AdminMockupEditor draft={draft} setDraft={setDraft} inputStyle={inputStyle} />
+            </div>
+          </details>
           {draft.colors.length > 1 && draft.photoPool.length > 0 && !draft.colors.some((c) => (c.images || []).length > 0) && (
             <div className="rounded-2xl p-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
               <label className="flex items-center gap-2 text-xs mb-2 font-semibold cursor-pointer" style={{ color: "var(--bone)" }}>
@@ -17630,11 +17699,17 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
   // nuevo cada vez que se elige un destino (aunque sea el mismo de antes),
   // para que este efecto siempre dispare.
   useEffect(() => {
-    if (jumpTo?.tab && allowedTabs.includes(jumpTo.tab)) setTab(jumpTo.tab);
+    if (jumpTo?.tab && (allowedTabs.includes(jumpTo.tab) || (jumpTo.tab === "subir-producto" && allowedTabs.includes("productos")))) setTab(jumpTo.tab);
   }, [jumpTo]);
   // Productos normales y prendas base para Personalizar se editan por separado,
   // cada una en su propia pestaña, para no mezclarlas nunca en la misma lista.
   const [editingProduct, setEditingProduct] = useState(null);
+  // La antigua pestaña Productos era una lista gigante con todo mezclado.
+  // Ahora se reparte en apartados: lista, subida masiva, diseños/prendas y
+  // categorías/grupos; y el editor vive en su propio apartado
+  // «subir-producto» (tab interna, permiso «productos»).
+  const [productSection, setProductSection] = useState("lista");
+  const [productSavedNotice, setProductSavedNotice] = useState("");
   const [editingTemplate, setEditingTemplate] = useState(null);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const templateProducts = products.filter((p) => p.tags?.template);
@@ -18014,8 +18089,19 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
   // Resumen con datos reales ya cargados en el panel (sin consultas nuevas).
   const pendingOrders = orders.filter((o) => !o.archived && o.status !== "completado").length;
   const activeOrders = orders.filter((o) => !o.archived).length;
-  const goAdminTab = (key) => { setTab(key); try { window.scrollTo({ top: 0 }); } catch { /* nada */ } };
-  const canOpenTab = (key) => allowedTabs.includes(key) && (key !== "costos" || isOwner);
+  const goAdminTab = (key, section) => {
+    if (section) setProductSection(section);
+    setTab(key);
+    try { window.scrollTo({ top: 0 }); } catch { /* nada */ }
+  };
+  const canOpenTab = (key) => (key === "subir-producto"
+    ? allowedTabs.includes("productos")
+    : allowedTabs.includes(key) && (key !== "costos" || isOwner));
+  const openProductEditor = (product = null) => {
+    setEditingProduct(product);
+    setProductSavedNotice("");
+    goAdminTab("subir-producto");
+  };
   const adminNavGroups = [
     { title: "Tienda", keys: ["productos", "inicio", "mockups", "promociones", "personalizar"] },
     { title: "Ventas", keys: ["pedidos", "ventas", "estadisticas", "compras", "costos"] },
@@ -18026,14 +18112,15 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
     { label: "Pedidos pendientes", value: pendingOrders, hint: "Por preparar o completar", icon: Package, tab: "pedidos", alert: pendingOrders > 0 },
     { label: "Productos", value: sellableProducts.length, hint: "Prendas a la venta en la tienda", icon: Shirt, tab: "productos" },
     { label: "Prendas base", value: templateProducts.length, hint: "Para el personalizador", icon: Sparkles, tab: "personalizar" },
-    { label: "Fotos por clasificar", value: photoInbox.length, hint: "En la bandeja de fotos", icon: Upload, tab: "productos", alert: photoInbox.length > 0 },
+    { label: "Fotos por clasificar", value: photoInbox.length, hint: "En la bandeja de fotos", icon: Upload, tab: "productos", section: "masiva", alert: photoInbox.length > 0 },
     { label: "Pedidos activos", value: activeOrders, hint: "Sin archivar", icon: TrendingUp, tab: "pedidos" },
     { label: "Clientes", value: customers.length, hint: "Cuentas registradas", icon: UserPlus, tab: "clientes" },
     { label: "Reseñas", value: reviews.length, hint: "Opiniones recibidas", icon: Star, tab: "resenas" },
     { label: "Diseños", value: designLibrary.length, hint: "En la biblioteca de diseños", icon: LayoutGrid, tab: "personalizar" },
   ].filter((stat) => canOpenTab(stat.tab));
   const quickActions = [
-    ["productos", "Añadir o editar productos"],
+    ["subir-producto", "Subir un producto"],
+    ["productos", "Editar productos"],
     ["pedidos", "Revisar pedidos"],
     ["inicio", "Cambiar la portada"],
     ["personalizar", "Personalizador y diseños"],
@@ -18051,7 +18138,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
         </div>
         <div className="kulto-admin-head-actions">
           {hasDraftChanges && canOpenTab("productos") && (
-            <button type="button" onClick={() => goAdminTab("productos")} className="kulto-admin-draft-pill">
+            <button type="button" onClick={() => goAdminTab("productos", "lista")} className="kulto-admin-draft-pill">
               Cambios sin publicar
             </button>
           )}
@@ -18087,8 +18174,8 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                 const Icon = meta.icon || LayoutGrid;
                 const active = tab === key;
                 return (
+                  <React.Fragment key={key}>
                   <button
-                    key={key}
                     type="button"
                     onClick={() => goAdminTab(key)}
                     className={`kulto-admin-nav-item${active ? " is-active" : ""}`}
@@ -18101,6 +18188,21 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                     </span>
                     {key === "pedidos" && pendingOrders > 0 && <span className="kulto-admin-nav-badge" aria-label={`${pendingOrders} pedidos pendientes`}>{pendingOrders}</span>}
                   </button>
+                  {key === "productos" && (
+                    <button
+                      type="button"
+                      onClick={() => openProductEditor(null)}
+                      className={`kulto-admin-nav-item kulto-admin-nav-upload${tab === "subir-producto" ? " is-active" : ""}`}
+                      aria-current={tab === "subir-producto" ? "page" : undefined}
+                    >
+                      <Upload size={18} className="shrink-0" />
+                      <span className="min-w-0">
+                        <span className="block">Subir producto</span>
+                        <span className="kulto-admin-nav-hint">Nuevo producto paso a paso</span>
+                      </span>
+                    </button>
+                  )}
+                  </React.Fragment>
                 );
               })}
             </div>
@@ -18115,7 +18217,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
             {summaryStats.map((stat) => {
               const Icon = stat.icon;
               return (
-                <button key={stat.label} type="button" onClick={() => goAdminTab(stat.tab)} className={`kulto-admin-stat${stat.alert ? " is-alert" : ""}`}>
+                <button key={stat.label} type="button" onClick={() => goAdminTab(stat.tab, stat.section)} className={`kulto-admin-stat${stat.alert ? " is-alert" : ""}`}>
                   <span className="kulto-admin-stat-icon"><Icon size={19} /></span>
                   <span className="kulto-admin-stat-value">{stat.value}</span>
                   <span className="kulto-admin-stat-label">{stat.label}</span>
@@ -18126,12 +18228,12 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
           </div>
           <div className="kulto-admin-panel-card">
             <h3>Acciones rápidas</h3>
-            <p>{hasDraftChanges ? "Tienes cambios sin publicar: revísalos en Productos y súbelos cuando estén listos." : "Todo publicado. Elige qué quieres hacer ahora:"}</p>
+            <p>{hasDraftChanges ? "Tienes cambios sin publicar: súbelos con «Subir cambios» en Productos cuando estén listos." : "Todo publicado. Elige qué quieres hacer ahora:"}</p>
             <div className="kulto-admin-quick">
               {quickActions.map(([key, label]) => {
                 const Icon = (ADMIN_TAB_META[key] || {}).icon || LayoutGrid;
                 return (
-                  <button key={key} type="button" onClick={() => goAdminTab(key)}>
+                  <button key={key} type="button" onClick={() => key === "subir-producto" ? openProductEditor(null) : goAdminTab(key)}>
                     <Icon size={18} className="shrink-0" /> {label}
                   </button>
                 );
@@ -18155,9 +18257,54 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
         <AdminGarmentMockupLibrary products={sellableProducts} categories={categories} groups={groups} designLibrary={designLibrary} models={settings?.garmentMockupLibrary || []} onSaveModels={onSaveGarmentModels} onSaveProductsBulk={onSaveProductsBulk} />
       )}
 
+      {tab === "subir-producto" && canOpenTab("subir-producto") && (
+        <div className="kulto-admin-upload">
+          <div className="kulto-admin-upload-head">
+            <button type="button" onClick={() => { setEditingProduct(null); goAdminTab("productos", "lista"); }} className="kulto-admin-back-btn">
+              <ChevronLeft size={18} /> Volver a Productos
+            </button>
+            <div>
+              <h3>{editingProduct ? "Editar producto" : "Subir producto"}</h3>
+              <p>{editingProduct ? "Cambia lo que necesites paso a paso y guarda." : "Como en Wallapop: fotos primero y un paso cada vez."}</p>
+            </div>
+          </div>
+          {productSavedNotice && (
+            <div className="kulto-admin-saved-notice" role="status">
+              <p><strong>«{productSavedNotice}» guardado.</strong> Recuerda tocar «Subir cambios» en Productos para que lo vean los clientes.</p>
+              <div className="flex gap-2 flex-wrap">
+                <button type="button" onClick={() => { setProductSavedNotice(""); goAdminTab("productos", "lista"); }} className="kulto-btn text-sm font-semibold px-4 py-2 rounded-full" style={{ background: "var(--sun)", color: "#fff" }}>Ver en Productos</button>
+                <button type="button" onClick={() => setProductSavedNotice("")} className="kulto-btn text-sm font-semibold px-4 py-2 rounded-full" style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}>Subir otro producto</button>
+              </div>
+            </div>
+          )}
+          <AdminProductForm categories={categories} groups={groups} onAddCategory={onAddCategory} onAddGroup={onAddGroup} savedColors={savedColors} onSaveColorToLibrary={onSaveColorToLibrary} onRemoveColorFromLibrary={onRemoveColorFromLibrary} onSave={async (p) => { const ok = await onSaveProduct(p); if (ok !== false) { setEditingProduct(null); setProductSavedNotice(p.name || "Producto"); } return ok; }} editing={editingProduct} onCancelEdit={() => { setEditingProduct(null); goAdminTab("productos", "lista"); }} allProducts={sellableProducts} />
+        </div>
+      )}
+
       {tab === "productos" && (
         <>
-          {(() => {
+          <nav className="kulto-admin-subnav" aria-label="Apartados de productos">
+            {[
+              ["lista", "Productos"],
+              ["masiva", "Subida masiva"],
+              ["disenos", "Diseños y prendas"],
+              ["categorias", "Categorías y grupos"],
+            ].map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setProductSection(key)}
+                aria-current={productSection === key ? "page" : undefined}
+                className={`kulto-admin-subnav-item${productSection === key ? " is-active" : ""}`}
+              >
+                {label}
+              </button>
+            ))}
+            <button type="button" onClick={() => openProductEditor(null)} className="kulto-admin-subnav-upload">
+              <Plus size={17} /> Subir producto
+            </button>
+          </nav>
+          {productSection === "lista" && (() => {
             const bad = Array.from(new Set(Object.values(UNREADABLE_PRODUCTS).flat()));
             if (!bad.length) return null;
             return (
@@ -18180,7 +18327,6 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
               </div>
             );
           })()}
-          <AdminFabricPanel products={products} settings={settings} onSave={onSaveSettings} categories={categories} />
           <div
             className="rounded-2xl p-4 mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
             style={{ background: hasDraftChanges ? "var(--ink-2)" : "transparent", border: hasDraftChanges ? "1px solid var(--sun)" : "1px dashed var(--line)" }}
@@ -18225,6 +18371,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
             </div>
           </div>
 
+          {productSection === "masiva" && (<>
           <AdminPhotoInbox
             inbox={photoInbox}
             draftProducts={products}
@@ -18237,9 +18384,11 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
           />
 
           <AdminBulkProductUpload categories={categories} groups={groups} allProducts={sellableProducts} onSaveProduct={onSaveProduct} />
+          </>)}
 
-          <div className="grid md:grid-cols-2 lg:grid-cols-[240px_minmax(0,1fr)_minmax(0,1fr)] gap-6 mt-6">
-          <aside className="md:col-span-2 lg:col-span-1">
+          <div className={productSection === "lista" ? "grid lg:grid-cols-[260px_minmax(0,1fr)] gap-6 mt-6" : "mt-6"}>
+          {productSection === "lista" && (
+          <aside>
             <div className="lg:sticky lg:top-24 rounded-2xl p-4" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
               <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Filtrar productos</p>
               <input
@@ -18251,7 +18400,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                 className="w-full rounded-xl p-2 text-sm mb-1"
                 style={{ background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" }}
               />
-              <FilterAccordion title="Grupo / temática" defaultOpen badge={pfGroup !== "Todos" ? "1" : null}>
+              <FilterAccordion title="Grupo / temática" defaultOpen={typeof window !== "undefined" && window.innerWidth >= 1024} badge={pfGroup !== "Todos" ? "1" : null}>
                 <FilterOption label="Todos" count={sellableProducts.length} active={pfGroup === "Todos"} onClick={() => { setPfGroup("Todos"); setPfFolder("Todas"); setPfCat("Todas"); }} />
                 {pfGroupNames.map((g) => (
                   <FilterOption key={g} label={g} count={sellableProducts.filter((p) => p.group === g).length} active={pfGroup === g} onClick={() => { setPfGroup(g); setPfFolder("Todas"); setPfCat("Todas"); }} />
@@ -18259,7 +18408,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                 {pfHasNoGroup && <FilterOption label="Sin grupo" count={sellableProducts.filter((p) => !p.group).length} active={pfGroup === "__none__"} onClick={() => { setPfGroup("__none__"); setPfFolder("Todas"); setPfCat("Todas"); }} />}
               </FilterAccordion>
               {(pfFolderNames.length > 0 || pfFolder !== "Todas") && (
-                <FilterAccordion title="Carpeta" defaultOpen badge={pfFolder !== "Todas" ? "1" : null}>
+                <FilterAccordion title="Carpeta" defaultOpen={typeof window !== "undefined" && window.innerWidth >= 1024} badge={pfFolder !== "Todas" ? "1" : null}>
                   <FilterOption label="Todas" active={pfFolder === "Todas"} onClick={() => { setPfFolder("Todas"); setPfCat("Todas"); }} />
                   {pfFolderNames.map((f) => (
                     <FilterOption key={f} label={f} count={sellableProducts.filter((p) => pfMatchGroup(p) && p.subcategory === f).length} active={pfFolder === f} onClick={() => { setPfFolder(f); setPfCat("Todas"); }} />
@@ -18300,7 +18449,10 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
               )}
             </div>
           </aside>
+          )}
+            {productSection !== "lista" && (
             <div className="flex flex-col gap-6">
+              {productSection === "disenos" && (
               <AdminGarmentGenerator
                 products={sellableProducts}
                 categories={categories}
@@ -18323,10 +18475,15 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                   return url;
                 }}
               />
-              <AdminProductForm categories={categories} groups={groups} onAddCategory={onAddCategory} onAddGroup={onAddGroup} savedColors={savedColors} onSaveColorToLibrary={onSaveColorToLibrary} onRemoveColorFromLibrary={onRemoveColorFromLibrary} onSave={async (p) => { const ok = await onSaveProduct(p); if (ok !== false) setEditingProduct(null); return ok; }} editing={editingProduct} onCancelEdit={() => setEditingProduct(null)} allProducts={sellableProducts} />
+              )}
+              {productSection === "categorias" && (<>
+              <AdminFabricPanel products={products} settings={settings} onSave={onSaveSettings} categories={categories} />
               <AdminGroupManager groups={groups} onRename={onRenameGroup} onDelete={onDeleteGroup} />
               <AdminCategoryManager categories={categories} onRename={onRenameCategory} onDelete={onDeleteCategory} onMergeAsType={onMergeCategoryAsType} />
+              </>)}
             </div>
+            )}
+            {productSection === "lista" && (
             <div className="flex flex-col gap-3">
               {selectedProductIds.length === 0 && sellableProducts.length > 0 && (
                 <div className="rounded-xl p-3 text-xs flex gap-2 items-start" style={{ background: "var(--ink-2)", border: "1px dashed var(--line)", color: "var(--slate)" }}>
@@ -18744,7 +18901,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                           return (
                           <div key={p.id} className="flex flex-col gap-1.5">
                             <div
-                              onClick={() => setEditingProduct(p)}
+                              onClick={() => openProductEditor(p)}
                               className="kulto-btn flex items-center gap-3 rounded-2xl p-3 text-left"
                               style={{ background: editingProduct?.id === p.id ? "var(--ink-3)" : "var(--ink)", border: editingProduct?.id === p.id ? "1px solid var(--sun)" : "1px solid var(--line)", opacity: p.hidden ? 0.5 : 1 }}
                             >
@@ -18800,7 +18957,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                               >
                                 <Boxes size={16} />
                               </button>
-                              <button onClick={(e) => { e.stopPropagation(); setEditingProduct(p); }} className="kulto-btn p-2 rounded-full" style={{ color: "var(--bone)" }} aria-label="Editar producto"><Pencil size={16} /></button>
+                              <button onClick={(e) => { e.stopPropagation(); openProductEditor(p); }} className="kulto-btn p-2 rounded-full" style={{ color: "var(--bone)" }} aria-label="Editar producto"><Pencil size={16} /></button>
                               <button onClick={(e) => { e.stopPropagation(); if (window.confirm(`¿Borrar "${p.name}"? Esta acción no se puede deshacer.`)) onDeleteProduct(p.id); }} className="kulto-btn p-2 rounded-full" style={{ color: "var(--signal)" }} aria-label="Borrar producto"><Trash2 size={16} /></button>
                             </div>
                             {modelsOpen && (
@@ -18885,6 +19042,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                 );
               })}
             </div>
+            )}
           </div>
         </>
       )}
@@ -19109,7 +19267,7 @@ function Header({ page, setPage, cartCount, onOpenCart, logoImage, logoText, cus
     { label: "Logística / Pedidos", onClick: () => onGoAdminTab?.("pedidos") },
     { label: "Productos a comprar", onClick: () => onGoAdminTab?.("compras") },
     { label: "Diseños PNG", onClick: () => onGoAdminTab?.("personalizar") },
-    { label: "Subir productos", onClick: () => onGoAdminTab?.("productos") },
+    { label: "Subir producto", onClick: () => onGoAdminTab?.("subir-producto") },
   ];
   // paddingTop con env(safe-area-inset-top): en el iPhone, al instalar la web
   // como app (PWA) con viewport-fit=cover, el contenido puede dibujarse
@@ -19129,7 +19287,7 @@ function Header({ page, setPage, cartCount, onOpenCart, logoImage, logoText, cus
         <button onClick={() => go("home")} className="flex items-center gap-2.5">
           {logoImage ? (
             <>
-              <img src={logoImage} alt={logoText || "Logo"} className="h-9 w-9 object-contain" />
+              <img src={logoImage} alt={logoText || "Logo"} className="kulto-header-logo h-9 w-9 object-contain" />
               {logoText && <span className="kulto-display text-lg tracking-wide" style={{ color: "var(--bone)" }}>{logoText}</span>}
             </>
           ) : (

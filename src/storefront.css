@@ -268,3 +268,28 @@
   .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile-img,
   .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc{transition:none !important}
 }
+
+/* Logo visible en cabecera clara: el logo «K.» es blanco y sobre el
+   blanco de la cabecera no se veía. Se vuelve negro solo en la
+   cabecera; en modo claro la inversión global (con !important arriba)
+   lo deja blanco sobre la cabecera invertida, también visible. */
+header.kulto-shop .kulto-header-logo{filter:brightness(0)}
+
+/* Banners de colecciones en móvil: título claro y descripción corta de
+   2 líneas con puntos suspensivos dentro de la tarjeta, sin ocupar
+   media tarjeta ni quedar cortada a media frase. Tarjetas iguales. */
+@media(max-width:767px){
+  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile{min-height:300px !important;height:100%}
+  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile h3{
+    font-size:19px;line-height:1.05;padding:16px 16px 8px;
+  }
+  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc{
+    grid-template-rows:1fr;opacity:1;transform:none;
+  }
+  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc-text{
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+    max-height:none !important;overflow-y:hidden !important;
+    font-size:12.5px;line-height:1.45;padding:9px 16px 13px;
+    white-space:normal;
+  }
+}
