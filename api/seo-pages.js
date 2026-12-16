@@ -1,9 +1,16 @@
 import { ORIGIN,slug,escapeHtml,readKeys,readOne,parseJson,publishedCategories,publishedIds,getPublishedProduct,photoOf,productUrl,categoryUrl,storefrontLink,layout,respondHtml } from "./seo-lib.js";
+import { legalPage } from "./legal-pages.js";
 
 export default async function handler(req,res) {
   if (req.method !== "GET" && req.method !== "HEAD") { res.status(405).end(); return; }
   try {
     const kind = String(req.query.kind || "");
+    if (kind === "legal") {
+      const entry = legalPage(String(req.query.page || ""));
+      if (!entry) { respondHtml(res,404,layout({ title:"Página no encontrada | KULTO STORE", description:"Esta página no está disponible.",canonical:ORIGIN+"/",robots:"noindex,follow",body:'<h1>Página no encontrada</h1><p><a href="/">Volver a la tienda</a></p>' })); return; }
+      respondHtml(res,200,layout({title:entry.title,description:entry.description,canonical:entry.canonical,robots:"index,follow",ogType:"website",body:'<nav><a href="/">Inicio</a> / '+entry.title.split(" |")[0]+'</nav>'+entry.body}));
+      return;
+    }
     if (kind === "shipping") {
       // Lectura en tiempo real de los precios publicados: no exponer datos
       // privados, contactos ni condiciones comerciales no configuradas.

@@ -25,7 +25,7 @@
 .kulto-editorial-home .kulto-card>div:first-child{background:#f3f2ef!important;aspect-ratio:4/4.7!important}
 .kulto-editorial-home .kulto-card>div:nth-child(2){padding:12px!important;gap:5px!important}
 .kulto-editorial-home .kulto-card .font-bold{color:#191919!important}
-.kulto-editorial-home .kulto-card button[title="Agregar al carrito"]{background:#202020!important;color:#fff!important;width:29px!important;height:29px!important}
+.kulto-editorial-home .kulto-card button[title="Añadir al carrito"]{background:#202020!important;color:#fff!important;width:29px!important;height:29px!important}
 .kulto-editorial-home .kulto-card button[title="Guardar en favoritos"],.kulto-editorial-home .kulto-card button[title="Quitar de favoritos"]{background:rgba(255,255,255,.9)!important}
 .kulto-editorial-home .kulto-card button[title="Guardar en favoritos"] svg{color:#242424!important}
 .kulto-editorial-extra{padding-bottom:55px}
@@ -154,3 +154,47 @@
  .kulto-editorial-trust{padding-bottom:48px}
 }
 @media(prefers-reduced-motion:reduce){.kulto-editorial-cat,.kulto-editorial-cat img,.kulto-editorial-home .kulto-card,.kulto-mega-tile-photo{transition:none!important}}
+
+/* Category tiles without a usable photo: dignified branded fallback with the
+   category name (label below), never a plain black block. */
+.kulto-editorial-cat-fallback{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(150deg,#2b2b2e 0%,#171717 62%,#3a1710 130%);color:rgba(255,255,255,.34);font-size:44px;font-weight:900;font-style:italic;letter-spacing:-.05em}
+.kulto-editorial-cat img{position:absolute;inset:0}
+
+/* KULTO DARK STOREFRONT — identidad streetwear oscura en toda la portada.
+   Solo presentación: catálogo, carrito, personalizar y admin no cambian. */
+.kulto-editorial-home{--ink:#101013;--ink-2:#1a1a1e;--ink-3:#242429;--bone:#f5f0e9;--slate:#b9b3a9;--line:#2d2d33;--sun:#f4c430;--signal:#e8452c;background:#101013;color:#f5f0e9}
+.kulto-editorial-hero{background:#0c0c0e}
+.kulto-editorial-hero:before{background:linear-gradient(90deg,rgba(8,8,10,.92) 0%,rgba(8,8,10,.72) 46%,rgba(8,8,10,.18) 82%),linear-gradient(0deg,rgba(16,16,19,1),transparent 34%)}
+.kulto-editorial-eyebrow{display:inline-block;background:rgba(232,69,44,.16);border:1px solid rgba(232,69,44,.55);border-radius:999px;padding:7px 13px}
+.kulto-editorial-hero h1{text-shadow:0 4px 34px rgba(0,0,0,.55)}
+.kulto-editorial-hero-actions .kulto-editorial-action:first-child{background:#e8452c;color:#fff;box-shadow:0 12px 30px rgba(232,69,44,.35)}
+.kulto-editorial-hero-actions .kulto-editorial-action:first-child:hover{background:#f2543a}
+.kulto-editorial-hero-actions .kulto-editorial-action-outline{background:rgba(255,255,255,.08);backdrop-filter:blur(6px)}
+.kulto-editorial-hero-trust{display:flex;flex-wrap:wrap;gap:8px 18px;list-style:none;margin:26px 0 0;padding:16px 0 0;border-top:1px solid rgba(255,255,255,.22);max-width:640px}
+.kulto-editorial-hero-trust li{font-size:12.5px;font-weight:700;letter-spacing:.02em;color:#f0eadf}
+.kulto-editorial-hero-trust li:before{content:"✓ ";color:#f4c430;font-weight:900}
+.kulto-editorial-section-head h2{color:#f5f0e9}
+.kulto-editorial-section-head h2 em{color:#e8452c}
+.kulto-editorial-textlink{color:#f5f0e9;border-bottom-color:#e8452c}
+.kulto-editorial-cat{background:#1d1d21;box-shadow:0 10px 26px rgba(0,0,0,.35)}
+.kulto-editorial-cat:hover,.kulto-editorial-cat:focus-visible{box-shadow:0 18px 38px rgba(0,0,0,.55),0 0 0 1px rgba(232,69,44,.65)}
+.kulto-editorial-home .kulto-card{background:#1a1a1e!important;border-color:#2d2d33!important}
+.kulto-editorial-home .kulto-card:hover{border-color:rgba(232,69,44,.7)!important;box-shadow:0 18px 38px rgba(0,0,0,.5)!important}
+.kulto-editorial-home .kulto-card>div:first-child{background:#232329!important}
+.kulto-editorial-home .kulto-card .font-bold{color:#f4c430!important}
+.kulto-editorial-home .kulto-card button[title="Añadir al carrito"]{background:#e8452c!important;color:#fff!important}
+.kulto-editorial-custom{background:linear-gradient(118deg,#1c1c20 0%,#2a140f 78%,#3d1710 100%);border:1px solid rgba(232,69,44,.45);box-shadow:0 20px 46px rgba(0,0,0,.45)}
+.kulto-editorial-steps{display:flex;flex-wrap:wrap;gap:10px 22px;list-style:none;margin:20px 0 0;padding:0}
+.kulto-editorial-steps li{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:650;color:#f0eadf}
+.kulto-editorial-steps strong{display:grid;place-items:center;width:26px;height:26px;border-radius:999px;background:#e8452c;color:#fff;font-size:13px}
+.kulto-editorial-trust .kulto-editorial-perks{background:#17171b;border-color:#2d2d33}
+.kulto-editorial-trust .kulto-editorial-perk{color:#f5f0e9}
+.kulto-editorial-trust .kulto-editorial-perk small{color:#b9b3a9}
+.kulto-editorial-extra{background:#101013}
+@media(max-width:640px){
+  .kulto-editorial-hero-actions{flex-direction:column;align-items:stretch}
+  .kulto-editorial-hero-actions .kulto-editorial-action{width:100%}
+  .kulto-editorial-hero-trust{gap:7px 14px}
+  .kulto-editorial-hero-trust li{font-size:11.5px}
+  .kulto-editorial-steps{flex-direction:column;gap:10px}
+}
