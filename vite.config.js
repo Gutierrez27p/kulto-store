@@ -37,6 +37,13 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: { vendor: ["react", "react-dom", "@supabase/supabase-js"] },
+      },
+    },
+  },
   server: {
     watch: {
       // En algunas instalaciones de Windows el watcher nativo de archivos

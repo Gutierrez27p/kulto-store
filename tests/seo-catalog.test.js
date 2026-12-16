@@ -13,7 +13,7 @@ const product = { id:"p_test123",name:"Camiseta Test",category:"Camisetas",
 const data = {
   "kulto:product-index": JSON.stringify([product.id]),
   "kulto:categories": JSON.stringify(["Camisetas","Sudaderas con capucha"]),
-  "kulto:settings": JSON.stringify({ shippingFlatRate: 3.5, freeShippingThreshold: 50, shippingRegionPrices: { "Cataluña": 4, "Islas Baleares": 7.5 } }),
+  "kulto:settings": JSON.stringify({ shippingFlatRate: 3.5, freeShippingThreshold: 50, banners: [], shippingRegionPrices: { "Cataluña": 4, "Islas Baleares": 7.5 } }),
   ["kulto:product:"+product.id]: JSON.stringify(product)
 };
 function mockFetch(url) {
@@ -37,11 +37,14 @@ test("public product has canonical metadata and correct offer",async()=>{
   const original=globalThis.fetch;globalThis.fetch=mockFetch;
   try {
     const res=reply();
-    await page({method:"GET",query:{kind:"product",id:product.id}},res);
+    const old=reply();
+    await page({method:"GET",query:{kind:"product",id:product.id}},old);
+    assert.equal(old.statusCode,301);
+    await page({method:"GET",query:{kind:"product",id:"camiseta-personalizada-camiseta-test-p_test123"}},res);
     assert.equal(res.statusCode,200);
     assert.match(res.body,/Camiseta Test/);
     assert.match(res.body,/16\.50/);
-    assert.match(res.body,/https:\/\/kulto-store\.es\/producto\/p_test123/);
+    assert.match(res.body,/https:\/\/kulto-store\.es\/producto\/camiseta-personalizada-camiseta-test-p_test123/);
     assert.match(res.body,/"@type":"Product"/);
   } finally {globalThis.fetch=original;}
 });
@@ -60,7 +63,7 @@ test("sitemap includes live products and categories",async()=>{
     const res=reply();
     await sitemap({method:"GET"},res);
     assert.equal(res.statusCode,200);
-    assert.match(res.body,/\/producto\/p_test123/);
+    assert.match(res.body,/\/producto\/camiseta-personalizada-camiseta-test-p_test123/);
     assert.match(res.body,/\/categoria\/sudaderas-con-capucha/);
   } finally {globalThis.fetch=original;}
 });

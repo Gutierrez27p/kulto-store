@@ -1,5 +1,53 @@
-import { ORIGIN,slug,escapeHtml,readKeys,readOne,parseJson,publishedCategories,publishedIds,getPublishedProduct,photoOf,productUrl,categoryUrl,storefrontLink,layout,respondHtml } from "./seo-lib.js";
+import { ORIGIN,slug,escapeHtml,readOne,parseJson,publishedCategories,publishedIds,getPublishedProduct,photoOf,productUrl,productPath,parseProductParam,categoryUrl,collectionUrl,storefrontLink,layout,respondHtml,displayProductName,garmentLabel,priceOf,formatEuro,publishedSettings,loadProducts,LANDINGS,INSTAGRAM_URL } from "./seo-lib.js";
 import { legalPage } from "./legal-pages.js";
+
+const notFound = (res, what) => respondHtml(res,404,layout({title:what+" no encontrada | KULTO STORE",description:"Esta página no está disponible.",canonical:ORIGIN+"/",robots:"noindex,follow",ogType:"website",body:"<h1>"+what+" no encontrada</h1><p><a href=\"/\">Volver a la tienda</a></p>"}));
+
+function productCards(products) {
+  return products.map(p => {
+    const image = photoOf(p); const price = priceOf(p); const name = displayProductName(p);
+    return '<a class="tile" href="'+escapeHtml(productUrl(p))+'">'+(image?'<img loading="lazy" src="'+escapeHtml(image)+'" alt="'+escapeHtml(garmentLabel(p)+" "+name)+'" width="400" height="500">':"")+
+      "<strong>"+escapeHtml(name)+"</strong><span class=\"muted\">"+escapeHtml(garmentLabel(p))+"</span>"+
+      (price!==null?"<span> · "+formatEuro(price)+"</span>":"")+"</a>";
+  }).join("");
+}
+function faqBlock(settings, local) {
+  const free = settings.freeShippingThreshold;
+  const items = [
+    ["¿Cómo pido mi prenda personalizada?", "Elige la prenda, el color y la talla, sube tu diseño y revisa la vista previa. Confirmamos el pedido contigo por WhatsApp antes de producirlo."],
+    ["¿Cómo se paga?", "Se abona el "+settings.depositPercent+" % por Bizum o transferencia para empezar a producir y el resto a la entrega o recogida."],
+    ["¿Cuánto tarda la producción?", "Cada prenda se produce a pedido en 3-5 días laborables. Después se envía a tu dirección"+(local?" o puedes recogerla en Sabadell":"")+"."],
+    ["¿Cuánto cuesta el envío?", free ? "El envío es gratis en pedidos desde "+formatEuro(free)+". El resto de tarifas por zona están en la página de envíos." : "Las tarifas por zona están en la página de envíos y el importe final se confirma antes de cerrar el pedido."],
+    ["¿Puedo devolverla si no me gusta?", "Al producirse a pedido tras confirmar la vista previa, no aceptamos cambios ni devoluciones por cambio de opinión o error de talla. Si llega defectuosa o distinta de lo encargado, la reponemos o te devolvemos el importe."],
+  ];
+  if (local === "barcelona") items.push(["¿Enviáis a Barcelona centro, Eixample, Poblenou y Badalona?", "Sí. Somos una tienda online: producimos a pedido y enviamos a Barcelona centro, el Eixample, Poblenou, Badalona y toda España. La recogida local es en Sabadell."]);
+  if (local === "sabadell") items.push(["¿Puedo recoger mi pedido en Sabadell?", "Sí, la recogida local en Sabadell se coordina al confirmar el pedido. También enviamos a Barcelona y al resto de España."]);
+  return { items, html: '<section class="faq"><h2>Preguntas frecuentes</h2>'+items.map(([q,a])=>"<h3>"+escapeHtml(q)+"</h3><p>"+escapeHtml(a)+"</p>").join("")+"</section>" };
+}
+const faqSchema = (items) => ({"@type":"FAQPage",mainEntity:items.map(([q,a])=>({"@type":"Question",name:q,acceptedAnswer:{"@type":"Answer",text:a}}))});
+const breadcrumb = (trail) => ({"@type":"BreadcrumbList",itemListElement:trail.map(([name,url],i)=>({"@type":"ListItem",position:i+1,name,item:url}))});
+const itemList = (products) => ({"@type":"ItemList",itemListElement:products.map((p,i)=>({"@type":"ListItem",position:i+1,url:productUrl(p),name:displayProductName(p)}))});
+const graph = (...nodes) => ({"@context":"https://schema.org","@graph":nodes});
+function howItWorks(settings) {
+  return "<h2>Así funciona</h2><ol><li>Elige prenda, color y talla y sube tu diseño.</li>"+
+    "<li>Revisa la vista previa y confirma el pedido por WhatsApp.</li>"+
+    "<li>Abona el "+settings.depositPercent+" % por Bizum o transferencia y producimos tu prenda en 3-5 días laborables.</li>"+
+    "<li>Te la enviamos a casa"+(settings.freeShippingThreshold?", con envío gratis desde "+formatEuro(settings.freeShippingThreshold):"")+", o la recoges en Sabadell. El resto se paga a la entrega o recogida.</li></ol>"+
+    '<p><a class="cta" href="'+ORIGIN+'/?personalizar=1">Crear mi diseño</a> <a href="'+ORIGIN+'/">Ver el catálogo</a></p>';
+}
+const matches = (p, keywords, exclude=[]) => {
+  const text = [p.name,p.category,p.subcategory,p.group,p.designGroup,...(p.extraCategories||[])].join(" ").toLowerCase();
+  return keywords.some(k=>text.includes(k)) && !exclude.some(k=>text.includes(k));
+};
+async function sampleProducts(filter, limit=12) {
+  const ids = await publishedIds();
+  const found = [];
+  for (let i=0;i<ids.length && found.length<limit;i+=160) {
+    const batch = await loadProducts(ids.slice(i,i+160));
+    for (const p of batch) if (filter(p) && photoOf(p)) found.push(p);
+  }
+  return found.slice(0,limit);
+}
 
 export default async function handler(req,res) {
   if (req.method !== "GET" && req.method !== "HEAD") { res.status(405).end(); return; }
@@ -7,93 +55,136 @@ export default async function handler(req,res) {
     const kind = String(req.query.kind || "");
     if (kind === "legal") {
       const entry = legalPage(String(req.query.page || ""));
-      if (!entry) { respondHtml(res,404,layout({ title:"Página no encontrada | KULTO STORE", description:"Esta página no está disponible.",canonical:ORIGIN+"/",robots:"noindex,follow",body:'<h1>Página no encontrada</h1><p><a href="/">Volver a la tienda</a></p>' })); return; }
+      if (!entry) { notFound(res,"Página"); return; }
       respondHtml(res,200,layout({title:entry.title,description:entry.description,canonical:entry.canonical,robots:"index,follow",ogType:"website",body:'<nav><a href="/">Inicio</a> / '+entry.title.split(" |")[0]+'</nav>'+entry.body}));
       return;
     }
     if (kind === "shipping") {
-      // Lectura en tiempo real de los precios publicados: no exponer datos
-      // privados, contactos ni condiciones comerciales no configuradas.
       const settings = parseJson(await readOne("kulto:settings"), null);
       if (!settings || typeof settings !== "object") throw Error("Ajustes de envío no disponibles");
       const threshold = Number(settings.freeShippingThreshold);
       const base = Number(settings.shippingFlatRate);
       const regions = settings.shippingRegionPrices && typeof settings.shippingRegionPrices === "object"
         && !Array.isArray(settings.shippingRegionPrices) ? settings.shippingRegionPrices : {};
-      const format = (v) => Number(v).toFixed(2).replace(".", ",") + " €";
       const prices = Object.entries(regions).filter(([name, cost]) =>
         typeof name === "string" && name.length < 100 && Number.isFinite(Number(cost)) && Number(cost) >= 0);
       prices.sort(([a], [b]) => a.localeCompare(b, "es"));
       const rows = prices.map(([name, cost]) =>
-        "<tr><td>" + escapeHtml(name) + "</td><td style=\"text-align:right;padding-left:28px\">" + format(cost) + "</td></tr>").join("");
+        "<tr><td>" + escapeHtml(name) + "</td><td style=\"text-align:right;padding-left:28px\">" + formatEuro(cost) + "</td></tr>").join("");
       const body = '<nav><a href="/">Inicio</a> / Información de envíos</nav>' +
         "<h1>Envíos y gastos de entrega</h1>" +
-        "<p>Consulta los gastos de envío configurados para KULTO STORE. El importe final se calcula en el carrito según la dirección de entrega y las promociones que correspondan.</p>" +
+        "<p>Enviamos a toda España, incluida Barcelona centro, el Eixample, Poblenou y Badalona. Consulta los gastos de envío configurados para KULTO STORE; el importe final se calcula en el carrito según la dirección de entrega y las promociones que correspondan.</p>" +
         (Number.isFinite(threshold) && threshold > 0
-          ? "<p><strong>Envío gratuito a partir de " + format(threshold) + " de compra</strong>, según las condiciones del carrito.</p>" : "") +
+          ? "<p><strong>Envío gratuito a partir de " + formatEuro(threshold) + " de compra</strong>, según las condiciones del carrito.</p>" : "") +
         (prices.length ? '<h2>Tarifas por zona</h2><table style="border-collapse:separate;border-spacing:0 10px"><thead><tr><th style="text-align:left">Destino</th><th style="text-align:right">Envío</th></tr></thead><tbody>' + rows + "</tbody></table>" : "") +
-        (Number.isFinite(base) && base >= 0 ? "<p>Tarifa general utilizada cuando no existe una tarifa regional específica: <strong>" + format(base) + "</strong>.</p>" : "") +
-        '<p>La recogida o entrega local, cuando esté disponible, se selecciona durante el pedido. Consulta el importe definitivo antes de confirmarlo.</p>' +
+        (Number.isFinite(base) && base >= 0 ? "<p>Tarifa general utilizada cuando no existe una tarifa regional específica: <strong>" + formatEuro(base) + "</strong>.</p>" : "") +
+        '<p>La recogida local en Sabadell se coordina durante el pedido. Consulta el importe definitivo antes de confirmarlo.</p>' +
         '<p><a class="cta" href="/">Volver a la tienda</a></p>';
-      respondHtml(res, 200, layout({
-        title: "Envíos y precios por zona | KULTO STORE",
-        description: "Consulta las tarifas de envío actualizadas de KULTO STORE para España y el umbral de envío gratuito.",
-        canonical: ORIGIN + "/envios",
-        body,
-        robots: "index,follow",
-        ogType: "website"
-      }));
+      respondHtml(res, 200, layout({title:"Envíos y precios por zona | KULTO STORE",
+        description:"Consulta las tarifas de envío actualizadas de KULTO STORE para España y el umbral de envío gratuito.",
+        canonical:ORIGIN+"/envios",body,robots:"index,follow",ogType:"website"}));
       return;
     }
     if (kind === "product") {
-      const id = String(req.query.id || "");
-      const p = await getPublishedProduct(id);
-      if (!p) { respondHtml(res,404,layout({ title:"Producto no encontrado | KULTO STORE", description:"Este producto no está disponible.",canonical:ORIGIN+"/",robots:"noindex,follow",body:'<h1>Producto no encontrado</h1><p><a href="/">Volver a la tienda</a></p>' })); return; }
-      const name = String(p.name||"Producto");
+      const requested = String(req.query.id || "").slice(0,160);
+      const id = parseProductParam(requested);
+      const p = id ? await getPublishedProduct(id) : null;
+      if (!p) { notFound(res,"Producto"); return; }
+      const canonicalPath = productPath(p);
+      if ("/producto/"+requested !== canonicalPath) {
+        res.statusCode = 301; res.setHeader("Location", ORIGIN + canonicalPath);
+        res.setHeader("Cache-Control","public, s-maxage=3600"); res.end(); return;
+      }
+      const name = displayProductName(p);
+      const garment = garmentLabel(p);
       const category = String(p.category||"Ropa personalizada");
-      const description = String(p.description||"").replace(/<[^>]*>/g,"").trim().slice(0,260) ||
-        name+" en KULTO STORE. Descubre camisetas, sudaderas y ropa estampada en España.";
+      const price = priceOf(p);
       const image = photoOf(p);
-      const price = Number(p.tags?.oferta && p.salePrice ? p.salePrice : p.price);
-      const validPrice = Number.isFinite(price)&&price>=0;
-      const canonical = productUrl(p.id);
-      const schema = {
-        "@context":"https://schema.org",
-        "@type":"Product",
-        name,
-        url:canonical,
-        sku: String(p.sku||p.id),
-        description,
-        brand:{"@type":"Brand",name:"KULTO STORE"},
-        ...(image?{image:[image]}:{}),
-        ...(validPrice?{offers:{"@type":"Offer",url:canonical,priceCurrency:"EUR",price:price.toFixed(2),availability:Number(p.stock)>0?"https://schema.org/InStock":"https://schema.org/OutOfStock",itemCondition:"https://schema.org/NewCondition"}}:{})
-      };
+      const canonical = productUrl(p);
+      const cleanDesc = String(p.description||"").replace(/<[^>]*>/g,"").trim().slice(0,200);
+      const description = (garment+" "+name+(price!==null?", desde "+formatEuro(price):"")+
+        ", producida a pedido y personalizada en España. "+(cleanDesc||"Elige color y talla y confirma la vista previa antes de estampar.")).slice(0,300);
+      const schema = graph(
+        {"@type":"Product",name:garment+" "+name,url:canonical,sku:String(p.sku||p.id),description,
+          category,brand:{"@type":"Brand",name:"KULTO STORE"},
+          ...(image?{image:[image]}:{}),
+          ...(price!==null?{offers:{"@type":"Offer",url:canonical,priceCurrency:"EUR",price:price.toFixed(2),
+            availability:Number(p.stock)>0?"https://schema.org/InStock":"https://schema.org/OutOfStock",
+            itemCondition:"https://schema.org/NewCondition"}}:{})},
+        breadcrumb([["Inicio",ORIGIN+"/"],[category,categoryUrl(category)],[name,canonical]]));
       const body='<nav><a href="/">Inicio</a> / <a href="'+escapeHtml(categoryUrl(category))+'">'+escapeHtml(category)+'</a></nav>'+
-        '<section class="product"><div>'+(image?'<img src="'+escapeHtml(image)+'" alt="'+escapeHtml(name)+'" width="600" height="750">':'')+'</div><div>'+
-        '<h1>'+escapeHtml(name)+'</h1><p class="muted">'+escapeHtml(category)+'</p><p>'+escapeHtml(description)+'</p>'+
-        (validPrice?'<p><strong>'+price.toFixed(2).replace(".",",")+' €</strong></p>':'')+
+        '<section class="product"><div>'+(image?'<img src="'+escapeHtml(image)+'" alt="'+escapeHtml(garment+" "+name)+'" width="600" height="750">':"")+'</div><div>'+
+        "<h1>"+escapeHtml(name)+"</h1><p class=\"muted\">"+escapeHtml(garment)+" · "+escapeHtml(category)+"</p><p>"+escapeHtml(description)+"</p>"+
+        (price!==null?"<p><strong>"+formatEuro(price)+"</strong></p>":"")+
+        "<p>Producida a pedido en 3-5 días laborables. Confirmas la vista previa antes de estampar y pagas el 50 % por Bizum o transferencia; el resto, a la entrega o recogida en Sabadell.</p>"+
         '<p><a class="cta" href="'+escapeHtml(storefrontLink(p))+'">Ver colores, tallas y comprar en KULTO STORE</a></p></div></section>';
-      respondHtml(res,200,layout({title:name+" | "+category+" | KULTO STORE",description,canonical,image,schema,body}));return;
+      respondHtml(res,200,layout({title:garment+" "+name+(price!==null?" · "+formatEuro(price):"")+" | KULTO STORE",description,canonical,image,schema,body}));
+      return;
     }
-    if (kind === "category") {
+    if (kind === "category" || kind === "collection") {
       const requested=String(req.query.slug||"").slice(0,100);
-      const categories=await publishedCategories();
-      const category=categories.find(c=>slug(c)===requested);
-      if (!category) { respondHtml(res,404,layout({title:"Categoría no encontrada | KULTO STORE",description:"Categoría no disponible.",canonical:ORIGIN+"/",robots:"noindex,follow",body:'<h1>Categoría no encontrada</h1><p><a href="/">Volver a la tienda</a></p>'}));return; }
-      const ids=(await publishedIds()).slice(0,120);
-      const rows=await readKeys(ids.map(id=>"kulto:product:"+id));
-      const products=ids.map(id=>parseJson(rows.get("kulto:product:"+id),null))
-        .filter(p=>p && !p.tags?.template && (p.category===category || (p.extraCategories||[]).includes(category))).slice(0,12);
-      const description="Descubre "+category.toLowerCase()+" y diseños originales de KULTO STORE. Ropa estampada y personalizada disponible en España.";
-      const cards=products.map(p=>'<a class="tile" href="'+escapeHtml(productUrl(p.id))+'">'+escapeHtml(p.name)+'</a>').join("");
-      const body='<nav><a href="/">Inicio</a> / Colecciones</nav><h1>'+escapeHtml(category)+'</h1><p>'+escapeHtml(description)+'</p>'+
-        '<p><a class="cta" href="'+ORIGIN+'/?categoria='+encodeURIComponent(category)+'">Ver colección completa en la tienda</a></p>'+
-        (products.length?'<h2>Descubre productos</h2><div class="list">'+cards+'</div>':'');
-      respondHtml(res,200,layout({title:category+" | Ropa personalizada | KULTO STORE",description,canonical:categoryUrl(category),body}));return;
+      const settings = await publishedSettings();
+      let title, subtitle, image=null, filter, canonical, storeLink;
+      if (kind === "category") {
+        const categories=await publishedCategories();
+        title=categories.find(c=>slug(c)===requested);
+        if (!title) { notFound(res,"Categoría"); return; }
+        canonical=categoryUrl(title);
+        filter=(p)=>p.category===title || (p.extraCategories||[]).includes(title);
+        storeLink=ORIGIN+"/?categoria="+encodeURIComponent(title);
+      } else {
+        const banner=settings.banners.find(b=>slug(b.title)===requested);
+        if (!banner) { notFound(res,"Colección"); return; }
+        title=banner.title; subtitle=banner.subtitle; image=banner.image;
+        canonical=collectionUrl(title);
+        const words=slug([banner.title,banner.group].join(" ")).split("-").filter(w=>w.length>3);
+        filter=(p)=>matches(p,words) || (banner.group && (p.group===banner.group || p.designGroup===banner.group));
+        storeLink=ORIGIN+"/";
+      }
+      const products=await sampleProducts(filter,12);
+      const prices=products.map(priceOf).filter(v=>v!==null);
+      const from=prices.length?Math.min(...prices):null;
+      const description=(subtitle||("Descubre "+title.toLowerCase()+" de KULTO STORE: ropa urbana y personalizada producida a pedido"+(from!==null?", desde "+formatEuro(from):"")+", con envíos a Barcelona y toda España.")).slice(0,300);
+      const faq=faqBlock(settings);
+      const body='<nav><a href="/">Inicio</a> / '+(kind==="category"?"Categorías":"Colecciones")+"</nav>"+
+        "<h1>"+escapeHtml(title)+"</h1><p>"+escapeHtml(description)+"</p>"+
+        (image?'<p><img src="'+escapeHtml(image)+'" alt="'+escapeHtml("Colección "+title+" de KULTO")+'" width="1060" height="600"></p>':"")+
+        (from!==null?"<p>Precios desde <strong>"+formatEuro(from)+"</strong>.</p>":"")+
+        '<p><a class="cta" href="'+escapeHtml(storeLink)+'">Ver en la tienda</a> <a href="'+ORIGIN+'/?personalizar=1">Personalizar mi prenda</a></p>'+
+        (products.length?'<h2>Prendas destacadas</h2><div class="list">'+productCards(products)+"</div>":"")+
+        howItWorks(settings)+faq.html;
+      const schema=graph(breadcrumb([["Inicio",ORIGIN+"/"],[title,canonical]]),itemList(products),faqSchema(faq.items));
+      respondHtml(res,200,layout({title:title+" | Ropa personalizada en España | KULTO STORE",description,canonical,
+        image:image||(products[0]?photoOf(products[0]):null),schema,body,ogType:"website"}));
+      return;
+    }
+    if (kind === "landing") {
+      const landing=LANDINGS.find(l=>l.path==="/"+String(req.query.page||""));
+      if (!landing) { notFound(res,"Página"); return; }
+      const settings=await publishedSettings();
+      const products=await sampleProducts(p=>matches(p,landing.keywords,landing.exclude),12);
+      const prices=products.map(priceOf).filter(v=>v!==null);
+      const from=prices.length?Math.min(...prices):settings.personalizedBasePrice;
+      const local=landing.path.includes("barcelona")?"barcelona":landing.path.includes("sabadell")?"sabadell":null;
+      const faq=faqBlock(settings,local);
+      const canonical=ORIGIN+landing.path;
+      const others=LANDINGS.filter(l=>l.path!==landing.path)
+        .map(l=>'<li><a href="'+ORIGIN+l.path+'">'+escapeHtml(l.h1)+"</a></li>").join("");
+      const body='<nav><a href="/">Inicio</a> / '+escapeHtml(landing.h1)+"</nav>"+
+        "<h1>"+escapeHtml(landing.h1)+"</h1><p>"+escapeHtml(landing.intro)+"</p>"+
+        (from!==null?"<p>Precios desde <strong>"+formatEuro(from)+"</strong>"+(settings.freeShippingThreshold?", con envío gratis desde "+formatEuro(settings.freeShippingThreshold):"")+".</p>":"")+
+        howItWorks(settings)+
+        (products.length?'<h2>Ideas para empezar</h2><div class="list">'+productCards(products)+"</div>":"")+
+        faq.html+"<h2>También te puede interesar</h2><ul>"+others+"</ul>"+
+        '<p>Síguenos en <a href="'+INSTAGRAM_URL+'">Instagram @kulto25</a> para ver trabajos reales y novedades.</p>';
+      const schema=graph(breadcrumb([["Inicio",ORIGIN+"/"],[landing.h1,canonical]]),itemList(products),faqSchema(faq.items));
+      respondHtml(res,200,layout({title:landing.title,description:landing.description,canonical,
+        image:products[0]?photoOf(products[0]):null,schema,body,ogType:"website"}));
+      return;
     }
     res.status(404).end();
   } catch (error) {
     console.error("[SEO] Lectura pública del catálogo falló:",error?.message);
-    respondHtml(res,503,layout({title:"Tienda temporalmente no disponible",description:"Inténtalo nuevamente.",canonical:ORIGIN+"/",robots:"noindex,follow",body:'<h1>No se pudo cargar esta ficha</h1><p><a href="/">Ir a la tienda</a></p>'}));
+    respondHtml(res,503,layout({title:"Tienda temporalmente no disponible",description:"Inténtalo nuevamente.",canonical:ORIGIN+"/",robots:"noindex,follow",ogType:"website",body:'<h1>No se pudo cargar esta ficha</h1><p><a href="/">Ir a la tienda</a></p>'}));
   }
 }

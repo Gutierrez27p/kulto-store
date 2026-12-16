@@ -48,6 +48,30 @@
       "destination": "/api/seo-pages?kind=category&slug=:slug"
     },
     {
+      "source": "/coleccion/:slug",
+      "destination": "/api/seo-pages?kind=collection&slug=:slug"
+    },
+    {
+      "source": "/camisetas-personalizadas",
+      "destination": "/api/seo-pages?kind=landing&page=camisetas-personalizadas"
+    },
+    {
+      "source": "/sudaderas-personalizadas",
+      "destination": "/api/seo-pages?kind=landing&page=sudaderas-personalizadas"
+    },
+    {
+      "source": "/camisetas-oversize",
+      "destination": "/api/seo-pages?kind=landing&page=camisetas-oversize"
+    },
+    {
+      "source": "/ropa-personalizada-barcelona",
+      "destination": "/api/seo-pages?kind=landing&page=ropa-personalizada-barcelona"
+    },
+    {
+      "source": "/ropa-personalizada-sabadell",
+      "destination": "/api/seo-pages?kind=landing&page=ropa-personalizada-sabadell"
+    },
+    {
       "source": "/sitemap-catalogo.xml",
       "destination": "/api/seo-sitemap"
     }

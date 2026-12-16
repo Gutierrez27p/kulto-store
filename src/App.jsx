@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@supabase/supabase-js";
 import { trackStoreEvent, ga4Item } from "./analytics.js";
-import AdminGarmentGenerator from "./AdminGarmentGenerator.jsx";
+const AdminGarmentGenerator = React.lazy(() => import("./AdminGarmentGenerator.jsx"));
 
 /* ------------------------------------------------------------------ */
 /*  Supabase client                                                    */
@@ -18468,7 +18468,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
             {productSection !== "lista" && (
             <div className="flex flex-col gap-6">
               {productSection === "disenos" && (
-              <AdminGarmentGenerator
+              <React.Suspense fallback={null}><AdminGarmentGenerator
                 products={sellableProducts}
                 categories={categories}
                 groups={groups}
@@ -18489,7 +18489,7 @@ function AdminPanel({ products, categories, groups, orders, customers, onAdjustC
                   if (!url) throw new Error("No se guardó la foto en Storage.");
                   return url;
                 }}
-              />
+              /></React.Suspense>
               )}
               {productSection === "categorias" && (<>
               <AdminFabricPanel products={products} settings={settings} onSave={onSaveSettings} categories={categories} />
@@ -19789,6 +19789,15 @@ function Footer({ settings }) {
     <a href="/envios" className="kulto-btn text-xs font-semibold underline" style={{ color: "var(--slate)" }}>
       Envíos y tarifas
     </a>
+  );
+  items.push(
+    <span className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+      <a href="/camisetas-personalizadas" className="kulto-btn text-xs font-semibold underline" style={{ color: "var(--slate)" }}>Camisetas personalizadas</a>
+      <a href="/sudaderas-personalizadas" className="kulto-btn text-xs font-semibold underline" style={{ color: "var(--slate)" }}>Sudaderas personalizadas</a>
+      <a href="/camisetas-oversize" className="kulto-btn text-xs font-semibold underline" style={{ color: "var(--slate)" }}>Camisetas oversize</a>
+      <a href="/ropa-personalizada-barcelona" className="kulto-btn text-xs font-semibold underline" style={{ color: "var(--slate)" }}>Ropa personalizada en Barcelona</a>
+      <a href="/ropa-personalizada-sabadell" className="kulto-btn text-xs font-semibold underline" style={{ color: "var(--slate)" }}>Ropa personalizada en Sabadell</a>
+    </span>
   );
   items.push(
     <span className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
