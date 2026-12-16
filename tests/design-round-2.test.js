@@ -70,3 +70,14 @@ test("raíl estrella curado y foto consistente", () => {
   assert.match(storefront, /kulto-product-media\{background:#eceff1 !important\}/);
   assert.match(storefront, /kulto-editorial-cat-media img\{object-fit:cover;object-position:center\}/);
 });
+
+test("sin referencias rotas al quitar el selector de tema: fontStep sigue definido", () => {
+  // Regresión página en blanco: al eliminar el selector claro/oscuro se
+  // borró también el estado de tamaño de letra, pero Header seguía
+  // recibiendo fontStep={fontStep} y App lanzaba ReferenceError al cargar.
+  assert.match(app, /const FONT_SCALES = \[1, 1\.15, 1\.3, 1\.45\];/);
+  assert.match(app, /const \[fontStep, setFontStep\] = useState/);
+  assert.match(app, /fontStep=\{fontStep\}/);
+  assert.match(app, /const decreaseFont = \(\) => setFontStep/);
+  assert.match(app, /const increaseFont = \(\) => setFontStep/);
+});

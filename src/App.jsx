@@ -20159,6 +20159,14 @@ export default function App() {
   // su navegador. La tienda se ve siempre en su aspecto blanco/negro
   // aprobado, sin selector claro/oscuro.
   const themeMode = "dark";
+  const FONT_SCALES = [1, 1.15, 1.3, 1.45];
+  const [fontStep, setFontStep] = useState(() => {
+    try { return Math.min(FONT_SCALES.length - 1, Math.max(0, Number(localStorage.getItem("kulto:fontStep")) || 0)); } catch { return 0; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem("kulto:fontStep", String(fontStep)); } catch { /* localStorage puede estar bloqueado */ }
+    try { document.documentElement.style.fontSize = `${FONT_SCALES[fontStep] * 100}%`; } catch { /* nunca romper la página por esto */ }
+  }, [fontStep]);
   const decreaseFont = () => setFontStep((s) => Math.max(0, s - 1));
   const increaseFont = () => setFontStep((s) => Math.min(FONT_SCALES.length - 1, s + 1));
 
