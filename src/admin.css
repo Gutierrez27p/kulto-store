@@ -125,3 +125,67 @@ button.kulto-admin-stat:hover{border-color:#141414}
 @media(prefers-reduced-motion:reduce){
   .kulto-admin *{transition:none !important}
 }
+
+/* ---------- Editor de producto tipo Wallapop: un paso cada vez ---------- */
+.kulto-product-editor{max-width:1180px}
+.kulto-product-editor-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+.kulto-product-editor-head h4{font-size:22px;font-weight:900;letter-spacing:-.02em;margin:0}
+.kulto-product-steps{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 12px;margin:0 -4px 8px;scrollbar-width:none}
+.kulto-product-steps::-webkit-scrollbar{display:none}
+.kulto-product-step-tab{display:flex;align-items:center;gap:10px;flex:1 0 auto;min-width:148px;padding:11px 13px;border-radius:16px;background:#f6f6f4;border:1px solid #e4e4df;color:#141414;cursor:pointer;text-align:left;min-height:56px}
+.kulto-product-step-tab:hover{border-color:#141414}
+.kulto-product-step-tab.is-active{background:#141414;color:#fff;border-color:#141414}
+.kulto-product-step-num{width:28px;height:28px;flex:0 0 28px;border-radius:50%;background:#fff;border:1px solid #d9d9d4;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900}
+.kulto-product-step-tab.is-active .kulto-product-step-num{background:#e8452c;border-color:#e8452c;color:#fff}
+.kulto-product-step-tab.is-done .kulto-product-step-num{background:#141414;color:#fff;border-color:#141414}
+.kulto-product-step-tab-text{display:flex;flex-direction:column;gap:1px;min-width:0}
+.kulto-product-step-tab-text strong{font-size:13px;line-height:1.2;white-space:nowrap}
+.kulto-product-step-tab-text small{font-size:11px;color:#8a8a84;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kulto-product-step-tab.is-active .kulto-product-step-tab-text small{color:rgba(255,255,255,.72)}
+.kulto-product-form-error{background:#fdecea;border:1px solid #f3b8ae;color:#8f1d0c;border-radius:14px;padding:12px 14px;font-size:13.5px;font-weight:700;margin:0 0 14px}
+.kulto-product-editor-layout{display:block}
+.kulto-product-editor-main{min-width:0}
+.kulto-product-step{display:flex;flex-direction:column;gap:16px;background:#fff;border:1px solid #e4e4df;border-radius:20px;padding:20px}
+.kulto-product-step-title{font-size:19px;font-weight:900;letter-spacing:-.02em;margin:0;color:#141414}
+.kulto-product-step-hint{font-size:13px;color:#6d6d6d;line-height:1.55;margin:-8px 0 2px}
+.kulto-product-advanced{border:1px solid #e4e4df;border-radius:16px;background:#fbfbfa}
+.kulto-product-advanced>summary{cursor:pointer;padding:15px 16px;font-size:13.5px;font-weight:800;color:#141414;list-style:none;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.kulto-product-advanced>summary::-webkit-details-marker{display:none}
+.kulto-product-advanced>summary:after{content:"+";font-size:18px;font-weight:900;color:#e8452c}
+.kulto-product-advanced[open]>summary:after{content:"–"}
+.kulto-product-advanced-body{display:flex;flex-direction:column;gap:16px;padding:2px 16px 16px}
+.kulto-product-preview{display:none}
+@media(min-width:1024px){
+  .kulto-product-editor-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;align-items:start}
+  .kulto-product-preview{display:block;position:sticky;top:92px}
+}
+.kulto-product-preview-label{font-size:11px;font-weight:800;letter-spacing:.13em;text-transform:uppercase;color:#8a8a84;margin:0 0 10px}
+.kulto-product-preview-card{background:#fff;border:1px solid #e4e4df;border-radius:4px;overflow:hidden;box-shadow:0 10px 30px rgba(20,20,20,.06)}
+.kulto-product-preview-media{position:relative;aspect-ratio:3/3.9;background:#eceff1;display:flex;align-items:center;justify-content:center;color:#8a8a84;font-size:13px;font-weight:700}
+.kulto-product-preview-media img{width:100%;height:100%;object-fit:contain;border-radius:0}
+.kulto-product-preview-badge{position:absolute;left:0;top:12px;background:#e8452c;color:#fff;font-size:11px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;padding:5px 9px}
+.kulto-product-preview-body{padding:14px 14px 16px}
+.kulto-product-preview-category{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#767677;margin:0 0 4px}
+.kulto-product-preview-name{font-size:16px;font-weight:700;line-height:1.3;margin:0;color:#141414}
+.kulto-product-preview-colors{display:flex;gap:5px;margin-top:10px}
+.kulto-product-preview-colors span{width:15px;height:15px;border:1px solid #b9b9b2;display:block}
+.kulto-product-preview-sizes{font-size:11.5px;letter-spacing:.05em;color:#767677;margin:8px 0 0}
+.kulto-product-preview-price{font-size:16px;margin:10px 0 0;color:#141414}
+.kulto-product-preview-price s{color:#8a8a84;font-size:13px}
+.kulto-product-preview-checklist{list-style:none;margin:14px 0 0;padding:14px 16px;background:#fff;border:1px solid #e4e4df;border-radius:16px;display:flex;flex-direction:column;gap:7px;font-size:13px;color:#444}
+.kulto-product-editor-bar{position:sticky;bottom:0;z-index:20;display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-top:1px solid #e4e4df;margin:18px -20px -20px;padding:14px 20px calc(14px + env(safe-area-inset-bottom));border-radius:0 0 16px 16px}
+.kulto-product-bar-back{display:inline-flex;align-items:center;gap:4px;padding:13px 16px;border-radius:999px;background:#fff;border:1px solid #d9d9d4;color:#141414;font-size:14px;font-weight:800;cursor:pointer;min-height:50px}
+.kulto-product-bar-back:disabled{opacity:.35;cursor:default}
+.kulto-product-bar-next{display:inline-flex;align-items:center;gap:4px;padding:13px 20px;border-radius:999px;background:#f0f0ec;border:1px solid #e4e4df;color:#141414;font-size:14px;font-weight:800;cursor:pointer;min-height:50px;margin-left:auto}
+.kulto-product-bar-save{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:1;padding:14px 20px;border-radius:999px;background:#141414;border:1px solid #141414;color:#fff;font-size:15px;font-weight:900;cursor:pointer;min-height:52px}
+.kulto-product-bar-save:hover{background:#e8452c;border-color:#e8452c}
+.kulto-product-bar-save:disabled{opacity:.6;cursor:default}
+@media(max-width:640px){
+  .kulto-product-editor{padding:16px !important}
+  .kulto-product-step{padding:16px;border-radius:18px}
+  .kulto-product-step-tab{min-width:132px}
+  .kulto-product-editor-bar{margin:16px -16px -16px;padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+  .kulto-product-bar-back{padding:12px 13px}
+  .kulto-product-bar-next{padding:12px 15px}
+  .kulto-product-bar-save{padding:13px 14px;font-size:14px}
+}

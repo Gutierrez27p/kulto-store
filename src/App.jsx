@@ -9182,7 +9182,7 @@ function CropModal({ source, onConfirm, onCancel, frameW = CROP_FRAME_W, frameH 
 const emptyDraft = {
   id: null, name: "", description: "", material: "", category: "", subcategory: "", group: "", price: "", salePrice: "", stock: "", points: "", sku: "",
   tags: { bestseller: false, oferta: false, tendencia: false, template: false, customDesign: false },
-  colors: [], designs: [], sizes: [], kidColors: [], womanColors: [], garmentTypes: [], photoPool: [],
+  colors: [], designs: [], sizes: ["S", "M", "L", "XL"], kidColors: [], womanColors: [], garmentTypes: [], photoPool: [],
   imageFit: "contain", imageBackground: null,
   sizeGuide: [], // [{ size, measurements }] — guía de tallas opcional, por prenda
   sizeGuideImage: null, // alternativa (o complemento) a la tabla: una foto con las medidas
@@ -9218,7 +9218,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
   const [editingDesignIdx, setEditingDesignIdx] = useState(null);
   const [customSize, setCustomSize] = useState("");
   const [saving, setSaving] = useState(false);
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [formError, setFormError] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState("");
   // Foto base (frente/espalda) para generar automáticamente los demás
@@ -9227,14 +9227,13 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
   const [removingBaseBg, setRemovingBaseBg] = useState(false);
   const [autoGenerating, setAutoGenerating] = useState(false);
   const [autoFromBase, setAutoFromBase] = useState(true);
-  // Al crear una prenda nueva, la mostramos paso a paso (como Personalizar) en
-  // vez de un formulario larguísimo de una — más fácil de seguir sin perderse.
-  // Al editar una ya existente dejamos todo visible junto, como hasta ahora,
-  // para poder retocar cualquier cosa sin ir paso por paso de nuevo.
+  // Flujo tipo Wallapop, igual al crear que al editar: fotos primero y un
+  // paso cada vez, con resumen de cada paso para saltar sin abrirlo todo.
+  // Ninguna opción desaparece: lo avanzado vive en desplegables cerrados.
   const [step, setStep] = useState(1);
   const isNew = !draft.id;
-  const TOTAL_STEPS = 4;
-  const showStep = (n) => !isNew || step === n;
+  const TOTAL_STEPS = 5;
+  const showStep = (n) => step === n;
 
   useEffect(() => {
     if (editing) {
@@ -9260,7 +9259,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
     setColorDraft({ name: "", hex: "#E8452C", images: [], frontImage: null, backImage: null, sleeveLeftImage: null, sleeveRightImage: null });
     setDesignDraft({ name: "", image: "" });
     setCustomSize("");
-    setShowAdvanced(false);
+    setFormError("");
     setAiError("");
     setBaseImagesForColors({ frontImage: editing?.baseImages?.frontImage || null, backImage: editing?.baseImages?.backImage || null });
     setStep(1);
@@ -9538,8 +9537,18 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
     };
   };
 
+  const missingBasics = [
+    !draft.name.trim() && "el nombre",
+    !draft.category && "la categoría",
+    !String(draft.price).trim() && "el precio",
+  ].filter(Boolean);
   const handleSave = async () => {
-    if (!draft.name || !draft.category || !draft.price) return;
+    if (missingBasics.length) {
+      setFormError(`Te falta ${missingBasics.join(", ")} para publicar. Te lo dejo en «Lo básico».`);
+      setStep(2);
+      return;
+    }
+    setFormError("");
     setSaving(true);
     const product = buildProductObject();
     const savedOk = await onSave(product);
@@ -9608,7 +9617,22 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
   };
 
   const inputStyle = { background: "var(--ink-3)", color: "var(--bone)", border: "1px solid var(--line)" };
-  const step1Ready = draft.name.trim() && draft.category && String(draft.price).trim();
+  const goNextStep = () => {
+    if (step === 2 && missingBasics.length) {
+      setFormError(`Te falta ${missingBasics.join(", ")} para publicar. Puedes seguir y volver luego, pero sin eso no se puede guardar.`);
+    } else {
+      setFormError("");
+    }
+    setStep((n) => Math.min(TOTAL_STEPS, n + 1));
+  };
+  const productSteps = [
+    { n: 1, label: "Fotos", summary: draft.photoPool.length ? `${draft.photoPool.length} foto${draft.photoPool.length === 1 ? "" : "s"}` : "Sin fotos", done: draft.photoPool.length > 0 },
+    { n: 2, label: "Lo básico", summary: missingBasics.length ? `Falta ${missingBasics[0]}` : `${draft.category} · ${draft.price} €`, done: missingBasics.length === 0 },
+    { n: 3, label: "Prenda y variantes", summary: `${draft.colors.length} color${draft.colors.length === 1 ? "" : "es"} · ${draft.sizes.length} talla${draft.sizes.length === 1 ? "" : "s"}`, done: draft.sizes.length > 0 || draft.colors.length > 0 },
+    { n: 4, label: "Diseño", summary: draft.designs.length ? `${draft.designs.length} diseño${draft.designs.length === 1 ? "" : "s"}` : draft.tags.customDesign ? "Personalizable" : "Tal cual la foto", done: draft.designs.length > 0 || draft.tags.customDesign },
+    { n: 5, label: "Publicación", summary: draft.tags.template ? "Solo personalizar" : draft.tags.bestseller ? "Más vendido" : "Extras opcionales", done: false },
+  ];
+  const previewImage = draft.photoPool[0] || draft.colors.find((c) => c.images?.[0])?.images?.[0] || draft.mockup?.cover || null;
   // Sugerencias para "vincular con otro estilo": todos los textos ya usados
   // en otros productos, así el admin puede reusar exactamente el mismo en
   // vez de tener que escribirlo igual a mano cada vez.
@@ -9622,33 +9646,37 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
   );
 
   return (
-    <div className="rounded-2xl p-5 flex flex-col gap-4" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
-      <h4 className="font-semibold" style={{ color: "var(--bone)" }}>{draft.id ? "Editar producto" : "Nuevo producto"}</h4>
-
-      {isNew && (
-        <div className="flex items-center gap-1.5 mb-1 flex-wrap">
-          {[
-            { n: 1, label: "Datos y fotos" },
-            { n: 2, label: "Etiquetas y tallas" },
-            { n: 3, label: "Fotos por color" },
-            { n: 4, label: "Diseños y publicar" },
-          ].map((s, i, arr) => (
-            <div key={s.n} className="flex items-center gap-1.5">
-              <div
-                className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold shrink-0"
-                style={{ background: step >= s.n ? "var(--signal)" : "var(--ink-3)", color: "var(--bone)" }}
-              >
-                {s.n}
-              </div>
-              <span className="text-xs" style={{ color: step >= s.n ? "var(--bone)" : "var(--slate)" }}>{s.label}</span>
-              {i < arr.length - 1 && <div className="w-4 h-px" style={{ background: "var(--line)" }} />}
-            </div>
-          ))}
+    <div className="kulto-product-editor rounded-2xl p-5" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
+      <div className="kulto-product-editor-head">
+        <div>
+          <h4 className="font-semibold" style={{ color: "var(--bone)" }}>{draft.id ? "Editar producto" : "Nuevo producto"}</h4>
+          <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>Como subir un anuncio: fotos primero y un paso cada vez. Toca cualquier paso para saltar a él.</p>
         </div>
-      )}
+        {draft.id && (
+          <button type="button" onClick={() => { setDraft({ ...emptyDraft, tags: { ...emptyDraft.tags, template: defaultTemplate } }); setStep(1); onCancelEdit(); }} className="kulto-btn rounded-full px-4 py-2 text-sm" style={{ background: "var(--ink-3)", color: "var(--bone)" }}>
+            Cancelar
+          </button>
+        )}
+      </div>
 
+      <nav className="kulto-product-steps" aria-label="Pasos del producto">
+        {productSteps.map((s) => (
+          <button key={s.n} type="button" onClick={() => setStep(s.n)} aria-current={step === s.n ? "step" : undefined}
+            className={`kulto-product-step-tab${step === s.n ? " is-active" : ""}${s.done ? " is-done" : ""}`}>
+            <span className="kulto-product-step-num">{s.done && step !== s.n ? "✓" : s.n}</span>
+            <span className="kulto-product-step-tab-text"><strong>{s.label}</strong><small>{s.summary}</small></span>
+          </button>
+        ))}
+      </nav>
+
+      {formError && <p role="alert" className="kulto-product-form-error">{formError}</p>}
+
+      <div className="kulto-product-editor-layout">
+        <div className="kulto-product-editor-main">
       {showStep(1) && (
-      <>
+      <section className="kulto-product-step" aria-label="1 · Fotos">
+        <h5 className="kulto-product-step-title">1 · Fotos</h5>
+        <p className="kulto-product-step-hint">Sube las fotos como en Wallapop: la primera es la portada. Puedes reordenarlas o marcar otra de portada.</p>
       {/* Photos — first and prominent, like listing an item on a marketplace app */}
       <div>
         <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Fotos</p>
@@ -9742,13 +9770,16 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
           {aiError && <p className="text-xs mt-1" style={{ color: "var(--signal)" }}>{aiError}</p>}
         </div>
       )}
+      </section>
+      )}
 
+      {showStep(2) && (
+      <section className="kulto-product-step" aria-label="2 · Lo básico">
+        <h5 className="kulto-product-step-title">2 · Lo básico</h5>
+        <p className="kulto-product-step-hint">Solo lo imprescindible para publicar: nombre, categoría y precio. El resto es opcional.</p>
+      <label className="flex flex-col gap-1 text-xs font-semibold" style={{ color: "var(--slate)" }}>Nombre del producto
       <input placeholder="Nombre del producto" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className="rounded-xl p-3 text-sm" style={inputStyle} />
-      <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: "var(--bone)" }}>
-        <input type="checkbox" checked={!draft.hideCardName} onChange={(e) => setDraft({ ...draft, hideCardName: !e.target.checked })} />
-        Mostrar el nombre en la tienda (si lo desmarcas, se ve solo la prenda)
       </label>
-
       <textarea
         placeholder="Descripción breve (opcional)"
         value={draft.description}
@@ -9757,7 +9788,44 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
         className="rounded-xl p-3 text-sm"
         style={inputStyle}
       />
-
+      <div className="flex gap-2">
+        <select value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} className="flex-1 rounded-xl p-3 text-sm" style={inputStyle}>
+          <option value="">Selecciona categoría</option>
+          {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+      </div>
+      <div className="flex gap-2">
+        <input placeholder="Nueva categoría" value={newCat} onChange={(e) => setNewCat(e.target.value)} className="flex-1 rounded-xl p-3 text-sm" style={inputStyle} />
+        <button
+          className="kulto-btn rounded-xl px-4 text-sm font-semibold"
+          style={{ background: "var(--ink-3)", color: "var(--bone)" }}
+          onClick={() => { if (newCat.trim()) { onAddCategory(newCat.trim()); setDraft({ ...draft, category: newCat.trim() }); setNewCat(""); } }}
+        >
+          Añadir
+        </button>
+      </div>
+      <label className="flex flex-col gap-1 text-xs font-semibold" style={{ color: "var(--slate)" }}>Precio (€)
+        <input type="number" inputMode="decimal" placeholder="Ej: 18" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} className="rounded-xl p-3 text-sm" style={inputStyle} />
+      </label>
+          <div>
+            <label className="text-xs mb-1 block" style={{ color: "var(--slate)" }}>
+              Precio de oferta (opcional) — si pones uno, esta prenda pasa automáticamente a la sección "En oferta" de la web, con el precio tachado y el nuevo precio al lado. Déjalo vacío para venderla al precio normal.
+            </label>
+            <input
+              type="number"
+              placeholder="Ej: 15.99"
+              value={draft.salePrice}
+              onChange={(e) => {
+                const val = e.target.value;
+                setDraft({ ...draft, salePrice: val, tags: { ...draft.tags, oferta: !!val.trim() } });
+              }}
+              className="rounded-xl p-3 text-sm w-full"
+              style={inputStyle}
+            />
+          </div>
+      <details className="kulto-product-advanced">
+        <summary>Opciones avanzadas: descripción detallada, grupo y subcategoría</summary>
+        <div className="kulto-product-advanced-body">
       <div>
         <input
           placeholder="Tela / composición (ej: 100% algodón peinado, 220 g/m²)"
@@ -9768,7 +9836,6 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
         />
         <p className="text-[11px] mt-1" style={{ color: "var(--slate)" }}>Opcional. Si lo dejas vacío, usa la tela de su tipo de prenda (Productos → "Telas por categoría"). Si lo escribes aquí, esta tela gana. Se usa para que los clientes puedan comparar productos en el catálogo.</p>
       </div>
-
       <div>
         <label className="text-xs mb-1 block" style={{ color: "var(--slate)" }}>Grupo / temática (opcional — ej: Anime, Diseños Kulto, Música)</label>
         <div className="flex gap-2">
@@ -9788,24 +9855,6 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
           </button>
         </div>
       </div>
-
-      <div className="flex gap-2">
-        <select value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} className="flex-1 rounded-xl p-3 text-sm" style={inputStyle}>
-          <option value="">Selecciona categoría</option>
-          {categories.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-      </div>
-      <div className="flex gap-2">
-        <input placeholder="Nueva categoría" value={newCat} onChange={(e) => setNewCat(e.target.value)} className="flex-1 rounded-xl p-3 text-sm" style={inputStyle} />
-        <button
-          className="kulto-btn rounded-xl px-4 text-sm font-semibold"
-          style={{ background: "var(--ink-3)", color: "var(--bone)" }}
-          onClick={() => { if (newCat.trim()) { onAddCategory(newCat.trim()); setDraft({ ...draft, category: newCat.trim() }); setNewCat(""); } }}
-        >
-          Añadir
-        </button>
-      </div>
-
       {draft.category && (
         <div>
           <label className="text-xs mb-1 block" style={{ color: "var(--slate)" }}>Subcategoría dentro de "{draft.category}" (opcional)</label>
@@ -9825,7 +9874,15 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
           </p>
         </div>
       )}
+        </div>
+      </details>
+      </section>
+      )}
 
+      {showStep(3) && (
+      <section className="kulto-product-step" aria-label="3 · Prenda y variantes">
+        <h5 className="kulto-product-step-title">3 · Prenda y variantes</h5>
+        <p className="kulto-product-step-hint">Tallas, colores y stock. Si la prenda se hace bajo pedido, puedes dejarlo casi todo vacío.</p>
       {draft.category && garmentTypesOf(draft.category).length > 0 && (
         <div>
           <label className="text-xs mb-1 block" style={{ color: "var(--slate)" }}>¿En qué tipo de {draft.category.toLowerCase()} se vende? (sirve para mostrar la tela correcta al comparar)</label>
@@ -9841,186 +9898,6 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
           </div>
         </div>
       )}
-      <div>
-        <label className="text-xs mb-1 block" style={{ color: "var(--slate)" }}>Vincular con otro estilo del mismo diseño (opcional)</label>
-        <input
-          list="design-group-options"
-          placeholder='Ej: "Dragón Ancestral" — pon el mismo texto en cada estilo (Beagle, Oversize, etc.)'
-          value={draft.designGroup}
-          onChange={(e) => setDraft({ ...draft, designGroup: e.target.value })}
-          className="w-full rounded-xl p-3 text-sm"
-          style={inputStyle}
-        />
-        <datalist id="design-group-options">
-          {designGroupSuggestions.map((g) => <option key={g} value={g} />)}
-        </datalist>
-        <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Si vendes el mismo diseño en varias prendas a distinto precio, escribe el mismo texto aquí en cada una — el cliente va a ver un botón para pasar de un estilo al otro sin perder el diseño que le gustó.
-        </p>
-      </div>
-
-      {categories.filter((c) => c !== draft.category).length > 0 && (
-        <div className="rounded-2xl p-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
-          <label className="text-xs mb-1 block font-semibold" style={{ color: "var(--bone)" }}>También listar en otras categorías (opcional)</label>
-          <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-            Es el MISMO producto (misma foto, mismo precio, mismo stock) — marca en qué otras categorías también quieres que aparezca. Si cambias el precio o el stock, se actualiza en todas a la vez porque es uno solo. (Distinto de "Duplicar", más abajo, que crea copias independientes.)
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {categories.filter((c) => c !== draft.category).map((c) => {
-              const checked = (draft.extraCategories || []).includes(c);
-              return (
-                <label
-                  key={c}
-                  className="kulto-btn text-xs font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5 cursor-pointer"
-                  style={{ background: checked ? "var(--sun)" : "var(--ink)", color: checked ? "var(--ink)" : "var(--bone)", border: "1px solid var(--line)" }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() =>
-                      setDraft((d) => ({
-                        ...d,
-                        extraCategories: (d.extraCategories || []).includes(c)
-                          ? d.extraCategories.filter((x) => x !== c)
-                          : [...(d.extraCategories || []), c],
-                      }))
-                    }
-                    className="hidden"
-                  />
-                  {c}
-                </label>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {categories.filter((c) => c !== draft.category).length > 0 && (
-        <div className="rounded-2xl p-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
-          <label className="text-xs mb-1 block font-semibold" style={{ color: "var(--bone)" }}>Duplicar este diseño en otras categorías (opcional)</label>
-          <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-            Para no tener que subir la misma foto varias veces: elige en qué otras categorías también se vende este mismo diseño (ej: Oversize, Camiseta normal, Sudadera) y se crea una copia en cada una, con las mismas fotos y colores, ya vinculadas entre sí.
-          </p>
-          <div className="flex flex-wrap gap-2 mb-2">
-            {categories.filter((c) => c !== draft.category).map((c) => (
-              <label
-                key={c}
-                className="kulto-btn text-xs font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5 cursor-pointer"
-                style={{ background: dupCats.includes(c) ? "var(--signal)" : "var(--ink)", color: "var(--bone)", border: "1px solid var(--line)" }}
-              >
-                <input type="checkbox" checked={dupCats.includes(c)} onChange={() => toggleDupCat(c)} className="hidden" />
-                {c}
-              </label>
-            ))}
-          </div>
-          {dupCats.length > 0 && (
-            <div className="flex flex-col gap-2 mb-3">
-              <p className="text-xs" style={{ color: "var(--slate)" }}>Para cada prenda elegida, indica qué tipo es (carpeta, ej: "Con capucha") y su precio. Si dejas el precio vacío, usa el de este producto.</p>
-              {dupCats.map((c) => {
-                const subs = Array.from(new Set(allProducts.filter((p) => p.category === c && p.subcategory).map((p) => p.subcategory)));
-                return (
-                  <div key={c} className="grid grid-cols-[1fr_1fr_90px] gap-2 items-center">
-                    <span className="text-xs font-semibold truncate" style={{ color: "var(--bone)" }}>{c}</span>
-                    <input list={`kulto-dup-sub-${c}`} placeholder="Tipo / carpeta" value={dupCfg[c]?.sub || ""} onChange={(e) => setDupField(c, "sub", e.target.value)} className="rounded-lg p-2 text-xs" style={inputStyle} />
-                    <datalist id={`kulto-dup-sub-${c}`}>{subs.map((s) => <option key={s} value={s} />)}</datalist>
-                    <input type="number" placeholder="Precio €" value={dupCfg[c]?.price || ""} onChange={(e) => setDupField(c, "price", e.target.value)} className="rounded-lg p-2 text-xs" style={inputStyle} />
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          <button
-            type="button"
-            disabled={dupCats.length === 0 || duplicating || !draft.name || !draft.category || !draft.price}
-            onClick={handleDuplicateToCategories}
-            className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full flex items-center gap-2"
-            style={{ background: dupCats.length === 0 ? "var(--ink)" : "var(--sun)", color: dupCats.length === 0 ? "var(--slate)" : "var(--ink)", opacity: duplicating ? 0.7 : 1 }}
-          >
-            {duplicating ? <Loader2 size={16} className="animate-spin" /> : <Boxes size={16} />}
-            {duplicating ? `Creando… (${dupDone}/${dupCats.length})` : `Duplicar en ${dupCats.length || ""} categoría${dupCats.length === 1 ? "" : "s"}`.trim()}
-          </button>
-          {!draft.name || !draft.category || !draft.price ? (
-            <p className="text-xs mt-1" style={{ color: "var(--signal)" }}>Completa nombre, categoría y precio arriba antes de duplicar.</p>
-          ) : null}
-        </div>
-      )}
-
-      <div className="grid grid-cols-2 gap-2">
-        <input type="number" placeholder="Precio (€)" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} className="rounded-xl p-3 text-sm" style={inputStyle} />
-        <input type="number" placeholder="Stock" value={draft.stock} onChange={(e) => setDraft({ ...draft, stock: e.target.value })} className="rounded-xl p-3 text-sm" style={inputStyle} />
-      </div>
-      <div>
-        <input type="number" min="0" placeholder="Puntos de fidelización (vacío = usar el general)" value={draft.points} onChange={(e) => setDraft({ ...draft, points: e.target.value })} className="w-full rounded-xl p-3 text-sm" style={inputStyle} />
-        <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Cuántos puntos suma comprar esta prenda (por unidad). Déjalo vacío para usar el puntaje general de Ajustes → Fidelización.
-        </p>
-      </div>
-      <div>
-        <input type="text" placeholder="Código de referencia (vacío = se genera solo, ej: BEAGLE-001)" value={draft.sku} onChange={(e) => setDraft({ ...draft, sku: e.target.value.toUpperCase() })} className="w-full rounded-xl p-3 text-sm" style={inputStyle} />
-        <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-          Se usa como referencia corta en vez de un código largo — aparece en el mensaje de WhatsApp del pedido. Déjalo vacío para que se arme solo con el nombre de la prenda.
-        </p>
-      </div>
-
-      {isNew && (
-        <div className="flex justify-end">
-          <button
-            disabled={!step1Ready}
-            onClick={() => setStep(2)}
-            className="kulto-btn text-sm font-semibold px-5 py-2.5 rounded-full flex items-center gap-1"
-            style={{ background: step1Ready ? "var(--signal)" : "var(--ink-3)", color: step1Ready ? "var(--bone)" : "var(--slate)", cursor: step1Ready ? "pointer" : "default" }}
-          >
-            Continuar <ChevronRight size={16} />
-          </button>
-        </div>
-      )}
-      </>
-      )}
-
-      {!isNew && (
-      <button
-        onClick={() => setShowAdvanced((v) => !v)}
-        className="kulto-btn text-sm font-semibold flex items-center gap-1 py-1"
-        style={{ color: "var(--sun)" }}
-      >
-        {showAdvanced ? "Ocultar" : "Mostrar"} opciones avanzadas (tallas, colores, etiquetas, diseños)
-        <ChevronRight size={15} style={{ transform: showAdvanced ? "rotate(90deg)" : "none", transition: "transform .15s" }} />
-      </button>
-      )}
-
-      {(showAdvanced || (isNew && step >= 2)) && (
-        <div className="flex flex-col gap-4 pt-2" style={{ borderTop: "1px solid var(--line)" }}>
-          {showStep(2) && (
-          <>
-          <div className="flex flex-wrap gap-4 text-sm" style={{ color: "var(--bone)" }}>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={draft.tags.bestseller} onChange={(e) => setDraft({ ...draft, tags: { ...draft.tags, bestseller: e.target.checked } })} /> Más vendido
-            </label>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={draft.tags.tendencia} onChange={(e) => setDraft({ ...draft, tags: { ...draft.tags, tendencia: e.target.checked } })} /> Tendencia
-            </label>
-          </div>
-          <label className="flex items-center gap-2 text-sm" style={{ color: "var(--bone)" }}>
-            <input type="checkbox" checked={draft.tags.template} onChange={(e) => setDraft({ ...draft, tags: { ...draft.tags, template: e.target.checked } })} />
-            Solo para personalizar — no aparece en el catálogo, solo como estilo de prenda al armar un pedido personalizado
-          </label>
-          <div>
-            <label className="text-xs mb-1 block" style={{ color: "var(--slate)" }}>
-              Precio de oferta (opcional) — si cargas uno, esta prenda pasa automáticamente a la sección "En oferta" de la web, con el precio tachado y el nuevo precio al lado. Déjalo vacío para venderla al precio normal.
-            </label>
-            <input
-              type="number"
-              placeholder="Ej: 15.99"
-              value={draft.salePrice}
-              onChange={(e) => {
-                const val = e.target.value;
-                setDraft({ ...draft, salePrice: val, tags: { ...draft.tags, oferta: !!val.trim() } });
-              }}
-              className="rounded-xl p-3 text-sm w-full"
-              style={inputStyle}
-            />
-          </div>
-
           {/* Sizes */}
           <div>
             <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Tallas que maneja esta prenda</p>
@@ -10099,7 +9976,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
               })}
               <div className="mt-3">
                 <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-                  ¿Preferís mostrar una foto con las medidas (por ejemplo, la tabla de tallas del fabricante) en vez de escribirlas a mano? Súbela aquí — se muestra junto con (o en lugar de) la tabla de arriba.
+                  ¿Prefieres mostrar una foto con las medidas (por ejemplo, la tabla de tallas del fabricante) en vez de escribirlas a mano? Súbela aquí — se muestra junto con (o en lugar de) la tabla de arriba.
                 </p>
                 <div className="flex items-center gap-3">
                   {draft.sizeGuideImage && (
@@ -10124,95 +10001,11 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
               </div>
             </div>
           )}
-
-          {isNew && (
-            <div className="flex justify-between">
-              <button onClick={() => setStep(1)} className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full flex items-center gap-1" style={{ border: "1px solid var(--line)", color: "var(--slate)" }}>
-                <ChevronLeft size={16} /> Atrás
-              </button>
-              <button onClick={() => setStep(3)} className="kulto-btn text-sm font-semibold px-5 py-2.5 rounded-full flex items-center gap-1" style={{ background: "var(--signal)", color: "var(--bone)" }}>
-                Continuar <ChevronRight size={16} />
-              </button>
-            </div>
-          )}
-          </>
-          )}
-
-          {showStep(3) && (
-          <>
-          {/* Photo display */}
-          <div>
-            <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Cómo se ven las fotos</p>
-            <div className="flex gap-2 mb-3">
-              <button
-                onClick={() => setDraft((d) => ({ ...d, imageFit: "contain" }))}
-                className="kulto-btn flex-1 text-xs font-semibold px-3 py-2 rounded-full"
-                style={{ background: draft.imageFit !== "cover" ? "var(--signal)" : "var(--ink-3)", color: "var(--bone)" }}
-              >
-                Ajustar (se ve completa)
-              </button>
-              <button
-                onClick={() => setDraft((d) => ({ ...d, imageFit: "cover" }))}
-                className="kulto-btn flex-1 text-xs font-semibold px-3 py-2 rounded-full"
-                style={{ background: draft.imageFit === "cover" ? "var(--signal)" : "var(--ink-3)", color: "var(--bone)" }}
-              >
-                Llenar el marco (recorta un poco)
-              </button>
-            </div>
-            {draft.imageFit !== "cover" && (
-              <div className="flex items-center gap-3">
-                <label className="flex items-center gap-2 text-xs" style={{ color: "var(--bone)" }}>
-                  <input
-                    type="checkbox"
-                    checked={draft.imageBackground !== null}
-                    onChange={(e) => setDraft((d) => ({ ...d, imageBackground: e.target.checked ? "#FFFFFF" : null }))}
-                  />
-                  Elegir un color de fondo para el espacio que sobra
-                </label>
-                {draft.imageBackground !== null && (
-                  <input
-                    type="color"
-                    value={draft.imageBackground}
-                    onChange={(e) => setDraft((d) => ({ ...d, imageBackground: e.target.value }))}
-                    className="w-9 h-9 rounded"
-                    style={{ background: "transparent" }}
-                  />
-                )}
-              </div>
-            )}
-            <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
-              {draft.imageBackground === null
-                ? "Por defecto, el espacio alrededor de la foto usa el color de la prenda."
-                : "Ese color se usa detrás de la foto en vez del color de la prenda."}
-            </p>
-          </div>
-
-          <AdminMockupEditor draft={draft} setDraft={setDraft} inputStyle={inputStyle} />
-
-          {draft.colors.length > 1 && draft.photoPool.length > 0 && !draft.colors.some((c) => (c.images || []).length > 0) && (
-            <div className="rounded-2xl p-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
-              <label className="flex items-center gap-2 text-xs mb-2 font-semibold cursor-pointer" style={{ color: "var(--bone)" }}>
-                <input type="checkbox" checked={draft.autoRecolor === true} onChange={(e) => setDraft({ ...draft, autoRecolor: e.target.checked })} />
-                Probar a repintar las fotos para los demás colores (experimental)
-              </label>
-              <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Desactivado: al elegir un color sin fotos propias se ven las fotos del producto tal cual. Activado: se intenta repintar la prenda de la foto, pero con fondos complicados puede teñir también el fondo o dejar puntos. Para que el diseño no se toque, usa el Mockup con diseño.</p>
-              <label className="text-xs mb-1 block font-semibold" style={{ color: "var(--bone)" }}>¿De qué color es la prenda en tus fotos?</label>
-              <select
-                value={Number.isInteger(draft.sourceColorIdx) ? draft.sourceColorIdx : 0}
-                onChange={(e) => setDraft({ ...draft, sourceColorIdx: Number(e.target.value) })}
-                className="rounded-xl p-2 text-sm"
-                style={inputStyle}
-              >
-                {draft.colors.map((c, i) => <option key={i} value={i}>{c.name || `Color ${i + 1}`}</option>)}
-              </select>
-            </div>
-          )}
-
           {/* Colors */}
           <div>
             <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Colores (opcional)</p>
             <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-              Si no añades colores, la web muestra directamente todas las fotos de arriba. Agregá colores solo si quieres que, al elegir uno, cambien las fotos que se ven.
+              Si no añades colores, la web muestra directamente todas las fotos del paso 1. Añade colores solo si quieres que, al elegir uno, cambien las fotos que se ven.
             </p>
 
             <div className="mb-3 rounded-xl p-3 flex flex-col gap-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--sun)" }}>
@@ -10272,7 +10065,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
               {hasBaseImagesForColors && (
                 <label className="flex items-center gap-2 text-xs" style={{ color: "var(--bone)" }}>
                   <input type="checkbox" checked={autoFromBase} onChange={(e) => setAutoFromBase(e.target.checked)} />
-                  Generar automáticamente los colores que agregue de ahora en más (si no les subo fotos propias)
+                  Generar automáticamente los colores que añada a partir de ahora (si no les subo fotos propias)
                 </label>
               )}
               {autoGenerating && <p className="text-xs" style={{ color: "var(--sun)" }}>Generando el color…</p>}
@@ -10430,22 +10223,17 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
               )}
             </div>
           </div>
+      <label className="flex flex-col gap-1 text-xs font-semibold" style={{ color: "var(--slate)" }}>Stock disponible
+        <input type="number" inputMode="numeric" placeholder="Ej: 20" value={draft.stock} onChange={(e) => setDraft({ ...draft, stock: e.target.value })} className="rounded-xl p-3 text-sm" style={inputStyle} />
+        <span className="font-normal">Déjalo vacío si se produce bajo pedido.</span>
+      </label>
+      </section>
+      )}
 
-          {isNew && (
-            <div className="flex justify-between">
-              <button onClick={() => setStep(2)} className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full flex items-center gap-1" style={{ border: "1px solid var(--line)", color: "var(--slate)" }}>
-                <ChevronLeft size={16} /> Atrás
-              </button>
-              <button onClick={() => setStep(4)} className="kulto-btn text-sm font-semibold px-5 py-2.5 rounded-full flex items-center gap-1" style={{ background: "var(--signal)", color: "var(--bone)" }}>
-                Continuar <ChevronRight size={16} />
-              </button>
-            </div>
-          )}
-          </>
-          )}
-
-          {showStep(4) && (
-          <>
+      {showStep(4) && (
+      <section className="kulto-product-step" aria-label="4 · Diseño y personalización">
+        <h5 className="kulto-product-step-title">4 · Diseño y personalización</h5>
+        <p className="kulto-product-step-hint">Diseño propio, mockup y cómo se ve la foto en la tienda. Sáltalo si se vende tal cual sale en la foto.</p>
           {/* Designs */}
           <div>
             <label className="flex items-center gap-2 text-sm mb-3" style={{ color: "var(--bone)" }}>
@@ -10457,7 +10245,7 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
               Permitir que el cliente suba su propio diseño en esta prenda
             </label>
             <p className="text-xs mb-3" style={{ color: "var(--slate)" }}>
-              Si no marcas esto ni cargas diseños abajo, el producto se vende tal cual está en la foto — no le va a aparecer al cliente el paso de "elige tu diseño".
+              Si no marcas esto ni cargas diseños abajo, el producto se vende tal cual está en la foto — no le aparecerá al cliente el paso de "elige tu diseño".
             </p>
             <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Diseños propios para sublimar (opcional)</p>
             <div className="flex flex-wrap gap-2 mb-2">
@@ -10491,31 +10279,260 @@ function AdminProductForm({ categories, groups, onAddCategory, onAddGroup, saved
               )}
             </div>
           </div>
-
-          {isNew && (
-            <div className="flex justify-start">
-              <button onClick={() => setStep(3)} className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full flex items-center gap-1" style={{ border: "1px solid var(--line)", color: "var(--slate)" }}>
-                <ChevronLeft size={16} /> Atrás
-              </button>
+          <AdminMockupEditor draft={draft} setDraft={setDraft} inputStyle={inputStyle} />
+          {draft.colors.length > 1 && draft.photoPool.length > 0 && !draft.colors.some((c) => (c.images || []).length > 0) && (
+            <div className="rounded-2xl p-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
+              <label className="flex items-center gap-2 text-xs mb-2 font-semibold cursor-pointer" style={{ color: "var(--bone)" }}>
+                <input type="checkbox" checked={draft.autoRecolor === true} onChange={(e) => setDraft({ ...draft, autoRecolor: e.target.checked })} />
+                Probar a repintar las fotos para los demás colores (experimental)
+              </label>
+              <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>Desactivado: al elegir un color sin fotos propias se ven las fotos del producto tal cual. Activado: se intenta repintar la prenda de la foto, pero con fondos complicados puede teñir también el fondo o dejar puntos. Para que el diseño no se toque, usa el Mockup con diseño.</p>
+              <label className="text-xs mb-1 block font-semibold" style={{ color: "var(--bone)" }}>¿De qué color es la prenda en tus fotos?</label>
+              <select
+                value={Number.isInteger(draft.sourceColorIdx) ? draft.sourceColorIdx : 0}
+                onChange={(e) => setDraft({ ...draft, sourceColorIdx: Number(e.target.value) })}
+                className="rounded-xl p-2 text-sm"
+                style={inputStyle}
+              >
+                {draft.colors.map((c, i) => <option key={i} value={i}>{c.name || `Color ${i + 1}`}</option>)}
+              </select>
             </div>
           )}
-          </>
-          )}
-        </div>
+          {/* Photo display */}
+          <div>
+            <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Cómo se ven las fotos</p>
+            <div className="flex gap-2 mb-3">
+              <button
+                onClick={() => setDraft((d) => ({ ...d, imageFit: "contain" }))}
+                className="kulto-btn flex-1 text-xs font-semibold px-3 py-2 rounded-full"
+                style={{ background: draft.imageFit !== "cover" ? "var(--signal)" : "var(--ink-3)", color: "var(--bone)" }}
+              >
+                Ajustar (se ve completa)
+              </button>
+              <button
+                onClick={() => setDraft((d) => ({ ...d, imageFit: "cover" }))}
+                className="kulto-btn flex-1 text-xs font-semibold px-3 py-2 rounded-full"
+                style={{ background: draft.imageFit === "cover" ? "var(--signal)" : "var(--ink-3)", color: "var(--bone)" }}
+              >
+                Llenar el marco (recorta un poco)
+              </button>
+            </div>
+            {draft.imageFit !== "cover" && (
+              <div className="flex items-center gap-3">
+                <label className="flex items-center gap-2 text-xs" style={{ color: "var(--bone)" }}>
+                  <input
+                    type="checkbox"
+                    checked={draft.imageBackground !== null}
+                    onChange={(e) => setDraft((d) => ({ ...d, imageBackground: e.target.checked ? "#FFFFFF" : null }))}
+                  />
+                  Elegir un color de fondo para el espacio que sobra
+                </label>
+                {draft.imageBackground !== null && (
+                  <input
+                    type="color"
+                    value={draft.imageBackground}
+                    onChange={(e) => setDraft((d) => ({ ...d, imageBackground: e.target.value }))}
+                    className="w-9 h-9 rounded"
+                    style={{ background: "transparent" }}
+                  />
+                )}
+              </div>
+            )}
+            <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
+              {draft.imageBackground === null
+                ? "Por defecto, el espacio alrededor de la foto usa el color de la prenda."
+                : "Ese color se usa detrás de la foto en vez del color de la prenda."}
+            </p>
+          </div>
+      </section>
       )}
 
-      {showStep(4) && (
-      <div className="flex gap-2 mt-2">
-        <button disabled={saving} onClick={handleSave} className="kulto-btn flex-1 rounded-full py-3 font-semibold flex items-center justify-center gap-2" style={{ background: "var(--signal)", color: "var(--bone)" }}>
-          {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} {draft.id ? "Guardar cambios" : "Publicar producto"}
-        </button>
-        {draft.id && (
-          <button onClick={() => { setDraft({ ...emptyDraft, tags: { ...emptyDraft.tags, template: defaultTemplate } }); setStep(1); onCancelEdit(); }} className="kulto-btn rounded-full px-5" style={{ background: "var(--ink-3)", color: "var(--bone)" }}>
-            Cancelar
-          </button>
-        )}
+      {showStep(5) && (
+      <section className="kulto-product-step" aria-label="5 · Publicación y extras">
+        <h5 className="kulto-product-step-title">5 · Publicación y extras</h5>
+        <p className="kulto-product-step-hint">Etiquetas, visibilidad y opciones avanzadas. Nada de esto es obligatorio para publicar.</p>
+          <div className="flex flex-wrap gap-4 text-sm" style={{ color: "var(--bone)" }}>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={draft.tags.bestseller} onChange={(e) => setDraft({ ...draft, tags: { ...draft.tags, bestseller: e.target.checked } })} /> Más vendido
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={draft.tags.tendencia} onChange={(e) => setDraft({ ...draft, tags: { ...draft.tags, tendencia: e.target.checked } })} /> Tendencia
+            </label>
+          </div>
+          <label className="flex items-center gap-2 text-sm" style={{ color: "var(--bone)" }}>
+            <input type="checkbox" checked={draft.tags.template} onChange={(e) => setDraft({ ...draft, tags: { ...draft.tags, template: e.target.checked } })} />
+            Solo para personalizar — no aparece en el catálogo, solo como estilo de prenda al armar un pedido personalizado
+          </label>
+      <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: "var(--bone)" }}>
+        <input type="checkbox" checked={!draft.hideCardName} onChange={(e) => setDraft({ ...draft, hideCardName: !e.target.checked })} />
+        Mostrar el nombre en la tienda (si lo desmarcas, se ve solo la prenda)
+      </label>
+      <div>
+        <label className="text-xs mb-1 block" style={{ color: "var(--slate)" }}>Vincular con otro estilo del mismo diseño (opcional)</label>
+        <input
+          list="design-group-options"
+          placeholder='Ej: "Dragón Ancestral" — pon el mismo texto en cada estilo (Beagle, Oversize, etc.)'
+          value={draft.designGroup}
+          onChange={(e) => setDraft({ ...draft, designGroup: e.target.value })}
+          className="w-full rounded-xl p-3 text-sm"
+          style={inputStyle}
+        />
+        <datalist id="design-group-options">
+          {designGroupSuggestions.map((g) => <option key={g} value={g} />)}
+        </datalist>
+        <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
+          Si vendes el mismo diseño en varias prendas a distinto precio, escribe el mismo texto aquí en cada una — el cliente verá un botón para pasar de un estilo al otro sin perder el diseño que le gustó.
+        </p>
       </div>
+      {categories.filter((c) => c !== draft.category).length > 0 && (
+        <div className="rounded-2xl p-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
+          <label className="text-xs mb-1 block font-semibold" style={{ color: "var(--bone)" }}>También listar en otras categorías (opcional)</label>
+          <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
+            Es el MISMO producto (misma foto, mismo precio, mismo stock) — marca en qué otras categorías también quieres que aparezca. Si cambias el precio o el stock, se actualiza en todas a la vez porque es uno solo. (Distinto de "Duplicar", más abajo, que crea copias independientes.)
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {categories.filter((c) => c !== draft.category).map((c) => {
+              const checked = (draft.extraCategories || []).includes(c);
+              return (
+                <label
+                  key={c}
+                  className="kulto-btn text-xs font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5 cursor-pointer"
+                  style={{ background: checked ? "var(--sun)" : "var(--ink)", color: checked ? "var(--ink)" : "var(--bone)", border: "1px solid var(--line)" }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() =>
+                      setDraft((d) => ({
+                        ...d,
+                        extraCategories: (d.extraCategories || []).includes(c)
+                          ? d.extraCategories.filter((x) => x !== c)
+                          : [...(d.extraCategories || []), c],
+                      }))
+                    }
+                    className="hidden"
+                  />
+                  {c}
+                </label>
+              );
+            })}
+          </div>
+        </div>
       )}
+      {categories.filter((c) => c !== draft.category).length > 0 && (
+        <div className="rounded-2xl p-3" style={{ background: "var(--ink-3)", border: "1px dashed var(--line)" }}>
+          <label className="text-xs mb-1 block font-semibold" style={{ color: "var(--bone)" }}>Duplicar este diseño en otras categorías (opcional)</label>
+          <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
+            Para no tener que subir la misma foto varias veces: elige en qué otras categorías también se vende este mismo diseño (ej: Oversize, Camiseta normal, Sudadera) y se crea una copia en cada una, con las mismas fotos y colores, ya vinculadas entre sí.
+          </p>
+          <div className="flex flex-wrap gap-2 mb-2">
+            {categories.filter((c) => c !== draft.category).map((c) => (
+              <label
+                key={c}
+                className="kulto-btn text-xs font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5 cursor-pointer"
+                style={{ background: dupCats.includes(c) ? "var(--signal)" : "var(--ink)", color: "var(--bone)", border: "1px solid var(--line)" }}
+              >
+                <input type="checkbox" checked={dupCats.includes(c)} onChange={() => toggleDupCat(c)} className="hidden" />
+                {c}
+              </label>
+            ))}
+          </div>
+          {dupCats.length > 0 && (
+            <div className="flex flex-col gap-2 mb-3">
+              <p className="text-xs" style={{ color: "var(--slate)" }}>Para cada prenda elegida, indica qué tipo es (carpeta, ej: "Con capucha") y su precio. Si dejas el precio vacío, usa el de este producto.</p>
+              {dupCats.map((c) => {
+                const subs = Array.from(new Set(allProducts.filter((p) => p.category === c && p.subcategory).map((p) => p.subcategory)));
+                return (
+                  <div key={c} className="grid grid-cols-[1fr_1fr_90px] gap-2 items-center">
+                    <span className="text-xs font-semibold truncate" style={{ color: "var(--bone)" }}>{c}</span>
+                    <input list={`kulto-dup-sub-${c}`} placeholder="Tipo / carpeta" value={dupCfg[c]?.sub || ""} onChange={(e) => setDupField(c, "sub", e.target.value)} className="rounded-lg p-2 text-xs" style={inputStyle} />
+                    <datalist id={`kulto-dup-sub-${c}`}>{subs.map((s) => <option key={s} value={s} />)}</datalist>
+                    <input type="number" placeholder="Precio €" value={dupCfg[c]?.price || ""} onChange={(e) => setDupField(c, "price", e.target.value)} className="rounded-lg p-2 text-xs" style={inputStyle} />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <button
+            type="button"
+            disabled={dupCats.length === 0 || duplicating || !draft.name || !draft.category || !draft.price}
+            onClick={handleDuplicateToCategories}
+            className="kulto-btn text-sm font-semibold px-4 py-2.5 rounded-full flex items-center gap-2"
+            style={{ background: dupCats.length === 0 ? "var(--ink)" : "var(--sun)", color: dupCats.length === 0 ? "var(--slate)" : "var(--ink)", opacity: duplicating ? 0.7 : 1 }}
+          >
+            {duplicating ? <Loader2 size={16} className="animate-spin" /> : <Boxes size={16} />}
+            {duplicating ? `Creando… (${dupDone}/${dupCats.length})` : `Duplicar en ${dupCats.length || ""} categoría${dupCats.length === 1 ? "" : "s"}`.trim()}
+          </button>
+          {!draft.name || !draft.category || !draft.price ? (
+            <p className="text-xs mt-1" style={{ color: "var(--signal)" }}>Completa nombre, categoría y precio en «Lo básico» antes de duplicar.</p>
+          ) : null}
+        </div>
+      )}
+      <details className="kulto-product-advanced">
+        <summary>Opciones avanzadas: puntos y código de referencia</summary>
+        <div className="kulto-product-advanced-body">
+      <div>
+        <input type="number" min="0" placeholder="Puntos de fidelización (vacío = usar el general)" value={draft.points} onChange={(e) => setDraft({ ...draft, points: e.target.value })} className="w-full rounded-xl p-3 text-sm" style={inputStyle} />
+        <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
+          Cuántos puntos suma comprar esta prenda (por unidad). Déjalo vacío para usar el puntaje general de Ajustes → Fidelización.
+        </p>
+      </div>
+      <div>
+        <input type="text" placeholder="Código de referencia (vacío = se genera solo, ej: BEAGLE-001)" value={draft.sku} onChange={(e) => setDraft({ ...draft, sku: e.target.value.toUpperCase() })} className="w-full rounded-xl p-3 text-sm" style={inputStyle} />
+        <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>
+          Se usa como referencia corta en vez de un código largo — aparece en el mensaje de WhatsApp del pedido. Déjalo vacío para que se genere solo con el nombre de la prenda.
+        </p>
+      </div>
+        </div>
+      </details>
+      </section>
+      )}
+
+        </div>
+
+        <aside className="kulto-product-preview" aria-label="Vista previa en la tienda">
+          <p className="kulto-product-preview-label">Así se verá en la tienda</p>
+          <div className="kulto-product-preview-card">
+            <div className="kulto-product-preview-media">
+              {previewImage ? <img src={previewImage} alt="" /> : <span>Sin foto todavía</span>}
+              {draft.salePrice && Number(draft.salePrice) > 0 && <span className="kulto-product-preview-badge">Oferta</span>}
+            </div>
+            <div className="kulto-product-preview-body">
+              <p className="kulto-product-preview-category">{draft.category || "Categoría"}</p>
+              <p className="kulto-product-preview-name">{draft.hideCardName ? "Nombre oculto en la tarjeta" : (draft.name || "Nombre del producto")}</p>
+              {draft.colors.length > 0 && (
+                <div className="kulto-product-preview-colors">
+                  {draft.colors.slice(0, 6).map((c, i) => <span key={i} title={c.name} style={{ background: c.hex }} />)}
+                </div>
+              )}
+              {draft.sizes.length > 0 && <p className="kulto-product-preview-sizes">{draft.sizes.join(" · ")}</p>}
+              <p className="kulto-product-preview-price">
+                {draft.salePrice && Number(draft.salePrice) > 0 ? <><strong>{Number(draft.salePrice).toFixed(2).replace(".", ",")} €</strong> <s>{draft.price ? `${Number(draft.price).toFixed(2).replace(".", ",")} €` : ""}</s></> : <strong>{draft.price ? `${Number(draft.price).toFixed(2).replace(".", ",")} €` : "Precio"}</strong>}
+              </p>
+            </div>
+          </div>
+          <ul className="kulto-product-preview-checklist">
+            <li>{draft.photoPool.length ? `✓ ${draft.photoPool.length} foto${draft.photoPool.length === 1 ? "" : "s"}` : "○ Sin fotos"}</li>
+            <li>{draft.name.trim() ? "✓ Nombre" : "○ Falta el nombre"}</li>
+            <li>{draft.category ? `✓ ${draft.category}` : "○ Falta la categoría"}</li>
+            <li>{String(draft.price).trim() ? "✓ Precio" : "○ Falta el precio"}</li>
+          </ul>
+        </aside>
+      </div>
+
+      <div className="kulto-product-editor-bar">
+        <button type="button" disabled={step === 1} onClick={() => setStep((s) => Math.max(1, s - 1))} className="kulto-btn kulto-product-bar-back">
+          <ChevronLeft size={16} /> Atrás
+        </button>
+        {step < TOTAL_STEPS ? (
+          <button type="button" onClick={goNextStep} className="kulto-btn kulto-product-bar-next">
+            Siguiente <ChevronRight size={16} />
+          </button>
+        ) : null}
+        <button type="button" disabled={saving} onClick={handleSave} className="kulto-btn kulto-product-bar-save">
+          {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} {draft.id ? "Guardar producto" : "Publicar producto"}
+        </button>
+      </div>
 
       {cropSource && (
         <CropModal source={cropSource} onConfirm={handleCropConfirm} onCancel={handleCropCancel} />
@@ -11161,7 +11178,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           {hasBaseImages && (
             <label className="flex items-center gap-2 text-xs" style={{ color: "var(--bone)" }}>
               <input type="checkbox" checked={autoFromBase} onChange={(e) => setAutoFromBase(e.target.checked)} />
-              Generar automáticamente los colores que agregue de ahora en más (si no les subo fotos propias)
+              Generar automáticamente los colores que añada a partir de ahora (si no les subo fotos propias)
             </label>
           )}
         </div>
@@ -11344,7 +11361,7 @@ function AdminTemplateForm({ categories, templateProducts = [], onAddCategory, o
           })}
           <div className="mt-3">
             <p className="text-xs mb-2" style={{ color: "var(--slate)" }}>
-              ¿Preferís mostrar una foto con las medidas (por ejemplo, la tabla de tallas del fabricante) en vez de escribirlas a mano? Súbela aquí — se muestra junto con (o en lugar de) la tabla de arriba.
+              ¿Prefieres mostrar una foto con las medidas (por ejemplo, la tabla de tallas del fabricante) en vez de escribirlas a mano? Súbela aquí — se muestra junto con (o en lugar de) la tabla de arriba.
             </p>
             <div className="flex items-center gap-3">
               {draft.sizeGuideImage && (
