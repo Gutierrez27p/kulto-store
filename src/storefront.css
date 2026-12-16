@@ -150,8 +150,8 @@
 .kulto-editorial-cat{position:relative;display:flex;flex-direction:column;align-items:stretch;height:100%;aspect-ratio:auto;padding:0;border:0;border-radius:0;background:#fff;color:#000;text-align:left;cursor:pointer;overflow:hidden;box-shadow:none}
 .kulto-editorial-cat:after{display:none}
 .kulto-editorial-home .kulto-editorial-cats .kulto-editorial-cat-media{position:relative;display:block;flex:0 0 auto;width:100%;aspect-ratio:4/5;overflow:hidden;background:#eceff1;padding:0}
-.kulto-editorial-home .kulto-editorial-cats .kulto-editorial-cat-media img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;display:block}
-.kulto-editorial-home .kulto-editorial-cats .kulto-editorial-cat-media .kulto-editorial-cat-fallback{position:absolute;inset:0;display:grid;place-items:center;width:100%;padding:0}
+.kulto-editorial-home .kulto-editorial-cats .kulto-editorial-cat-media img{position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover;object-position:center;display:block;opacity:1}
+.kulto-editorial-home .kulto-editorial-cats .kulto-editorial-cat-media .kulto-editorial-cat-fallback{position:absolute;inset:0;z-index:0;display:grid;place-items:center;width:100%;padding:0}
 .kulto-editorial-home .kulto-editorial-cat:hover .kulto-editorial-cat-media img,.kulto-editorial-home .kulto-editorial-cat:focus-visible .kulto-editorial-cat-media img{transform:scale(1.04)}
 .kulto-editorial-home .kulto-editorial-cats .kulto-editorial-cat-label{position:static;display:flex;flex-direction:column;justify-content:flex-start;gap:5px;width:100%;height:76px;box-sizing:border-box;padding:14px 2px 0;background:#fff;color:#000;text-shadow:none}
 .kulto-editorial-home .kulto-editorial-cats .kulto-editorial-cat-title{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:800;line-height:1.2;letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;padding:0;width:100%}
@@ -234,7 +234,8 @@
 .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc-text{
   color:#ffffff;background:rgba(0,0,0,.78);
   display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;
-  overflow:hidden;line-height:1.5;
+  overflow:hidden;line-height:1.5;box-sizing:border-box;
+  max-height:calc(6 * 1.5em + 24px);
 }
 .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-btn{
   background:#e8452c;color:#ffffff;border-radius:999px;
@@ -280,20 +281,34 @@ header.kulto-shop .kulto-header-logo{filter:brightness(0)}
    entera en la tarjeta: hasta 6 líneas con puntos suspensivos si el
    texto es muy largo, nunca cortada a media frase por el borde. */
 @media(max-width:767px){
-  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile{min-height:300px !important;height:100%}
+  /* Tarjeta de colección: proporción 4/5 sobre el ancho de columna,
+     como la de escritorio escalada; el min-height fijo de 300-340px en
+     columnas móviles la hacía altísima y recortaba la imagen. El banner
+     ancho conserva su altura configurada. */
+  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile-card{
+    aspect-ratio:4/5;min-height:0 !important;height:auto;
+  }
   .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile h3{
     font-size:19px;line-height:1.05;padding:16px 16px 12px;
   }
-  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc{
+  /* En reposo descripción oculta también si iOS deja el :hover pegado
+     tras tocar/desplazar: solo sale manteniendo pulsado o con foco. */
+  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc,
+  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile:hover .kulto-tile-desc{
     grid-template-rows:0fr;opacity:0;transform:translateY(14px);
   }
   .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile.is-info-visible .kulto-tile-desc,
+  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile.is-info-visible:hover .kulto-tile-desc,
   .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile:focus-within .kulto-tile-desc{
     grid-template-rows:1fr;opacity:1;transform:translateY(0);
   }
+  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile:hover .kulto-banner-tile-img,
+  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-clickable:hover{
+    transform:none;
+  }
   .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc-text{
-    display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;
-    max-height:none !important;overflow-y:hidden !important;
+    display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;
+    max-height:calc(5 * 1.45em + 24px);overflow-y:hidden !important;
     font-size:12.5px;line-height:1.45;padding:10px 16px 14px;
     white-space:pre-line;
   }

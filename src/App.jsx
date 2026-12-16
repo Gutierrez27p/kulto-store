@@ -7,7 +7,7 @@ import { productCardImageCandidates, nextProductCardImage } from "./product-card
 import { isTshirtProduct } from "./shared-tshirt-mockup.js";
 import { availableMockupScopes, mockupScopeOfProduct, modelHasScope, resolveLibraryMockup, countMockupImpact } from "./mockup-routing.js";
 import { makeArtworkBatchPlan, applyArtworkBatch } from "./mockup-artwork-batch.js";
-import { coverForHomeCategory, categoryImageCandidates } from "./home-category-covers.js";
+import { coverForHomeCategory, categoryImageCandidates, nextCategoryImage } from "./home-category-covers.js";
 import { peninsularText, displayProductName } from "./peninsular-text.js";
 import { getDisplayMenuItems, getMegaMenuTiles, menuTileMedia, megaMenuImageStyle } from "./mega-menu-tiles.js";
 import "./editorial.css";
@@ -4904,7 +4904,7 @@ function PromoBanner({ banner, onGoCatalog, onGoWizard }) {
         {...interactiveProps}
         {...tileGestureProps}
         aria-label={clickable && banner.title ? `${banner.title}. Mantén pulsado para ver la información` : undefined}
-        className={`kulto-banner-tile relative rounded-2xl overflow-hidden flex items-end ${clickable ? "cursor-pointer kulto-banner-clickable" : ""} ${infoVisible ? "is-info-visible" : ""}`}
+        className={`kulto-banner-tile kulto-banner-tile-card relative rounded-2xl overflow-hidden flex items-end ${clickable ? "cursor-pointer kulto-banner-clickable" : ""} ${infoVisible ? "is-info-visible" : ""}`}
         style={{ minHeight, background: "var(--ink-3)", border: "1px solid var(--line)", "--banner-glow": banner.highlightColor || "transparent" }}
       >
         {banner.image && (
@@ -4952,7 +4952,7 @@ function PromoBanner({ banner, onGoCatalog, onGoWizard }) {
   return (
     <section
       {...interactiveProps}
-      className={`kulto-banner-tile relative w-full overflow-hidden flex items-center ${rounded ? "rounded-2xl" : ""} ${clickable ? "cursor-pointer kulto-banner-clickable" : ""}`}
+      className={`kulto-banner-tile kulto-banner-tile-wide relative w-full overflow-hidden flex items-center ${rounded ? "rounded-2xl" : ""} ${clickable ? "cursor-pointer kulto-banner-clickable" : ""}`}
       style={{ minHeight, background: "var(--ink-2)", border: rounded ? "1px solid var(--line)" : "none", "--banner-glow": banner.highlightColor || "transparent" }}
     >
       {banner.image && (
@@ -5238,10 +5238,11 @@ function CustomWorkCarousel({ items = [], speed = 0.5 }) {
 // portada, no deben esperar al lazy como el resto.
 function CategoryCoverImage({ candidates }) {
   const [failed, setFailed] = useState([]);
-  const src = (candidates || []).find((c) => !failed.includes(c));
+  const src = nextCategoryImage(candidates, failed);
   if (!src) return null;
   return (
-    <img
+    <FastImg
+      key={src}
       src={src}
       alt=""
       loading="eager"

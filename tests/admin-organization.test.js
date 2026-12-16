@@ -58,11 +58,13 @@ test("portada: candidatas de categoría con reintento antes del fallback", () =>
     { cardImage: "a.jpg", photoPool: ["b.jpg", "a.jpg"], colors: [{ images: ["c.jpg"], frontImage: "d.jpg" }] },
     { photoPool: ["e.jpg"], mockup: { cover: "f.jpg" }, designs: [{ image: "g.jpg" }] },
   ];
-  assert.deepEqual(productImageCandidates(products[0]), ["a.jpg", "b.jpg", "c.jpg", "d.jpg"]);
+  // Primera candidata = foto de la tarjeta del producto (galería de
+  // colores), igual que ProductCard; cardImage/photoPool son alternativas.
+  assert.deepEqual(productImageCandidates(products[0]), ["c.jpg", "b.jpg", "a.jpg"]);
   // Configurada primero, luego primera foto de cada producto, luego el resto.
   assert.deepEqual(
     categoryImageCandidates({ camisetas: "cover.jpg" }, "camisetas", products),
-    ["cover.jpg", "a.jpg", "e.jpg", "b.jpg", "c.jpg", "d.jpg", "f.jpg", "g.jpg"]
+    ["cover.jpg", "c.jpg", "e.jpg", "b.jpg", "a.jpg", "f.jpg", "g.jpg"]
   );
   assert.deepEqual(categoryImageCandidates({}, "personalizar", []), []);
   assert.match(app, /function CategoryCoverImage/);
@@ -73,7 +75,7 @@ test("portada: candidatas de categoría con reintento antes del fallback", () =>
 test("cabecera clara: logo visible y banners móviles limpios", () => {
   assert.match(app, /kulto-header-logo/);
   assert.match(storefront, /header\.kulto-shop \.kulto-header-logo\{filter:brightness\(0\)\}/);
-  assert.match(storefront, /@media\(max-width:767px\)\{[^}]*\.kulto-banner-tile\{min-height:300px/);
+  assert.match(storefront, /\.kulto-banner-tile-card\{\s*aspect-ratio:4\/5;min-height:0 !important/);
   // Información oculta en reposo en móvil; sale al mantener pulsado.
   assert.match(storefront, /\.kulto-banner-tile\.is-info-visible \.kulto-tile-desc/);
   assert.match(storefront, /-webkit-line-clamp:6/);
