@@ -45,10 +45,8 @@
 }
 .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc{transform:translateY(14px);transition:grid-template-rows .35s ease,opacity .35s ease,transform .35s ease}
 .kulto-editorial-extra .kulto-banner-tile:hover .kulto-tile-desc,
-.kulto-editorial-extra .kulto-banner-tile:focus-within .kulto-tile-desc{transform:translateY(0)}
-@media(hover:none){
- .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc{transform:translateY(0)}
-}
+.kulto-editorial-extra .kulto-banner-tile:focus-within .kulto-tile-desc,
+.kulto-editorial-extra .kulto-banner-tile.is-info-visible .kulto-tile-desc{transform:translateY(0)}
 /* Garment families: short descriptions under each main group. */
 .kulto-editorial-cat span{display:block;width:100%}
 .kulto-editorial-cat-hint{display:block;margin-top:4px;font-size:11px;line-height:1.25;font-weight:500;color:#f1f1f1;opacity:.95}

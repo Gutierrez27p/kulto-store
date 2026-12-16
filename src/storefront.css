@@ -210,8 +210,8 @@
 
 /* Banners de colecciones como en la web original (vídeo de producción):
    tarjetas redondeadas con la imagen a todo color protagonista, título
-   abajo sobre degradado oscuro, descripción que sube al pasar el ratón
-   (visible y recortada en móvil, donde no hay ratón) y banner ancho con
+   abajo sobre degradado oscuro, información que sube desde abajo al
+   pasar el ratón en escritorio o al mantener pulsado en móvil, y banner ancho con
    su botón rojo. Se restauran las variables oscuras originales dentro
    del banner para que la tienda blanca no lo aplane a blanco/negro.
    Enlaces y destinos al catálogo: intactos, solo cambia el aspecto. */
@@ -227,8 +227,14 @@
   color:#f3efe6 !important;text-transform:uppercase;letter-spacing:-.045em;
 }
 .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile p{color:#f3efe6}
+.kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile{
+  -webkit-touch-callout:none;-webkit-user-select:none;user-select:none;
+  touch-action:manipulation;
+}
 .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc-text{
-  color:#ffffff;background:rgba(0,0,0,.72);
+  color:#ffffff;background:rgba(0,0,0,.78);
+  display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;
+  overflow:hidden;line-height:1.5;
 }
 .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-btn{
   background:#e8452c;color:#ffffff;border-radius:999px;
@@ -243,7 +249,8 @@
 }
 .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc>div{overflow:hidden;min-height:0}
 .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile:hover .kulto-tile-desc,
-.kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile:focus-within .kulto-tile-desc{
+.kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile:focus-within .kulto-tile-desc,
+.kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile.is-info-visible .kulto-tile-desc{
   grid-template-rows:1fr;opacity:1;transform:translateY(0);
 }
 .kulto-editorial-home .kulto-editorial-extra .kulto-banner-clickable{cursor:pointer}
@@ -252,14 +259,6 @@
   box-shadow:0 0 0 3px var(--banner-glow,transparent),0 18px 40px -14px var(--banner-glow,transparent);
 }
 .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile:focus-visible{outline:3px solid #e8452c;outline-offset:3px}
-@media(hover:none){
-  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc{
-    grid-template-rows:1fr;opacity:1;transform:translateY(0);
-  }
-  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc-text{
-    display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;
-  }
-}
 @media(max-width:767px){
   .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile{border-radius:16px}
 }
@@ -275,21 +274,27 @@
    lo deja blanco sobre la cabecera invertida, también visible. */
 header.kulto-shop .kulto-header-logo{filter:brightness(0)}
 
-/* Banners de colecciones en móvil: título claro y descripción corta de
-   2 líneas con puntos suspensivos dentro de la tarjeta, sin ocupar
-   media tarjeta ni quedar cortada a media frase. Tarjetas iguales. */
+/* Banners de colecciones en móvil: en reposo solo imagen y título, como
+   desde un inicio. La información sube desde abajo solo mientras se
+   mantiene pulsado (.is-info-visible, gesto en PromoBanner) y cabe
+   entera en la tarjeta: hasta 6 líneas con puntos suspensivos si el
+   texto es muy largo, nunca cortada a media frase por el borde. */
 @media(max-width:767px){
   .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile{min-height:300px !important;height:100%}
   .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile h3{
-    font-size:19px;line-height:1.05;padding:16px 16px 8px;
+    font-size:19px;line-height:1.05;padding:16px 16px 12px;
   }
   .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc{
-    grid-template-rows:1fr;opacity:1;transform:none;
+    grid-template-rows:0fr;opacity:0;transform:translateY(14px);
+  }
+  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile.is-info-visible .kulto-tile-desc,
+  .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile:focus-within .kulto-tile-desc{
+    grid-template-rows:1fr;opacity:1;transform:translateY(0);
   }
   .kulto-editorial-home .kulto-editorial-extra .kulto-banner-tile .kulto-tile-desc-text{
-    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+    display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;
     max-height:none !important;overflow-y:hidden !important;
-    font-size:12.5px;line-height:1.45;padding:9px 16px 13px;
-    white-space:normal;
+    font-size:12.5px;line-height:1.45;padding:10px 16px 14px;
+    white-space:pre-line;
   }
 }

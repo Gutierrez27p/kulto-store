@@ -3314,11 +3314,9 @@ function GlobalStyle({ colors }) {
       .kulto-banner-tile:hover .kulto-banner-tile-img{ transform:scale(1.06); }
       .kulto-tile-desc{ display:grid; grid-template-rows:0fr; opacity:0; transition:grid-template-rows .35s ease, opacity .35s ease; }
       .kulto-tile-desc > div{ overflow:hidden; min-height:0; }
-      .kulto-banner-tile:hover .kulto-tile-desc, .kulto-banner-tile:focus-within .kulto-tile-desc{ grid-template-rows:1fr; opacity:1; }
-      @media (hover:none){
-        .kulto-tile-desc{ grid-template-rows:1fr; opacity:1; }
-        .kulto-tile-desc-text{ display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden !important; }
-      }
+      .kulto-banner-tile:hover .kulto-tile-desc, .kulto-banner-tile:focus-within .kulto-tile-desc, .kulto-banner-tile.is-info-visible .kulto-tile-desc{ grid-template-rows:1fr; opacity:1; }
+      .kulto-banner-tile{ -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; touch-action:manipulation; }
+      .kulto-tile-desc-text{ display:-webkit-box; -webkit-line-clamp:6; -webkit-box-orient:vertical; overflow:hidden; }
       .kulto-banner-tile-img{ transition:transform .4s ease; }
       .kulto-banner-tile{ transition:transform .25s ease, box-shadow .25s ease; }
       .kulto-banner-clickable:hover{ transform:scale(1.012); box-shadow:0 0 0 3px var(--banner-glow, transparent), 0 18px 40px -14px var(--banner-glow, transparent); }
@@ -4810,7 +4808,19 @@ function FocalCropImage({ src, box, focalX = 50, focalY = 50, zoom = 1, alt = ""
 }
 const BANNER_FOCUS_POSITIONS = { center: "center center", top: "center top", bottom: "center bottom", left: "left center", right: "right center" };
 
+const BANNER_HOLD_MS = 380;
+
 function PromoBanner({ banner, onGoCatalog, onGoWizard }) {
+  const [infoVisible, setInfoVisible] = useState(false);
+  const holdTimerRef = useRef(null);
+  const holdStartRef = useRef(null);
+  const holdingRef = useRef(false);
+  const suppressClickUntilRef = useRef(0);
+
+  useEffect(() => () => {
+    if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
+  }, []);
+
   if (!banner || banner.active === false) return null;
 
   const clickable = banner.ctaAction && banner.ctaAction !== "none";
@@ -4833,12 +4843,68 @@ function PromoBanner({ banner, onGoCatalog, onGoWizard }) {
       }
     : {};
 
+  // En móvil, como en la web original: la información del banner solo sale
+  // al mantener pulsado. Un toque corto navega; si la pulsación se mantiene
+  // (BANNER_HOLD_MS) se muestra la descripción mientras se mantiene y al
+  // soltar se oculta sin navegar. En escritorio manda el hover (CSS) y con
+  // teclado el foco (CSS :focus-within) + Enter para navegar.
+  const clearHoldTimer = () => {
+    if (holdTimerRef.current) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+  };
+  const endHold = () => {
+    clearHoldTimer();
+    holdStartRef.current = null;
+    if (holdingRef.current) {
+      holdingRef.current = false;
+      setInfoVisible(false);
+      // El clic que el navegador dispara al soltar no debe navegar.
+      suppressClickUntilRef.current = Date.now() + 600;
+    }
+  };
+  const handleTileClick = (e) => {
+    if (Date.now() < suppressClickUntilRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressClickUntilRef.current = 0;
+      return;
+    }
+    runCta();
+  };
+  const tileGestureProps = {
+    onClick: handleTileClick,
+    onPointerDown: (e) => {
+      if (!banner.subtitle || e.pointerType === "mouse") return;
+      holdStartRef.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+      clearHoldTimer();
+      holdTimerRef.current = window.setTimeout(() => {
+        holdingRef.current = true;
+        setInfoVisible(true);
+        try { navigator.vibrate?.(10); } catch { /* sin vibración, no pasa nada */ }
+      }, BANNER_HOLD_MS);
+    },
+    onPointerMove: (e) => {
+      const start = holdStartRef.current;
+      if (!start || start.id !== e.pointerId) return;
+      // Si el dedo se desplaza, es scroll o arrastre: se cancela el gesto.
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 12) endHold();
+    },
+    onPointerUp: endHold,
+    onPointerCancel: endHold,
+    onPointerLeave: endHold,
+    onContextMenu: (e) => { if (banner.subtitle) e.preventDefault(); },
+  };
+
   if (banner.layout === "tile") {
     const minHeight = BANNER_SIZES[banner.size] || BANNER_SIZES.md;
     return (
       <div
         {...interactiveProps}
-        className={`kulto-banner-tile relative rounded-2xl overflow-hidden flex items-end ${clickable ? "cursor-pointer kulto-banner-clickable" : ""}`}
+        {...tileGestureProps}
+        aria-label={clickable && banner.title ? `${banner.title}. Mantén pulsado para ver la información` : undefined}
+        className={`kulto-banner-tile relative rounded-2xl overflow-hidden flex items-end ${clickable ? "cursor-pointer kulto-banner-clickable" : ""} ${infoVisible ? "is-info-visible" : ""}`}
         style={{ minHeight, background: "var(--ink-3)", border: "1px solid var(--line)", "--banner-glow": banner.highlightColor || "transparent" }}
       >
         {banner.image && (
@@ -4847,13 +4913,14 @@ function PromoBanner({ banner, onGoCatalog, onGoWizard }) {
             alt=""
             className="kulto-banner-tile-img absolute inset-0 w-full h-full object-cover"
             style={{ objectPosition }}
+            draggable={false}
           />
         )}
         <div className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(21,19,26,0) 45%, rgba(21,19,26,0.88))" }} />
         {/* El título siempre se ve (con el contorno que elige el admin); la
-            descripción sube desde abajo sobre un fondo negro translúcido al
-            pasar el mouse. En el móvil, donde no hay mouse, queda a la vista
-            en 3 líneas. */}
+            información sube desde abajo sobre un fondo negro translúcido al
+            pasar el ratón en escritorio, al mantener pulsado en móvil o al
+            recibir foco con teclado. En reposo no ocupa la tarjeta. */}
         <div className="absolute left-0 right-0 bottom-0 flex flex-col">
           {banner.title && (
             <h3 className="kulto-display text-xl md:text-2xl leading-[0.95] whitespace-pre-line px-5 pt-5 pb-4" style={{ color: "var(--bone)", ...textOutlineStyle(banner.textOutlineWidth, banner.textOutlineColor) }}>
@@ -4863,7 +4930,7 @@ function PromoBanner({ banner, onGoCatalog, onGoWizard }) {
           {banner.subtitle && (
             <div className="kulto-tile-desc">
               <div>
-                <p className="kulto-tile-desc-text text-xs md:text-sm px-5 py-3 whitespace-pre-line" style={{ color: "#fff", background: "rgba(0,0,0,0.72)", maxHeight: "9rem", overflowY: "auto", ...subtitleOutline(banner) }}>
+                <p className="kulto-tile-desc-text text-xs md:text-sm px-5 py-3 whitespace-pre-line" style={{ color: "#fff", background: "rgba(0,0,0,0.78)", ...subtitleOutline(banner) }}>
                   {banner.subtitle}
                 </p>
               </div>

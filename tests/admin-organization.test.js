@@ -74,5 +74,7 @@ test("cabecera clara: logo visible y banners móviles limpios", () => {
   assert.match(app, /kulto-header-logo/);
   assert.match(storefront, /header\.kulto-shop \.kulto-header-logo\{filter:brightness\(0\)\}/);
   assert.match(storefront, /@media\(max-width:767px\)\{[^}]*\.kulto-banner-tile\{min-height:300px/);
-  assert.match(storefront, /-webkit-line-clamp:2/);
+  // Información oculta en reposo en móvil; sale al mantener pulsado.
+  assert.match(storefront, /\.kulto-banner-tile\.is-info-visible \.kulto-tile-desc/);
+  assert.match(storefront, /-webkit-line-clamp:6/);
 });

@@ -77,8 +77,26 @@ test("collection banners: original rounded tiles, hover description, red CTA", (
   assert.match(storefront, /\.kulto-banner-tile\{[^}]*--bone:#f3efe6/);
   assert.match(storefront, /\.kulto-banner-tile h3\{[^}]*color:#f3efe6 !important/);
   assert.match(storefront, /\.kulto-banner-tile:hover \.kulto-tile-desc/);
-  assert.match(storefront, /@media\(hover:none\)\{[\s\S]*?\.kulto-tile-desc\{[^}]*grid-template-rows:1fr/);
   assert.match(storefront, /\.kulto-banner-tile \.kulto-btn\{[^}]*background:#e8452c/);
   // Destinos intactos: el banner sigue llevando al catálogo/grupo/wizard.
   assert.match(app, /banner\.ctaAction === "group" && banner\.ctaGroup\) onGoCatalog\(banner\.ctaGroup\)/);
+});
+
+test("collection banners: info hidden at rest, press-and-hold on mobile", () => {
+  // En reposo la información no ocupa la tarjeta, tampoco sin ratón.
+  assert.doesNotMatch(storefront, /@media\(hover:none\)\{[\s\S]*?\.kulto-tile-desc\{[^}]*grid-template-rows:1fr/);
+  assert.match(storefront, /@media\(max-width:767px\)\{[\s\S]*?\.kulto-tile-desc\{\s*grid-template-rows:0fr;opacity:0/);
+  // Hover, foco de teclado y pulsación mantenida la suben desde abajo.
+  assert.match(storefront, /\.kulto-banner-tile:hover \.kulto-tile-desc,[\s\S]*?\.kulto-banner-tile:focus-within \.kulto-tile-desc,[\s\S]*?\.kulto-banner-tile\.is-info-visible \.kulto-tile-desc\{\s*grid-template-rows:1fr;opacity:1/);
+  // Gesto: temporizador de mantenimiento, toque corto navega y el clic
+  // posterior a soltar tras mantener queda suprimido.
+  assert.match(app, /const BANNER_HOLD_MS = 380;/);
+  assert.match(app, /e\.pointerType === "mouse"/);
+  assert.match(app, /setInfoVisible\(true\)/);
+  assert.match(app, /suppressClickUntilRef\.current = Date\.now\(\) \+ 600;/);
+  assert.match(app, /if \(Date\.now\(\) < suppressClickUntilRef\.current\)/);
+  assert.match(app, /onPointerCancel: endHold/);
+  assert.match(app, /onContextMenu:/);
+  // La información cabe entera: clamp con puntos suspensivos, sin scroll interno.
+  assert.match(storefront, /\.kulto-tile-desc-text\{[\s\S]*?-webkit-line-clamp:6/);
 });
