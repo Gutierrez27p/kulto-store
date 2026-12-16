@@ -1,0 +1,144 @@
+/* KULTO storefront estructural — gran tienda deportiva online.
+   Blanco, negro y acento rojo KULTO. Sin copiar marca ni logo de nadie.
+   Las variables locales fuerzan la tienda pública a claro aunque el tema
+   general siga oscuro; el modo claro (inversión) se contrarresta abajo. */
+.kulto-shop{
+  --ink:#ffffff; --ink-2:#ffffff; --ink-3:#f5f5f5;
+  --bone:#000000; --slate:#767677; --line:#e5e5e5;
+  --sun:#000000; --signal:#e8452c;
+  background:#ffffff; color:#000000;
+  font-family:Arial,Helvetica,sans-serif;
+}
+.kulto-root[data-mode="light"] .kulto-shop,
+.kulto-product-modal-panel[data-mode="light"] .kulto-shop{filter:invert(1) hue-rotate(180deg)}
+.kulto-root[data-mode="light"] .kulto-shop img,
+.kulto-product-modal-panel[data-mode="light"] .kulto-shop img{filter:invert(1) hue-rotate(180deg) !important}
+
+/* ---------- Tarjeta de producto ---------- */
+.kulto-product-card{border:0 !important;border-radius:0 !important;box-shadow:none !important;background:#fff !important;overflow:visible}
+.kulto-product-card:hover{transform:none !important;box-shadow:none !important}
+.kulto-product-card:focus-visible{outline:2px solid #000;outline-offset:3px}
+.kulto-product-media{background:#eceff1}
+.kulto-product-card:hover .kulto-card-img{transform:scale(1.04)}
+.kulto-product-badges{position:absolute;top:0;left:0;z-index:3;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.kulto-product-badge{display:inline-block;padding:5px 9px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;line-height:1}
+.kulto-product-badge-sale{background:#e8452c;color:#fff}
+.kulto-product-badge-new{background:#fff;color:#000;border:1px solid #000}
+.kulto-product-badge-best{background:#000;color:#fff}
+.kulto-product-badge-out{background:#767677;color:#fff}
+.kulto-product-fav{position:absolute;top:10px;right:10px;z-index:3;width:38px;height:38px;background:#fff !important;border:1px solid #e5e5e5;border-radius:0 !important;display:flex;align-items:center;justify-content:center;color:#000}
+.kulto-product-fav:hover{border-color:#000}
+.kulto-product-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:3;width:36px;height:44px;background:rgba(255,255,255,.94) !important;color:#000 !important;border:1px solid #e5e5e5;border-radius:0 !important;display:flex;align-items:center;justify-content:center}
+.kulto-product-arrow:hover{border-color:#000}
+.kulto-product-dots{position:absolute;left:0;right:0;bottom:52px;z-index:3;display:flex;justify-content:center;gap:4px;pointer-events:none}
+.kulto-product-dots span{height:3px;background:rgba(0,0,0,.25);transition:width .15s}
+.kulto-product-dots span.is-active{background:#000}
+.kulto-quick-bar{position:absolute;left:0;right:0;bottom:0;z-index:4;width:100%;min-height:44px;padding:12px 14px;background:#000;color:#fff;border:0;border-radius:0;font-size:12px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;transition:transform .22s ease,background .15s ease}
+.kulto-quick-bar:hover{background:#e8452c}
+.kulto-quick-bar:disabled{background:#767677;cursor:default}
+@media(hover:hover) and (min-width:768px){
+  .kulto-quick-bar{transform:translateY(102%)}
+  .kulto-product-card:hover .kulto-quick-bar,
+  .kulto-product-card:focus-within .kulto-quick-bar{transform:translateY(0)}
+}
+.kulto-product-info{padding:14px 2px 4px;display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}
+.kulto-product-name{font-size:15px;font-weight:700;line-height:1.3;color:#000;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.6em}
+.kulto-product-cat{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:#767677;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kulto-product-colors{display:flex;align-items:center;gap:6px;margin-top:2px}
+.kulto-product-color{width:16px;height:16px;border-radius:0 !important;border:1px solid #b9b9b9;padding:0;cursor:pointer}
+.kulto-product-color.is-active{box-shadow:0 0 0 2px #fff,0 0 0 4px #000}
+.kulto-product-sizes{font-size:11px;letter-spacing:.08em;color:#767677;text-transform:uppercase}
+.kulto-product-price{display:flex;align-items:baseline;gap:9px;margin-top:auto;padding-top:6px}
+.kulto-product-price-now{font-size:16px;font-weight:800;color:#000}
+.kulto-product-price-was{font-size:13px;color:#767677;text-decoration:line-through}
+.kulto-product-price-off{font-size:12px;font-weight:800;color:#e8452c}
+
+/* ---------- Catálogo ---------- */
+.kulto-catalog{background:#fff;color:#000}
+.kulto-catalog-toolbar{position:sticky;top:64px;z-index:30;background:#fff;border-top:1px solid #e5e5e5;border-bottom:1px solid #e5e5e5;padding:12px 0;margin-bottom:18px}
+@media(min-width:768px){.kulto-catalog-toolbar{top:76px}}
+.kulto-catalog-count{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#000;white-space:nowrap}
+.kulto-chip-row{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+.kulto-chip-row::-webkit-scrollbar{display:none}
+.kulto-chip{flex:0 0 auto;padding:9px 15px;border:1px solid #000;border-radius:999px;background:#fff;color:#000;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;cursor:pointer}
+.kulto-chip:hover{background:#f5f5f5}
+.kulto-chip.is-active{background:#000;color:#fff}
+.kulto-chip-clear{border-color:#e8452c;color:#e8452c}
+.kulto-density{display:flex;border:1px solid #000}
+.kulto-density button{padding:9px 13px;background:#fff;color:#000;border:0;font-size:12px;font-weight:800;cursor:pointer}
+.kulto-density button.is-active{background:#000;color:#fff}
+.kulto-catalog aside button,.kulto-catalog aside input{border-radius:0 !important}
+.kulto-catalog-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 14px}
+@media(min-width:768px){
+  .kulto-catalog-grid{gap:36px 18px}
+  .kulto-catalog-grid.is-density-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kulto-catalog-grid.is-density-4{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(min-width:1280px){
+  .kulto-catalog-grid.is-density-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+
+/* ---------- Portada: raíles y mosaico ---------- */
+.kulto-product-rail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media(max-width:767px){
+  .kulto-product-rail{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:10px;scrollbar-width:none}
+  .kulto-product-rail::-webkit-scrollbar{display:none}
+  .kulto-product-rail>*{flex:0 0 68%;scroll-snap-align:start}
+}
+@media(min-width:768px){.kulto-product-rail{grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}}
+.kulto-editorial-cats{grid-auto-flow:dense}
+@media(min-width:768px){
+  .kulto-editorial-cats .kulto-editorial-cat:first-child{grid-column:span 2;grid-row:span 2;aspect-ratio:auto}
+}
+.kulto-home-wide{max-width:1440px !important}
+
+/* ---------- Ficha de producto ---------- */
+.kulto-pdp{background:#fff;color:#000}
+.kulto-pdp-gallery-main{background:#eceff1 !important;border:0 !important;border-radius:0 !important}
+.kulto-pdp-thumbs{display:flex;gap:8px;margin-top:8px;overflow-x:auto;padding-bottom:4px}
+.kulto-pdp-thumb{flex:0 0 auto;width:72px;height:84px;border:1px solid #e5e5e5;background:#eceff1;padding:0;cursor:pointer;border-radius:0 !important;overflow:hidden}
+.kulto-pdp-thumb.is-active{border:2px solid #000}
+.kulto-pdp-thumb img{width:100%;height:100%;object-fit:contain}
+.kulto-pdp-buy{display:flex;flex-direction:column;gap:22px}
+.kulto-pdp-cat{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#767677}
+.kulto-pdp-name{font-size:clamp(28px,3.4vw,42px);font-weight:900;line-height:1.02;letter-spacing:-.03em;text-transform:uppercase;color:#000;margin-top:6px}
+.kulto-pdp-price{display:flex;align-items:baseline;gap:10px;margin-top:12px}
+.kulto-pdp-price-now{font-size:24px;font-weight:800;color:#000}
+.kulto-pdp-price-was{color:#767677;text-decoration:line-through}
+.kulto-pdp-price-off{color:#e8452c;font-weight:800;font-size:13px}
+.kulto-pdp-label{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:13px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#000;margin-bottom:10px}
+.kulto-pdp-label span{font-weight:500;text-transform:none;letter-spacing:0;color:#767677}
+.kulto-color-swatch{border-radius:0 !important;width:46px !important;height:46px !important;border:1px solid #b9b9b9 !important;box-shadow:none !important}
+.kulto-color-swatch.is-selected{box-shadow:0 0 0 2px #fff,0 0 0 4px #000 !important}
+.kulto-size-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px}
+.kulto-size-btn{min-height:50px;padding:12px 8px;background:#fff;color:#000;border:1px solid #b9b9b9;border-radius:0;font-size:14px;font-weight:700;cursor:pointer}
+.kulto-size-btn:hover{border-color:#000}
+.kulto-size-btn.is-selected{background:#000;color:#fff;border-color:#000}
+.kulto-size-btn:disabled{color:#b9b9b9;background:#f5f5f5;text-decoration:line-through;cursor:not-allowed}
+.kulto-pdp-add{width:100%;min-height:58px;background:#000;color:#fff;border:0;border-radius:0;font-size:14px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer}
+.kulto-pdp-add:hover:not(:disabled){background:#e8452c}
+.kulto-pdp-add:disabled{background:#e5e5e5;color:#767677;cursor:default}
+.kulto-pdp-info{border-top:1px solid #e5e5e5}
+.kulto-pdp-info li{display:flex;gap:10px;padding:12px 0;border-bottom:1px solid #e5e5e5;font-size:13px;line-height:1.45;color:#333;list-style:none}
+.kulto-pdp-info{margin:0;padding:0}
+.kulto-pdp-stickybar{position:sticky;bottom:0;z-index:20;display:flex;align-items:center;gap:14px;background:#fff;border-top:1px solid #e5e5e5;padding:12px 0 calc(12px + env(safe-area-inset-bottom))}
+.kulto-pdp-stickybar .kulto-pdp-add{flex:1}
+@media(min-width:768px){.kulto-pdp-stickybar{display:none}}
+
+/* ---------- Carrito ---------- */
+.kulto-cart{background:#fff;color:#000}
+.kulto-cart-progress{border:1px solid #e5e5e5;padding:14px;margin-bottom:18px}
+.kulto-cart-progress p{font-size:13px;font-weight:700;color:#000;margin:0 0 10px}
+.kulto-cart-progress-track{height:6px;background:#e5e5e5;overflow:hidden}
+.kulto-cart-progress-fill{height:100%;background:#e8452c;transition:width .3s ease}
+.kulto-cart-item{border:0 !important;border-bottom:1px solid #e5e5e5 !important;border-radius:0 !important;background:#fff !important;padding:16px 0 !important}
+.kulto-cart-checkout{width:100%;min-height:58px;background:#000 !important;color:#fff !important;border:0;border-radius:0 !important;font-size:14px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer}
+.kulto-cart-checkout:hover:not(:disabled){background:#e8452c !important}
+.kulto-cart-checkout:disabled{background:#e5e5e5 !important;color:#767677 !important;cursor:not-allowed}
+.kulto-cart input,.kulto-cart textarea,.kulto-cart button{border-radius:0 !important}
+.kulto-catalog{box-shadow:0 0 0 100vmax #fff;clip-path:inset(0 -100vmax)}
+.kulto-editorial-home .kulto-product-card{border:0 !important;border-radius:0 !important;box-shadow:none !important;overflow:visible}
+.kulto-editorial-home .kulto-product-card:hover{transform:none;box-shadow:none !important}
+.kulto-editorial-home .kulto-product-card>div:first-child{aspect-ratio:3/3.9 !important;background:#eceff1 !important}
+.kulto-editorial-home .kulto-product-card>div:nth-child(2){padding:14px 2px 4px !important;gap:5px !important}
+.kulto-editorial-home .kulto-product-badges{z-index:3}

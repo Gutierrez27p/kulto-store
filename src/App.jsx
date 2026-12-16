@@ -10,6 +10,7 @@ import { coverForHomeCategory, firstCategoryImage } from "./home-category-covers
 import { peninsularText, displayProductName } from "./peninsular-text.js";
 import { getDisplayMenuItems, getMegaMenuTiles, menuTileMedia, megaMenuImageStyle } from "./mega-menu-tiles.js";
 import "./editorial.css";
+import "./storefront.css";
 import { escapeEmailHtml, secureSixDigitCode } from "./email-safety.js";
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
@@ -3435,12 +3436,9 @@ function ColorSwatch({ hex, selected, onClick, title }) {
       data-tip={title}
       aria-label={title}
       onClick={onClick}
-      className="kulto-btn kulto-tip rounded-full"
-      style={{
-        width: 34, height: 34, background: hex,
-        border: "2px solid #737373",
-        boxShadow: selected ? "0 0 0 3px var(--sun), 0 0 0 5px var(--ink-2)" : "0 0 0 1px rgba(255,255,255,.6)",
-      }}
+      className={`kulto-btn kulto-tip kulto-color-swatch${selected ? " is-selected" : ""}`}
+      aria-pressed={selected}
+      style={{ background: hex }}
     />
   );
 }
@@ -3656,145 +3654,111 @@ function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCar
     setTimeout(() => { setQuickJustAdded(false); setQuickOpen(false); }, 1100);
   };
 
+  const discountPct = onSale && product.price > 0
+    ? Math.round((1 - product.salePrice / product.price) * 100)
+    : 0;
+  const isNewProduct = product.createdAt && (Date.now() - product.createdAt) < 30 * 24 * 3600 * 1000;
+  const sizeText = (product.sizes || []).map((sz) => audsOf(product).length > 1 ? sizeLabel(sz) : sz).join("  ");
   return (
     <div
       role="button"
       tabIndex={0}
+      aria-label={`Ver producto ${displayProductName(product) || product.name}`}
       onClick={openFromCard}
-      onKeyDown={(e) => e.key === "Enter" && openFromCard()}
-      className="kulto-card kulto-btn text-left rounded-2xl overflow-hidden flex flex-col w-full h-full cursor-pointer"
-      style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openFromCard(); }
+      }}
+      className="kulto-shop kulto-card kulto-product-card text-left flex flex-col w-full h-full cursor-pointer"
     >
-      <div
-        className="relative overflow-hidden"
-        style={{ background: bg, aspectRatio: "4 / 5" }}
-      >
+      <div className="kulto-product-media relative overflow-hidden" style={{ background: bg, aspectRatio: "3 / 3.9" }}>
         {cardImage ? (
           <FastImg loading="lazy" src={cardImage} alt={product.name} className={`kulto-card-img w-full h-full ${isCover ? "object-cover" : "object-contain"}`} />
         ) : (
           <div className="w-full h-full flex items-center justify-center">
-            <Shirt size={36} style={{ color: "rgba(243,239,230,0.35)" }} />
+            <Shirt size={40} style={{ color: "rgba(0,0,0,0.28)" }} />
           </div>
         )}
-        {referenceOnly && (
-          <div className="absolute bottom-2 left-2 right-2 rounded-md px-2 py-1 text-[10px] font-semibold text-center" style={{background:"rgba(21,19,26,.88)",color:"#fff"}}>
-            Foto de referencia · color elegido: {activeColor?.name}
-          </div>
-        )}
-        {(product.tags?.oferta || product.tags?.bestseller || (product.stock ?? 0) <= 0) && (
-          <div className="kulto-product-badges absolute top-2 left-2 flex flex-col gap-1 items-start max-w-[68%]">
-            {product.tags?.oferta && <Badge tone="signal">Oferta</Badge>}
-            {product.tags?.bestseller && <Badge tone="sun">Más vendido</Badge>}
-            {(product.stock ?? 0) <= 0 && <Badge tone="neutral">Sin stock</Badge>}
-          </div>
-        )}
+        <div className="kulto-product-badges">
+          {discountPct > 0 && <span className="kulto-product-badge kulto-product-badge-sale">-{discountPct}%</span>}
+          {isNewProduct && <span className="kulto-product-badge kulto-product-badge-new">Nuevo</span>}
+          {product.tags?.bestseller && <span className="kulto-product-badge kulto-product-badge-best">Más vendido</span>}
+          {outOfStock && <span className="kulto-product-badge kulto-product-badge-out">Sin stock</span>}
+        </div>
         {onToggleFavorite && (
           <button
+            type="button"
             onClick={(e) => { e.stopPropagation(); onToggleFavorite(product.id); }}
-            className="kulto-btn absolute top-2 right-2 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center"
-            style={{ background: "rgba(21,19,26,0.55)" }}
+            className="kulto-btn kulto-product-fav"
             title={isFavorite ? "Quitar de favoritos" : "Guardar en favoritos"}
+            aria-label={isFavorite ? "Quitar de favoritos" : "Guardar en favoritos"}
+            aria-pressed={!!isFavorite}
           >
-            <Heart size={16} style={{ color: isFavorite ? "var(--signal)" : "var(--bone)" }} fill={isFavorite ? "var(--signal)" : "none"} />
+            <Heart size={18} style={{ color: isFavorite ? "#e8452c" : "#000" }} fill={isFavorite ? "#e8452c" : "none"} />
           </button>
         )}
         {images.length > 1 && !referenceOnly && (
           <>
-            <button
-              onClick={prev}
-              className="kulto-btn absolute left-1 top-1/2 -translate-y-1/2 w-7 h-7 sm:w-9 sm:h-9 rounded-full flex items-center justify-center"
-              style={{ background: "rgba(21,19,26,0.55)", color: "var(--bone)" }}
-              aria-label="Foto anterior"
-            >
-              <ChevronLeft size={18} />
+            <button type="button" onClick={prev} className="kulto-btn kulto-product-arrow" style={{ left: 0 }} aria-label="Foto anterior">
+              <ChevronLeft size={19} />
             </button>
-            <button
-              onClick={next}
-              className="kulto-btn absolute right-1 top-1/2 -translate-y-1/2 w-7 h-7 sm:w-9 sm:h-9 rounded-full flex items-center justify-center"
-              style={{ background: "rgba(21,19,26,0.55)", color: "var(--bone)" }}
-              aria-label="Foto siguiente"
-            >
-              <ChevronRight size={18} />
+            <button type="button" onClick={next} className="kulto-btn kulto-product-arrow" style={{ right: 0 }} aria-label="Foto siguiente">
+              <ChevronRight size={19} />
             </button>
-            <div className="absolute bottom-1.5 left-0 right-0 flex items-center justify-center gap-1">
+            <div className="kulto-product-dots" aria-hidden="true">
               {images.map((_, i) => (
-                <span key={i} className="rounded-full" style={{ width: i === idx ? 12 : 5, height: 5, background: i === idx ? "var(--sun)" : "rgba(243,239,230,0.5)", transition: "width .15s" }} />
+                <span key={i} className={i === idx ? "is-active" : ""} style={{ width: i === idx ? 22 : 12 }} />
               ))}
             </div>
           </>
         )}
-      </div>
-      <div className="p-2.5 sm:p-3 flex flex-col gap-1.5 flex-1 min-w-0">
-        <span className="text-xs truncate" style={{ color: "var(--slate)" }}>{[product.category, product.subcategory, ...(Array.isArray(product.garmentTypes) ? product.garmentTypes : [])].filter((v, i, a) => v && a.indexOf(v) === i).join(" · ")}</span>
-        <a href={`/producto/${encodeURIComponent(product.id)}`}
-          className="text-xs underline underline-offset-2 self-start"
-          style={{ color: "var(--slate)" }}
-          onClick={(event) => {
-            if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-              event.preventDefault(); event.stopPropagation(); openFromCard();
-            } else { event.stopPropagation(); }
-          }}
-          onKeyDown={(event) => event.stopPropagation()}
-          aria-label={`Ver ficha de ${product.name}`}>Ver ficha</a>
-        {displayProductName(product) && (
-        <span
-          className="font-semibold leading-snug text-sm sm:text-base"
-          style={{
-            color: "var(--bone)",
-            display: "-webkit-box",
-            WebkitLineClamp: 2,
-            WebkitBoxOrient: "vertical",
-            overflow: "hidden",
-            minHeight: "2.6em",
-          }}
-        >
-          {displayProductName(product)}
-        </span>
+        {referenceOnly && (
+          <div className="absolute left-0 right-0 text-center" style={{ bottom: 48, background: "rgba(255,255,255,.94)", color: "#000", fontSize: 11, fontWeight: 700, padding: "6px 8px" }}>
+            Foto de referencia · color elegido: {activeColor?.name}
+          </div>
         )}
+        {canQuickAdd ? (
+          <button type="button" onClick={openQuickAdd} className="kulto-quick-bar" aria-label={`Añadir rápido ${product.name}`}>
+            Añadir rápido <Plus size={16} />
+          </button>
+        ) : needsDesignStep && !outOfStock ? (
+          <button type="button" onClick={(e) => { e.stopPropagation(); openFromCard(); }} className="kulto-quick-bar">
+            Personalizar <ArrowRight size={16} />
+          </button>
+        ) : outOfStock ? (
+          <button type="button" disabled className="kulto-quick-bar">Sin stock</button>
+        ) : null}
+      </div>
+      <div className="kulto-product-info">
+        <span className="kulto-product-name">{displayProductName(product) || product.name}</span>
+        <span className="kulto-product-cat">{[product.category, product.subcategory].filter(Boolean).join(" · ")}</span>
         {colors.length > 0 && (
-          <div className="flex items-center gap-1.5 mt-0.5">
-            {colors.slice(0, 5).map((c, i) => (
+          <div className="kulto-product-colors">
+            {colors.slice(0, 6).map((c, i) => (
               <button
                 key={i}
                 type="button"
                 onClick={(e) => pickColor(e, i)}
-                className="kulto-btn kulto-tip kulto-tip-l rounded-full shrink-0"
-                style={{
-                  width: 14,
-                  height: 14,
-                  background: c.hex,
-                  border: "1.5px solid #737373",
-                  boxShadow: i === activeColorIdx ? "0 0 0 2px var(--sun)" : "0 0 0 1px rgba(255,255,255,.55)",
-                }}
-                data-tip={c.name}
+                className={`kulto-product-color${i === activeColorIdx ? " is-active" : ""}`}
+                style={{ background: c.hex }}
+                title={c.name}
                 aria-label={`Seleccionar color ${c.name} de ${product.name}`}
+                aria-pressed={i === activeColorIdx}
               />
             ))}
-            {colors.length > 5 && (
-              <span className="text-xs" style={{ color: "var(--slate)" }}>+{colors.length - 5}</span>
-            )}
+            {colors.length > 6 && <span className="text-xs" style={{ color: "#767677" }}>+{colors.length - 6} colores</span>}
           </div>
         )}
-        <div className="flex items-center gap-2 mt-auto pt-1">
+        {sizeText && <span className="kulto-product-sizes">{sizeText}</span>}
+        <div className="kulto-product-price">
           {onSale ? (
             <>
-              <span className="font-bold text-sm sm:text-base" style={{ color: "var(--sun)" }}>{formatPrice(product.salePrice)}</span>
-              <span className="text-sm line-through" style={{ color: "var(--slate)" }}>{formatPrice(product.price)}</span>
+              <span className="kulto-product-price-now">{formatPrice(product.salePrice)}</span>
+              <span className="kulto-product-price-was">{formatPrice(product.price)}</span>
+              {discountPct > 0 && <span className="kulto-product-price-off">-{discountPct}%</span>}
             </>
           ) : (
-            <span className="font-bold text-sm sm:text-base" style={{ color: "var(--sun)" }}>{formatPrice(product.price)}</span>
-          )}
-          {canQuickAdd && (
-            <button
-              type="button"
-              onClick={openQuickAdd}
-              className="kulto-btn ml-auto w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center shrink-0"
-              style={{ background: "var(--signal)", color: "var(--bone)" }}
-              title="Añadir al carrito"
-              aria-label={`Añadir ${product.name} al carrito`}
-            >
-              <ShoppingBag size={15} />
-            </button>
+            <span className="kulto-product-price-now">{formatPrice(product.price)}</span>
           )}
         </div>
       </div>
@@ -3804,7 +3768,7 @@ function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCar
           style={{ background: "rgba(0,0,0,0.65)" }}
           onClick={(e) => { e.stopPropagation(); setQuickOpen(false); }}
         >
-          <div onClick={(e) => e.stopPropagation()} data-mode={document.querySelector('.kulto-root[data-mode="light"]') ? "light" : "dark"} className="kulto-product-modal-panel rounded-2xl p-5 max-w-xs w-full" style={{ background: "var(--ink)", border: "1px solid var(--line)" }}>
+          <div onClick={(e) => e.stopPropagation()} data-mode={document.querySelector('.kulto-root[data-mode="light"]') ? "light" : "dark"} className="kulto-shop kulto-product-modal-panel p-5 max-w-xs w-full" style={{ background: "#fff", border: "1px solid #e5e5e5" }}>
             <div className="flex items-center justify-between mb-4">
               <p className="text-sm font-semibold pr-3" style={{ color: "var(--bone)" }}>{product.name}</p>
               <button onClick={() => setQuickOpen(false)} className="kulto-btn shrink-0" style={{ color: "var(--slate)" }}><X size={18} /></button>
@@ -3845,8 +3809,7 @@ function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCar
                       disabled={!ok}
                       title={ok ? undefined : "No disponible en este color"}
                       onClick={() => ok && setQuickSizeIdx(i)}
-                      className="kulto-btn text-xs font-semibold rounded-full px-3 py-1.5"
-                      style={{ background: quickSizeIdx === i && ok ? "var(--sun)" : "var(--ink-2)", color: quickSizeIdx === i && ok ? "var(--ink)" : "var(--bone)", border: "1px solid var(--line)", opacity: ok ? 1 : 0.35, textDecoration: ok ? "none" : "line-through", cursor: ok ? "pointer" : "not-allowed" }}
+                      className={`kulto-size-btn${quickSizeIdx === i && ok ? " is-selected" : ""}`}
                     >
                       {audsOf(product).length > 1 ? sizeLabel(s) : s}
                     </button>
@@ -3867,12 +3830,7 @@ function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCar
             <button
               onClick={handleQuickAdd}
               disabled={hasSizes && quickSizeIdx === null}
-              className="kulto-btn w-full rounded-full py-2 text-sm font-medium whitespace-nowrap"
-              style={{
-                background: quickJustAdded ? "var(--sun)" : (hasSizes && quickSizeIdx === null) ? "var(--ink-3)" : "var(--signal)",
-                color: quickJustAdded ? "var(--ink)" : (hasSizes && quickSizeIdx === null) ? "var(--slate)" : "var(--bone)",
-                cursor: (hasSizes && quickSizeIdx === null) ? "default" : "pointer",
-              }}
+className="kulto-pdp-add" style={{ minHeight: 52 }}
             >
               {quickJustAdded ? "Añadido" : hasSizes && quickSizeIdx === null ? "Elige una talla" : "Añadir al carrito"}
             </button>
@@ -4139,12 +4097,12 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
 
   return (
     <>
-    <div className={compact ? "" : "grid md:grid-cols-2 gap-6"}>
+    <div className={`kulto-shop kulto-pdp ${compact ? "" : "grid md:grid-cols-[1.12fr_.88fr] gap-8 lg:gap-14"}`}>
       {/* Preview */}
       <div>
         <div
-          className="rounded-2xl relative overflow-hidden flex items-center justify-center"
-          style={{ background: previewBg, border: "1px solid var(--line)", aspectRatio: "4 / 5" }}
+          className="kulto-pdp-gallery-main relative overflow-hidden flex items-center justify-center"
+          style={{ background: previewBg, aspectRatio: "4 / 5" }}
           onTouchStart={(e) => { touchStartX.current = e.touches[0].clientX; }}
           onTouchEnd={(e) => {
             if (touchStartX.current === null || images.length < 2) return;
@@ -4230,14 +4188,15 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
           )}
         </div>
         {(images.length > 1 || (firstPhoto && firstPhoto !== images[0])) && (
-          <div className="flex gap-2 mt-2 overflow-x-auto kulto-scrollbar pb-1">
-            {firstPhoto && <button type="button" onClick={() => { setShowEntryCover(true); setHoverZoom(false); }} className="kulto-btn shrink-0 rounded-lg px-3 text-xs font-bold" style={{ minWidth: 82, height: 44, border: showEntryCover ? "2px solid var(--sun)" : "1px solid var(--line)", background: "var(--ink-3)", color: "var(--bone)" }}>Portada</button>}
+          <div className="kulto-pdp-thumbs kulto-scrollbar" aria-label="Fotos del producto">
+            {firstPhoto && <button type="button" onClick={() => { setShowEntryCover(true); setHoverZoom(false); }} className={`kulto-pdp-thumb${showEntryCover ? " is-active" : ""}`} style={{ display: "grid", placeItems: "center", fontSize: 11, fontWeight: 800, letterSpacing: ".06em", textTransform: "uppercase" }}>Portada</button>}
             {images.map((img, i) => (
               <button
                 key={i}
                 onClick={() => { setImgIdx(i); setShowEntryCover(false); setHoverZoom(false); }}
-                className="kulto-btn shrink-0 rounded-lg overflow-hidden"
-                style={{ width: 44, height: 44, border: i === imgIdx && !showEntryCover ? "2px solid var(--sun)" : "1px solid var(--line)", background: "var(--ink-3)" }}
+                className={`kulto-pdp-thumb${i === imgIdx && !showEntryCover ? " is-active" : ""}`}
+                aria-label={`Ver foto ${i + 1}`}
+                aria-pressed={i === imgIdx && !showEntryCover}
               >
                 <FastImg loading="lazy" src={img} className="w-full h-full object-contain" alt="" />
               </button>
@@ -4260,18 +4219,19 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
       )}
 
       {/* Options */}
-      <div className="flex flex-col gap-5 mt-5 md:mt-0">
+      <div className="kulto-pdp-buy mt-6 md:mt-0">
         <div>
-          <span className="text-xs" style={{ color: "var(--slate)" }}>{[product.category, ...(Array.isArray(product.garmentTypes) && product.garmentTypes.length ? product.garmentTypes : product.generatorModelId ? [product.subcategory] : [])].filter(Boolean).join(" · ")}</span>
-          <h3 className="kulto-display text-xl" style={{ color: "var(--bone)" }}>{product.name}</h3>
-          <div className="flex items-center gap-2 mt-1">
+          <span className="kulto-pdp-cat">{[product.category, ...(Array.isArray(product.garmentTypes) && product.garmentTypes.length ? product.garmentTypes : product.generatorModelId ? [product.subcategory] : [])].filter(Boolean).join(" · ")}</span>
+          <h3 className="kulto-pdp-name">{displayProductName(product) || product.name}</h3>
+          <div className="kulto-pdp-price">
             {product.tags?.oferta && product.salePrice ? (
               <>
-                <span className="font-bold text-lg" style={{ color: "var(--sun)" }}>{formatPrice(product.salePrice)}</span>
-                <span className="text-sm line-through" style={{ color: "var(--slate)" }}>{formatPrice(product.price)}</span>
+                <span className="kulto-pdp-price-now">{formatPrice(product.salePrice)}</span>
+                <span className="kulto-pdp-price-was">{formatPrice(product.price)}</span>
+                {product.price > 0 && <span className="kulto-pdp-price-off">-{Math.round((1 - product.salePrice / product.price) * 100)}%</span>}
               </>
             ) : (
-              <span className="font-bold text-lg" style={{ color: "var(--sun)" }}>{formatPrice(product.price)}</span>
+              <span className="kulto-pdp-price-now">{formatPrice(product.price)}</span>
             )}
           </div>
           {settings?.productionTimeNormal && (
@@ -4288,7 +4248,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
 
         {/* Step 1: color */}
         <div>
-          <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>1. Elige el color</p>
+          <p className="kulto-pdp-label">Color <span>{color?.name || ""}</span></p>
           {product.colors && product.colors.length > 0 ? (
             <div className="flex flex-wrap gap-2">
               {product.colors.map((c, i) => !colorOkForAud(product, c, aud) ? null : (
@@ -4306,8 +4266,8 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
         {/* Step 2: size */}
         {hasSizes && (
           <div>
-            <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>2. Elige la talla</p>
-            <div className="flex flex-wrap gap-2">
+            <p className="kulto-pdp-label">Talla <span>{size ? (audsOf(product).length > 1 ? sizeLabel(size) : size) : ""}</span></p>
+            <div className="kulto-size-grid">
               {product.sizes.map((s, i) => {
                 const ok = true; if (audsOf(product).length > 1 && audOf(s) !== aud) return null;
                 return (
@@ -4316,14 +4276,8 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
                   disabled={!ok}
                   title={ok ? undefined : "No disponible en este color"}
                   onClick={() => ok && setSizeIdx(i)}
-                  className="kulto-btn text-sm font-semibold rounded-full"
-                  style={{
-                    minWidth: 44, padding: "8px 12px",
-                    background: i === sizeIdx && ok ? "var(--signal)" : "var(--ink-3)",
-                    color: "var(--bone)",
-                    border: i === sizeIdx && ok ? "1px solid var(--signal)" : "1px solid var(--line)",
-                    opacity: ok ? 1 : 0.35, textDecoration: ok ? "none" : "line-through", cursor: ok ? "pointer" : "not-allowed",
-                  }}
+                  className={`kulto-size-btn${i === sizeIdx && ok ? " is-selected" : ""}`}
+                  aria-pressed={i === sizeIdx && ok}
                 >
                   {audsOf(product).length > 1 ? sizeLabel(s) : s}
                 </button>
@@ -4340,7 +4294,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
             cual está en la foto y este paso no aparece. */}
         {showDesignStep && (
         <div>
-          <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>{hasSizes ? "3" : "2"}. Elige el diseño</p>
+          <p className="kulto-pdp-label">Diseño</p>
           {hasPresetDesigns && allowCustomDesign && (
           <div className="flex gap-2 mb-3">
             <button
@@ -4521,8 +4475,8 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
 
         {/* Quantity */}
         <div>
-          <p className="text-sm font-semibold mb-2" style={{ color: "var(--bone)" }}>Cantidad</p>
-          <div className="inline-flex items-center gap-3 rounded-full px-2 py-1" style={{ background: "var(--ink-3)", border: "1px solid var(--line)" }}>
+          <p className="kulto-pdp-label">Cantidad</p>
+          <div className="inline-flex items-center gap-3 px-2 py-1" style={{ background: "#fff", border: "1px solid #b9b9b9", minHeight: 50 }}>
             <button className="kulto-btn p-1.5 rounded-full" onClick={() => setQty((q) => Math.max(1, q - 1))} style={{ color: "var(--bone)" }}>
               <Minus size={16} />
             </button>
@@ -4537,19 +4491,24 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
           </div>
         </div>
 
-        <button
-          onClick={handleAdd}
-          disabled={outOfStock}
-          className="kulto-btn w-full rounded-full py-3 font-semibold flex items-center justify-center gap-2"
-          style={{
-            background: outOfStock ? "var(--ink-3)" : justAdded ? "var(--sun)" : "var(--signal)",
-            color: outOfStock ? "var(--slate)" : justAdded ? "var(--ink)" : "var(--bone)",
-            cursor: outOfStock ? "default" : "pointer",
-          }}
-        >
+        <button onClick={handleAdd} disabled={outOfStock} className="kulto-pdp-add">
           {outOfStock ? "Sin stock por ahora" : justAdded ? (<><Check size={18} /> Añadido al carrito</>) : (<><ShoppingBag size={18} /> Añadir al carrito</>)}
         </button>
         {outOfStock && <RestockNotifyForm product={product} />}
+        <ul className="kulto-pdp-info">
+          <li><Package size={17} style={{ flexShrink: 0, marginTop: 1 }} /><span><strong>Hecho a pedido.</strong> Producción habitual en {settings?.productionTimeNormal || "3-5 días laborables"} tras confirmar diseño, talla y color en la vista previa.</span></li>
+          <li><ArrowRight size={17} style={{ flexShrink: 0, marginTop: 1 }} /><span><strong>Envíos en España</strong> con tarifas por zona{Number(settings?.freeShippingThreshold) > 0 ? ` y envío gratis desde ${formatPrice(settings.freeShippingThreshold)}` : ""}. Recogida local disponible.</span></li>
+          <li><RotateCcw size={17} style={{ flexShrink: 0, marginTop: 1 }} /><span><strong>Sin cambios ni devoluciones</strong> por cambio de opinión o error de talla, porque cada prenda se produce para ti. Si llega defectuosa o distinta de lo encargado, la reponemos o te devolvemos el importe.</span></li>
+          <li><MessageCircle size={17} style={{ flexShrink: 0, marginTop: 1 }} /><span>El pedido se confirma por <strong>WhatsApp</strong> antes de producirlo.</span></li>
+        </ul>
+        {!compact && (
+          <div className="kulto-pdp-stickybar">
+            <span className="kulto-pdp-price-now" style={{ fontSize: 18 }}>{formatPrice(unitPrice)}</span>
+            <button onClick={handleAdd} disabled={outOfStock} className="kulto-pdp-add">
+              {outOfStock ? "Sin stock" : justAdded ? "Añadido" : "Añadir al carrito"}
+            </button>
+          </div>
+        )}
       </div>
     </div>
     <ProductReviewsBlock product={product} reviews={reviews} />
@@ -4678,8 +4637,8 @@ function ProductModal({ product, allProducts, settings, themeMode, onClose, onSw
       <div
         onClick={(e) => e.stopPropagation()}
         data-mode={themeMode}
-        className="kulto-product-modal-panel w-full md:max-w-3xl max-h-[92vh] overflow-y-auto kulto-scrollbar rounded-t-3xl md:rounded-3xl p-5 md:p-8"
-        style={{ background: "var(--ink)", border: "1px solid var(--line)" }}
+        className="kulto-shop kulto-product-modal-panel w-full md:max-w-6xl max-h-[94vh] overflow-y-auto kulto-scrollbar p-5 md:p-10"
+        style={{ background: "#fff", border: "1px solid #e5e5e5" }}
       >
         <div className="flex justify-between items-center mb-2">
           {onToggleFavorite ? (
@@ -5267,10 +5226,10 @@ function Home({ products, settings, reviews, customWorkGallery, onOpen, onGoCata
   // todo" lleva al catálogo con todos los de esa colección.
   const FeaturedGrid = ({ list, collection }) => (
     <>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {list.slice(0, 4).map((p) => <ProductCard key={p.id} product={p} onOpen={onOpen} isFavorite={favorites?.includes(p.id)} onToggleFavorite={onToggleFavorite} onAddToCart={onAddToCart} />)}
+      <div className="kulto-product-rail">
+        {list.slice(0, 8).map((p) => <ProductCard key={p.id} product={p} onOpen={onOpen} isFavorite={favorites?.includes(p.id)} onToggleFavorite={onToggleFavorite} onAddToCart={onAddToCart} />)}
       </div>
-      {list.length > 4 && (
+      {list.length > 8 && (
         <div className="flex justify-center mt-6">
           <button
             onClick={() => onGoCatalog({ collection })}
@@ -5447,7 +5406,7 @@ function Home({ products, settings, reviews, customWorkGallery, onOpen, onGoCata
           <h2>Novedades</h2>
           <button type="button" className="kulto-editorial-textlink" onClick={() => onGoCatalog({})}>Ver novedades →</button>
         </div>
-        <FeaturedGrid list={dedupeByDesign([...products].reverse()).slice(0, 4)} collection="novedades" />
+        <FeaturedGrid list={dedupeByDesign([...products].reverse()).slice(0, 8)} collection="novedades" />
       </section>
       <section className="kulto-editorial-section" aria-label="Personaliza tu prenda">
         <div className="kulto-editorial-custom" style={settings?.editorialCustomBackground ? {backgroundImage:`linear-gradient(90deg,rgba(12,12,14,.83),rgba(12,12,14,.60)),url("${settings.editorialCustomBackground}")`,backgroundSize:"cover",backgroundPosition:"center"} : undefined}>
@@ -5470,7 +5429,7 @@ function Home({ products, settings, reviews, customWorkGallery, onOpen, onGoCata
           {(() => {
             const promo = settings.storefrontPromotion;
             const selection = products.filter(p => (promo.productIds || []).includes(p.id) && (!promo.excludeOversize || !/oversize/i.test([p.name,p.category,p.subcategory,p.garmentType,p.model].filter(Boolean).join(" "))));
-            return selection.length ? <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-5">{selection.slice(0,4).map(p =>
+            return selection.length ? <div className="kulto-product-rail mt-5">{selection.slice(0,8).map(p =>
               <ProductCard key={p.id} product={p} onOpen={onOpen} isFavorite={favorites?.includes(p.id)} onToggleFavorite={onToggleFavorite} onAddToCart={onAddToCart}/>
             )}</div> : null;
           })()}
@@ -5759,6 +5718,7 @@ function Catalog({ settings, initialCollection, products, categories, groups, on
   const [priceMax, setPriceMax] = useState("");
   const [selectedSizes, setSelectedSizes] = useState([]);
   const [selectedColors, setSelectedColors] = useState([]);
+  const [gridDensity, setGridDensity] = useState(4);
 
   const allCatalogProducts = products;
   // Paginado y comparador
@@ -5879,7 +5839,7 @@ function Catalog({ settings, initialCollection, products, categories, groups, on
   const anyActive = activeCollection !== "Todas" || activeFilterCount > 0 || activeGroup !== "Todas" || activeCat !== "Todas" || activeSubcat !== "Todas";
 
   return (
-    <div className="max-w-6xl mx-auto px-4 md:px-6 py-10">
+    <div className="kulto-shop kulto-catalog max-w-[1440px] mx-auto px-4 md:px-8 py-8 md:py-12">
       <Breadcrumbs
         steps={[
           { label: "Inicio", onClick: onGoHome },
@@ -5981,19 +5941,32 @@ function Catalog({ settings, initialCollection, products, categories, groups, on
         </aside>
 
         <div className="flex-1 min-w-0">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2 mb-4">
+          <div className="kulto-catalog-toolbar">
+            <div className="kulto-chip-row" aria-label="Colecciones y categorías">
+              <button type="button" className={`kulto-chip${activeCollection === "Todas" && activeCat === "Todas" ? " is-active" : ""}`} onClick={() => { setActiveCollection("Todas"); setActiveCat("Todas"); setActiveFit("Todas"); setActiveSubcat("Todas"); }}>Todo</button>
+              {Object.entries(COLLECTION_LABELS).map(([k, label]) => (
+                <button key={k} type="button" className={`kulto-chip${activeCollection === k ? " is-active" : ""}`} aria-pressed={activeCollection === k} onClick={() => setActiveCollection(activeCollection === k ? "Todas" : k)}>{label}</button>
+              ))}
+              {GARMENT_FAMILIES.filter(f=>products.some(p=>garmentFamilyOf(p)===f.id)).map(f=>(
+                <button key={f.id} type="button" className={`kulto-chip${activeCat === "__family_"+f.id ? " is-active" : ""}`} aria-pressed={activeCat === "__family_"+f.id} onClick={() => { setActiveCat(activeCat === "__family_"+f.id ? "Todas" : "__family_"+f.id); setActiveFit("Todas"); setActiveSubcat("Todas"); }}>{f.title}</button>
+              ))}
+              {anyActive && <button type="button" className="kulto-chip kulto-chip-clear" onClick={clearAll}>Limpiar filtros ×</button>}
+            </div>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Buscar productos..."
-              className="flex-1 rounded-xl p-2.5 text-sm"
-              style={{ background: "var(--ink-2)", color: "var(--bone)", border: "1px solid var(--line)" }}
+              aria-label="Buscar productos"
+              className="flex-1 p-3 text-sm"
+              style={{ background: "#fff", color: "#000", border: "1px solid #b9b9b9", borderRadius: 0 }}
             />
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="rounded-xl p-2.5 text-sm"
-              style={{ background: "var(--ink-2)", color: "var(--bone)", border: "1px solid var(--line)" }}
+              aria-label="Ordenar productos"
+              className="p-3 text-sm"
+              style={{ background: "#fff", color: "#000", border: "1px solid #b9b9b9", borderRadius: 0 }}
             >
               <option value="relevancia">Orden: relevancia</option>
               <option value="vendido">Más vendido</option>
@@ -6021,16 +5994,21 @@ function Catalog({ settings, initialCollection, products, categories, groups, on
             >
               <SlidersHorizontal size={16} /> Filtros{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
             </button>
-            <span className="hidden lg:block text-xs shrink-0" style={{ color: "var(--slate)" }}>{filtered.length} producto{filtered.length === 1 ? "" : "s"}</span>
+            <span className="kulto-catalog-count">{filtered.length} producto{filtered.length === 1 ? "" : "s"}</span>
+            <div className="kulto-density hidden md:flex" role="group" aria-label="Densidad de la rejilla">
+              {[2, 4].map((n) => (
+                <button key={n} type="button" className={gridDensity === n ? "is-active" : ""} aria-pressed={gridDensity === n} aria-label={`${n} columnas`} onClick={() => setGridDensity(n)}>{n}</button>
+              ))}
+            </div>
           </div>
           {fitChoices.length > 0 && (
-            <div className="flex flex-wrap gap-2 mb-5" aria-label="Tipo de prenda">
+            <div className="flex flex-wrap gap-2 mt-3" aria-label="Tipo de prenda">
               {["Todas",...fitChoices].map(f => <button key={f} type="button" onClick={() => { setActiveFit(f); setPage(1); }}
-                 className="kulto-btn px-4 py-2 rounded-full text-sm font-semibold" aria-pressed={activeFit===f}
-                 style={{background:activeFit===f?"var(--signal)":"var(--ink-2)",color:"var(--bone)",border:"1px solid var(--line)"}}>{f==="Todas"?"Todos los modelos":f}</button>)}
+                 className={`kulto-chip${activeFit===f ? " is-active" : ""}`} aria-pressed={activeFit===f}>{f==="Todas"?"Todos los modelos":f}</button>)}
             </div>
           )}
-          <div ref={gridTopRef} style={{ scrollMarginTop: 96 }} />
+          </div>
+          <div ref={gridTopRef} style={{ scrollMarginTop: 170 }} />
           {compareMode && (
             <p className="text-xs mb-3" style={{ color: "var(--slate)" }}>
               Modo comparar: toca las tarjetas de los productos que quieras comparar (hasta 3) y después "Ver diferencias".
@@ -6038,7 +6016,7 @@ function Catalog({ settings, initialCollection, products, categories, groups, on
           )}
           {filtered.length ? (
             <>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+              <div className={`kulto-catalog-grid is-density-${gridDensity}`}>
                 {pagedItems.map((p) => {
                   const picked = compareIds.includes(p.id);
                   return (
@@ -7665,22 +7643,30 @@ function CartDrawer({ themeMode, cart, products, onClose, onUpdateQty, onRemove,
       <div
         onClick={(e) => e.stopPropagation()}
         data-mode={themeMode}
-        className="kulto-product-modal-panel w-full sm:w-[420px] h-full overflow-y-auto kulto-scrollbar p-5 flex flex-col"
-        style={{ background: "var(--ink)", borderLeft: "1px solid var(--line)" }}
+        className="kulto-shop kulto-cart kulto-product-modal-panel w-full sm:w-[460px] h-full overflow-y-auto kulto-scrollbar p-5 md:p-7 flex flex-col"
+        style={{ background: "#fff", borderLeft: "1px solid #e5e5e5" }}
       >
         <div className="flex items-center justify-between mb-5">
           <h3 className="kulto-display text-xl" style={{ color: "var(--bone)" }}>Tu carrito</h3>
           <button onClick={onClose} className="kulto-btn p-1.5 rounded-full" style={{ color: "var(--slate)" }} aria-label="Cerrar carrito"><X size={22} /></button>
         </div>
 
+        {cart.length > 0 && Number(settings.freeShippingThreshold) > 0 && (
+          <div className="kulto-cart-progress" role="status">
+            <p>{freeShipping ? "Ya tienes envío gratis" : `Te faltan ${formatPrice(settings.freeShippingThreshold - subtotal)} para envío gratis`}</p>
+            <div className="kulto-cart-progress-track" aria-hidden="true">
+              <div className="kulto-cart-progress-fill" style={{ width: `${Math.min(100, Math.max(0, (subtotal / settings.freeShippingThreshold) * 100))}%` }} />
+            </div>
+          </div>
+        )}
         {cart.length === 0 ? (
           <EmptyState text="Tu carrito está vacío. Explora el catálogo o personaliza una prenda." />
         ) : (
           <>
             <div className="flex flex-col gap-4 flex-1">
               {cart.map((it, idx) => (
-                <div key={it.cartId} className="flex gap-3 rounded-2xl p-3" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
-                  <div className="w-16 h-16 rounded-xl overflow-hidden shrink-0 flex items-center justify-center" style={{ background: it.colorHex }}>
+                <div key={it.cartId} className="kulto-cart-item flex gap-4">
+                  <div className="w-20 h-24 overflow-hidden shrink-0 flex items-center justify-center" style={{ background: "#eceff1" }}>
                     {it.previewImage ? <FastImg loading="lazy" src={it.previewImage} className="w-full h-full object-contain p-1" alt={it.name} /> : <Shirt size={22} color="rgba(243,239,230,0.5)" />}
                   </div>
                   <div className="flex-1 min-w-0">
@@ -8001,12 +7987,14 @@ function CartDrawer({ themeMode, cart, products, onClose, onUpdateQty, onRemove,
                   if (isCheckoutEmailVerified(customerEmail, customer)) onCheckout(args);
                   else startVerification(args);
                 }}
-                className="kulto-btn w-full rounded-full py-3 font-semibold flex items-center justify-center gap-2"
-                style={{ background: !canCheckout ? "var(--ink-3)" : "var(--signal)", color: !canCheckout ? "var(--slate)" : "var(--bone)", cursor: !canCheckout ? "not-allowed" : "pointer" }}
+                className="kulto-cart-checkout"
               >
-                {sending ? <Loader2 size={18} className="animate-spin" /> : <ShoppingBag size={18} />}
-                Comprar
+                {sending ? <Loader2 size={18} className="animate-spin" /> : <MessageCircle size={18} />}
+                Finalizar pedido
               </button>
+              <p className="text-xs text-center" style={{ color: "var(--slate)" }}>
+                Te confirmamos el pedido por WhatsApp antes de producirlo.
+              </p>
               {settings?.checkoutDepositEnabled && Number(settings.checkoutDepositPercent) > 0 && (
                 <p className="text-xs text-center" style={{ color: "var(--sun)" }}>
                   Para prepararlo pedimos el {settings.checkoutDepositPercent}% ({formatPrice((total * settings.checkoutDepositPercent) / 100)}).{" "}
@@ -18993,7 +18981,7 @@ function Header({ page, setPage, cartCount, onOpenCart, logoImage, logoText, cus
   // empuja el header (y sus botones) para abajo de esa franja, sin perder
   // el fondo que llega hasta el borde.
   return (
-    <header className="sticky top-0 z-40" style={{ background: "var(--ink)", borderBottom: "1px solid var(--line)", paddingTop: "env(safe-area-inset-top)" }}>
+    <header className="kulto-shop sticky top-0 z-40" style={{ background: "var(--ink)", borderBottom: "1px solid var(--line)", paddingTop: "env(safe-area-inset-top)" }}>
       <div className="max-w-6xl mx-auto px-4 md:px-6 flex items-center justify-between h-16">
         <div className="flex items-center min-w-0">
         {page !== "home" && onBack && (
@@ -19634,7 +19622,7 @@ function Footer({ settings }) {
   );
 
   return (
-    <footer className="px-4 md:px-6 py-6" style={{ borderTop: "1px solid var(--line)" }}>
+    <footer className="kulto-shop px-4 md:px-6 py-10" style={{ borderTop: "1px solid var(--line)" }}>
       <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
         {items.map((item, i) => (
           <React.Fragment key={i}>
