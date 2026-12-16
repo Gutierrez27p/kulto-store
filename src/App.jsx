@@ -21,7 +21,7 @@ import {
   ShoppingBag, X, Menu, Plus, Minus, Trash2, Pencil, ChevronRight, ChevronLeft, ChevronDown, ChevronUp,
   MessageCircle, Lock, Check, Shirt, Upload, Package, Star, Sparkles, ArrowRight,
   LogOut, Loader2, ZoomIn, ZoomOut, ArrowUp, ArrowDown, Quote, Instagram, Search, Heart, GripVertical, Info,
-  Sun, Moon, RotateCw, Facebook, Music2, Mail, Phone, MapPin, HelpCircle, SlidersHorizontal, RotateCcw,
+  RotateCw, Facebook, Music2, Mail, Phone, MapPin, HelpCircle, SlidersHorizontal, RotateCcw,
   LayoutGrid, Eye, EyeOff, TrendingUp, UserPlus, KeyRound, Boxes, FolderPlus, ArrowLeft, Move, WifiOff, Download, BarChart3, Gift, Copy, Zap, Calculator
 } from "lucide-react";
 import { createClient } from "@supabase/supabase-js";
@@ -3249,7 +3249,7 @@ function GlobalStyle({ colors }) {
   const c = { ...DEFAULT_THEME, ...(colors || {}) };
   return (
     <style>{`
-      @import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600;700;800&display=swap');
+      @import url('https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,700;1,800;1,900&display=swap');
       :root{
         --ink:${c.ink};
         --ink-2:color-mix(in srgb, ${c.ink} 88%, white);
@@ -3259,8 +3259,8 @@ function GlobalStyle({ colors }) {
         --sun:${c.sun};
         --slate:${c.slate};
         --line:color-mix(in srgb, ${c.bone} 14%, transparent);
-        --font-display:'Archivo Black', 'Inter', sans-serif;
-        --font-body:'Inter', sans-serif;
+        --font-display:'Archivo', sans-serif;
+        --font-body:'Archivo', sans-serif;
       }
       /* KULTO storefront refresh: preserves the administrator's palette and all existing assets. */
       .kulto-root{ font-family:var(--font-body); background:var(--ink); color:var(--bone); transition:filter .25s ease; letter-spacing:-.008em; }
@@ -3281,23 +3281,11 @@ function GlobalStyle({ colors }) {
         .kulto-root .kulto-banner-tile{ border-radius:16px; }
       }
       .kulto-root *{ box-sizing:border-box; }
-      /* Modo claro: en vez de redefinir cada color a mano (la web entera da
-         por sentado que el fondo es oscuro y el texto claro, en cientos de
-         lugares), invertimos toda la página y le devolvemos el color
-         original a las fotos — así se mantiene siempre el mismo contraste
-         entre fondo y texto, sin botones que queden ilegibles. */
-      .kulto-root[data-mode="light"]{ filter:invert(1) hue-rotate(180deg); }
-      .kulto-root[data-mode="light"] img,
-      .kulto-root[data-mode="light"] video{ filter:invert(1) hue-rotate(180deg) !important; }
-      /* The product dialog is portaled outside the filtered storefront. Invert only
-         its scrollable contents so position:fixed remains viewport-relative. */
-      .kulto-product-modal-panel[data-mode="light"]{ filter:invert(1) hue-rotate(180deg); }
-      .kulto-product-modal-panel[data-mode="light"] img,
-      .kulto-product-modal-panel[data-mode="light"] video{ filter:invert(1) hue-rotate(180deg) !important; }
+      /* Tienda siempre en su aspecto blanco/negro aprobado: sin selector claro/oscuro ni inversión. */
       @media (prefers-reduced-motion: reduce){
         .kulto-root{ transition:none !important; }
       }
-      .kulto-display{ font-family:var(--font-display); text-transform:uppercase; }
+      .kulto-display{ font-family:var(--font-display); font-weight:900; text-transform:uppercase; }
       .kulto-scrollbar::-webkit-scrollbar{ height:6px; width:6px; }
       .kulto-scrollbar::-webkit-scrollbar-thumb{ background:var(--line); border-radius:99px; }
       .kulto-btn{ cursor:pointer; transition:transform .15s ease, opacity .15s ease; }
@@ -4513,12 +4501,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
           {outOfStock ? "Sin stock por ahora" : justAdded ? (<><Check size={18} /> Añadido al carrito</>) : (<><ShoppingBag size={18} /> Añadir al carrito</>)}
         </button>
         {outOfStock && <RestockNotifyForm product={product} />}
-        <ul className="kulto-pdp-info">
-          <li><Package size={17} style={{ flexShrink: 0, marginTop: 1 }} /><span><strong>Hecho a pedido.</strong> Producción habitual en {settings?.productionTimeNormal || "3-5 días laborables"} tras confirmar diseño, talla y color en la vista previa.</span></li>
-          <li><ArrowRight size={17} style={{ flexShrink: 0, marginTop: 1 }} /><span><strong>Envíos en España</strong> con tarifas por zona{Number(settings?.freeShippingThreshold) > 0 ? ` y envío gratis desde ${formatPrice(settings.freeShippingThreshold)}` : ""}. Recogida local disponible.</span></li>
-          <li><RotateCcw size={17} style={{ flexShrink: 0, marginTop: 1 }} /><span><strong>Sin cambios ni devoluciones</strong> por cambio de opinión o error de talla, porque cada prenda se produce para ti. Si llega defectuosa o distinta de lo encargado, la reponemos o te devolvemos el importe.</span></li>
-          <li><MessageCircle size={17} style={{ flexShrink: 0, marginTop: 1 }} /><span>El pedido se confirma por <strong>WhatsApp</strong> antes de producirlo.</span></li>
-        </ul>
+        <TrustSteps settings={settings} />
         {!compact && (
           <div className="kulto-pdp-stickybar">
             <span className="kulto-pdp-price-now" style={{ fontSize: 18 }}>{formatPrice(unitPrice)}</span>
@@ -5007,6 +4990,32 @@ function StarRow({ rating }) {
   );
 }
 
+
+// Confianza antes del WhatsApp: cómo funciona el pedido, en claro y sin
+// letra pequeña. Se usa en ficha y carrito con los datos reales de ajustes.
+function TrustSteps({ settings }) {
+  const freeShipping = Number(settings?.freeShippingThreshold);
+  const steps = [
+    [MessageCircle, "Confirmas por WhatsApp", "Te confirmamos diseño, talla y color antes de producir nada."],
+    [Lock, "50 % por Bizum o transferencia", "Señal para empezar a producir; el resto, a la entrega o recogida."],
+    [Package, "Producimos en 3-5 días laborables", freeShipping > 0 ? `Envío gratis desde ${formatPrice(freeShipping)}.` : "Envíos en España y recogida local."],
+    [RotateCcw, "Si llega defectuosa, lo arreglamos", "Reposición o reembolso si llega defectuosa o distinta de lo encargado."],
+  ];
+  return (
+    <div className="kulto-trust-steps" aria-label="Así funciona tu pedido">
+      <p className="kulto-trust-title">Así funciona</p>
+      <ol>
+        {steps.map(([Icon, title, text], i) => (
+          <li key={title}>
+            <span className="kulto-trust-icon"><Icon size={17} aria-hidden="true" /></span>
+            <span><strong>{i + 1}. {title}.</strong> {text}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 function ReviewsCarousel({ reviews }) {
   const trackRef = useRef(null);
   const scroll = (dir) => {
@@ -5014,6 +5023,9 @@ function ReviewsCarousel({ reviews }) {
     trackRef.current.scrollBy({ left: dir * 280, behavior: "smooth" });
   };
   const visible = reviews.filter((r) => r.status === "aprobada");
+  // Prueba social honesta: sin al menos 3 reseñas reales no se enseña
+  // una sección vacía; en portada ocupa su lugar Instagram.
+  if (visible.length < 3) return null;
 
   return (
     <section>
@@ -5033,7 +5045,7 @@ function ReviewsCarousel({ reviews }) {
           )
         }
       />
-      {visible.length > 0 ? (
+      {(
         <div ref={trackRef} className="flex gap-4 overflow-x-auto kulto-scrollbar pb-2 -mx-4 px-4 md:mx-0 md:px-0">
           {visible.map((r) => (
             <div
@@ -5060,15 +5072,6 @@ function ReviewsCarousel({ reviews }) {
               </div>
             </div>
           ))}
-        </div>
-      ) : (
-        <div
-          className="rounded-2xl p-6 flex flex-col items-center text-center gap-2"
-          style={{ background: "var(--ink-2)", border: "1px dashed var(--line)" }}
-        >
-          <Quote size={22} style={{ color: "var(--slate)" }} />
-          <p className="text-sm" style={{ color: "var(--bone)" }}>Todavía no tenemos reseñas — ¡sé el primero en contarnos qué te pareció!</p>
-          <p className="text-xs" style={{ color: "var(--slate)" }}>Busca tu pedido en "Mi pedido" para dejar la tuya.</p>
         </div>
       )}
     </section>
@@ -5319,10 +5322,8 @@ function EditorialHomeIntro({ products, settings, onGoCatalog, onGoWizard }) {
 }
 
 function Home({ products, settings, reviews, customWorkGallery, onOpen, onGoCatalog, onGoWizard, onSearch, favorites, onToggleFavorite, onAddToCart }) {
-  // Un mismo diseño puede repetirse en varias prendas (mismo designGroup) —
-  // si por error quedaron varias copias con la misma etiqueta ("más
-  // vendido", "oferta", "tendencia"), acá se muestra una sola tarjeta por
-  // diseño en cada fila, para no repetir el mismo diseño varias veces.
+  // Un mismo diseño puede repetirse en varias prendas (mismo designGroup):
+  // en portada se muestra una sola tarjeta por diseño.
   const dedupeByDesign = (list) => {
     const seen = new Set();
     return list.filter((p) => {
@@ -5333,264 +5334,210 @@ function Home({ products, settings, reviews, customWorkGallery, onOpen, onGoCata
     });
   };
   const bestsellerAutoIds = computeBestsellerIds(products, settings);
-  const bestsellers = dedupeByDesign(products.filter((p) => p.tags?.bestseller || bestsellerAutoIds.has(p.id)));
-  const ofertas = dedupeByDesign(products.filter((p) => p.tags?.oferta));
   const trendingIds = computeTrendingIds(products, settings);
-  const tendencia = dedupeByDesign(products.filter((p) => p.tags?.tendencia || trendingIds.has(p.id)));
 
-  const sectionOrder = getEffectiveHomeSections(settings);
+  // Raíl estrella curado: primero destacados/más vendidos, luego tendencia
+  // y ofertas, siempre con foto usable; el resto del catálogo sigue
+  // accesible con buscador y filtros, sin ocultar ningún producto.
+  const curatedScore = (p) =>
+    (p.tags?.bestseller || bestsellerAutoIds.has(p.id) ? 100 : 0) +
+    (p.tags?.tendencia || trendingIds.has(p.id) ? 40 : 0) +
+    (p.tags?.oferta ? 25 : 0) +
+    Math.min(30, (p.salesCount || 0) * 3) +
+    Math.min(10, (p.viewsCount || 0) / 20) +
+    (productCardImageCandidates(p).length ? 15 : 0);
+  const starRail = dedupeByDesign(
+    [...products]
+      .filter((p) => !p.tags?.template)
+      .sort((a, b) => curatedScore(b) - curatedScore(a))
+  ).slice(0, 8);
+  const starCollection = starRail.some((p) => p.tags?.bestseller || bestsellerAutoIds.has(p.id))
+    ? "bestsellers"
+    : starRail.some((p) => p.tags?.tendencia || trendingIds.has(p.id))
+      ? "tendencia"
+      : "ofertas";
 
-  // Cada fila del inicio muestra solo 4 tarjetas; si hay más, un botón "Ver
-  // todo" lleva al catálogo con todos los de esa colección.
   const FeaturedGrid = ({ list, collection }) => (
     <>
       <div className="kulto-product-rail">
         {list.slice(0, 8).map((p, i) => <ProductCard key={p.id} product={p} priority={i < 4} onOpen={onOpen} isFavorite={favorites?.includes(p.id)} onToggleFavorite={onToggleFavorite} onAddToCart={onAddToCart} />)}
       </div>
-      {list.length > 8 && (
-        <div className="flex justify-center mt-6">
-          <button
-            onClick={() => onGoCatalog({ collection })}
-            className="kulto-btn rounded-full px-6 py-3 font-semibold flex items-center gap-2"
-            style={{ background: "var(--ink-2)", color: "var(--bone)", border: "1px solid var(--line)" }}
-          >
-            Ver todo ({list.length}) <ArrowRight size={16} />
-          </button>
-        </div>
-      )}
+      <div className="flex justify-center mt-8">
+        <button
+          onClick={() => onGoCatalog({ collection })}
+          className="kulto-btn kulto-home-cta"
+        >
+          Ver todo el catálogo <ArrowRight size={16} />
+        </button>
+      </div>
     </>
   );
 
-  const renderSection = (key) => {
-    if (key.startsWith("banner:")) {
-      const bannerId = key.slice(7);
-      const banner = (settings.banners || []).find((b) => b.id === bannerId);
-      if (!banner) return null;
-      return <PromoBanner key={key} banner={banner} onGoCatalog={onGoCatalog} onGoWizard={onGoWizard} />;
-    }
-    switch (key) {
-      case "bestsellers":
-        return (
-          <section key="bestsellers">
-            <SectionTitle eyebrow="Los favoritos" title="Lo más vendido" />
-            {bestsellers.length ? (
-              <FeaturedGrid list={bestsellers} collection="bestsellers" />
-            ) : (
-              <EmptyState text="Aún no hay productos marcados como más vendidos. Márcalos desde el panel de administrador." />
-            )}
-          </section>
-        );
-      case "ofertas":
-        return (
-          <section key="ofertas">
-            <SectionTitle eyebrow="Por tiempo limitado" title="En oferta" />
-            {ofertas.length ? (
-              <FeaturedGrid list={ofertas} collection="ofertas" />
-            ) : (
-              <EmptyState text="Todavía no hay ofertas activas." />
-            )}
-          </section>
-        );
-      case "tendencia":
-        return (
-          <section key="tendencia">
-            <SectionTitle eyebrow="Lo que se lleva" title="Tendencia" />
-            {tendencia.length ? (
-              <FeaturedGrid list={tendencia} collection="tendencia" />
-            ) : (
-              <EmptyState text="Todavía no hay productos en tendencia." />
-            )}
-          </section>
-        );
-      case "cta": {
-        const steps = settings.howItWorksSteps || [];
-        const ctaShape = settings.howItWorksImageShape || "auto";
-        const ctaSize = HOWITWORKS_SIZES[settings.howItWorksCardSize] || HOWITWORKS_SIZES.md;
-        const ctaShapeBox = howItWorksShapeBox(ctaShape, ctaSize);
-        return (
-          <section
-            key="cta"
-            className="rounded-3xl p-8 md:p-12 flex flex-col gap-8"
-            style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}
-          >
-            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-              <div>
-                <h3 className="kulto-display text-2xl md:text-3xl" style={{ color: "var(--bone)" }}>Crea una prenda única</h3>
-                <p className="mt-2 max-w-md" style={{ color: "var(--slate)" }}>Elige la prenda, el color y sublima tu propio diseño en tres pasos.</p>
-              </div>
-              <button onClick={onGoWizard} className="kulto-btn rounded-full px-6 py-3 font-semibold flex items-center gap-2 shrink-0" style={{ background: "var(--sun)", color: "var(--ink)" }}>
-                Empezar <ArrowRight size={16} />
-              </button>
-            </div>
-            {steps.length > 0 && (
-              // Antes cada tarjeta ocupaba una columna pareja del grid, así que
-              // una foto angosta quedaba nadando en medio de mucho espacio
-              // vacío. Ahora es una fila que se arma sola: cada tarjeta mide
-              // lo que mide su propia foto (alto fijo, ancho según la imagen),
-              // así las 4 quedan del mismo alto y alineadas en la fila, sin el
-              // espacio negro de sobra a los costados.
-              <div className="flex flex-wrap items-start justify-center gap-4">
-                {steps.map((s, i) => (
-                  // Sin forma elegida: tarjeta rectangular de fondo oscuro, como
-                  // siempre. Con forma elegida (círculo, cuadrado redondeado,
-                  // triángulo): SIN tarjeta ni fondo alrededor — antes, aunque la
-                  // caja de la foto ya era circular, la tarjeta que la envolvía
-                  // seguía siendo rectangular y su fondo se asomaba en las 4
-                  // puntas alrededor del círculo, dando la sensación de que
-                  // seguía "cuadrado". Ahora, con forma, solo queda la foto
-                  // recortada con esa forma y el texto debajo, sin caja detrás.
-                  <div key={s.id} className={ctaShapeBox ? "flex flex-col items-center" : "rounded-2xl overflow-hidden flex flex-col"} style={ctaShapeBox ? {} : { background: "var(--ink-3)", border: "1px solid var(--line)" }}>
-                    <div className="relative flex items-center justify-center shrink-0" style={ctaShapeBox ? { ...ctaShapeBox } : { height: ctaSize, width: ctaSize, background: "var(--ink)", alignSelf: "flex-start" }}>
-                      {s.image ? (
-                        ctaShapeBox ? (
-                          <FocalCropImage
-                            src={s.image}
-                            box={ctaShapeBox}
-                            focalX={s.focalX ?? 50}
-                            focalY={s.focalY ?? 50}
-                            zoom={s.focalZoom ?? 1}
-                            alt={s.caption || `Paso ${i + 1}`}
-                          />
-                        ) : (
-                          <img loading="lazy" src={s.image} className="h-full w-auto object-contain" style={{ maxWidth: "70vw" }} alt={s.caption || `Paso ${i + 1}`} />
-                        )
-                      ) : (
-                        <Shirt size={28} color="rgba(243,239,230,0.4)" />
-                      )}
-                      <span className="absolute top-2 left-2 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold" style={{ background: "var(--sun)", color: "var(--ink)" }}>
-                        {i + 1}
-                      </span>
-                    </div>
-                    {s.caption && (
-                      <p
-                        className="text-xs p-3 text-center"
-                        style={{
-                          color: "var(--slate)",
-                          display: "-webkit-box",
-                          WebkitLineClamp: 2,
-                          WebkitBoxOrient: "vertical",
-                          overflow: "hidden",
-                        }}
-                      >
-                        {s.caption}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        );
-      }
-      case "customwork":
-        return <CustomWorkCarousel key="customwork" items={customWorkGallery || []} speed={settings.customWorkSpeed} />;
-      case "reviews":
-        return <ReviewsCarousel key="reviews" reviews={reviews} />;
-      default:
-        return null;
-    }
-  };
-
-  // Los banners "de punta a punta" ocupan toda la pantalla (como en adidas.es);
-  // los banners "tarjeta" se agrupan entre sí en una fila tipo grilla, del
-  // ancho normal de la web, del tamaño de las cajas de producto; el resto de
-  // las secciones respeta el ancho normal de la web.
-  const visibleSections = sectionOrder.filter((s) => s.visible !== false);
+  // Colecciones: solo los banners que el admin marcó como sección, en el
+  // orden guardado. Las tarjetas se agrupan en rejilla; el banner ancho
+  // conserva su presentación y su gesto de información.
+  const sectionOrder = getEffectiveHomeSections(settings);
   const bannerLayoutOf = (key) => {
     const banner = (settings.banners || []).find((b) => b.id === key.slice(7));
     if (banner?.layout === "tile") return "tile";
     if (banner?.layout === "row") return "row";
     return "full";
   };
-  const renderGroups = [];
-  for (let i = 0; i < visibleSections.length; i++) {
-    const s = visibleSections[i];
-    if (s.key.startsWith("banner:") && bannerLayoutOf(s.key) === "tile") {
-      const group = [s];
-      while (i + 1 < visibleSections.length && visibleSections[i + 1].key.startsWith("banner:") && bannerLayoutOf(visibleSections[i + 1].key) === "tile") {
-        group.push(visibleSections[++i]);
+  const bannerKeys = sectionOrder
+    .filter((s) => s.visible !== false && s.key.startsWith("banner:"))
+    .map((s) => s.key);
+  const renderBanner = (key) => {
+    const banner = (settings.banners || []).find((b) => b.id === key.slice(7));
+    if (!banner) return null;
+    return <PromoBanner key={key} banner={banner} onGoCatalog={onGoCatalog} onGoWizard={onGoWizard} />;
+  };
+  const bannerGroups = [];
+  for (let i = 0; i < bannerKeys.length; i++) {
+    if (bannerLayoutOf(bannerKeys[i]) === "tile") {
+      const group = [bannerKeys[i]];
+      while (i + 1 < bannerKeys.length && bannerLayoutOf(bannerKeys[i + 1]) === "tile") {
+        group.push(bannerKeys[++i]);
       }
-      renderGroups.push({ type: "tiles", keys: group.map((g) => g.key) });
+      bannerGroups.push({ type: "tiles", keys: group });
     } else {
-      renderGroups.push({ type: "single", key: s.key });
+      bannerGroups.push({ type: "single", key: bannerKeys[i] });
     }
   }
+
+  // Personalizar como estrella: ejemplos reales ya cargados (trabajos
+  // personalizados) y, si no hay, fotos reales de prendas personalizables.
+  const customExamples = (customWorkGallery || []).filter((it) => it?.image).slice(0, 3);
+  const customFallbackImages = customExamples.length
+    ? []
+    : dedupeByDesign(products.filter((p) => p.tags?.customDesign || p.tags?.template))
+        .map((p) => productCardImageCandidates(p)[0])
+        .filter(Boolean)
+        .slice(0, 3)
+        .map((image, i) => ({ id: `custom-fallback-${i}`, image, caption: "" }));
+  const personalExamples = customExamples.length ? customExamples : customFallbackImages;
+
+  const approvedReviews = (reviews || []).filter((r) => r.status === "aprobada");
+  const showReviews = approvedReviews.length >= 3;
+  const socialImages = (customWorkGallery || []).filter((it) => it?.image).slice(0, 4);
 
   return (
     <div className="kulto-editorial-home">
       <EditorialHomeIntro products={products} settings={settings} onGoCatalog={onGoCatalog} onGoWizard={onGoWizard} />
-      <section className="kulto-editorial-section kulto-editorial-new" aria-label="Novedades">
-        <div className="kulto-editorial-section-head">
-          <h2>Novedades</h2>
-          <button type="button" className="kulto-editorial-textlink" onClick={() => onGoCatalog({})}>Ver novedades →</button>
-        </div>
-        <FeaturedGrid list={dedupeByDesign([...products].reverse()).slice(0, 8)} collection="novedades" />
-      </section>
-      <section className="kulto-editorial-section" aria-label="Personaliza tu prenda">
-        <div className="kulto-editorial-custom" style={settings?.editorialCustomBackground ? {backgroundImage:`linear-gradient(90deg,rgba(12,12,14,.83),rgba(12,12,14,.60)),url("${settings.editorialCustomBackground}")`,backgroundSize:"cover",backgroundPosition:"center"} : undefined}>
-          <div><small>HECHO A TU MANERA</small><h2>Tu idea. Tu prenda.</h2>
-            <p>Elige la prenda y sube tu diseño. Nosotros nos encargamos de darle forma.</p>
+
+      {starRail.length > 0 && (
+        <section className="kulto-editorial-section" aria-label="Lo más vendido">
+          <div className="kulto-editorial-section-head">
+            <h2>Lo más <em>vendido</em></h2>
+            <button type="button" className="kulto-editorial-textlink" onClick={() => onGoCatalog({ collection: starCollection })}>Ver todo →</button>
           </div>
-          <button type="button" className="kulto-editorial-action" onClick={onGoWizard}>Crear mi diseño <ArrowRight size={16}/></button>
-        </div>
-      </section>
-      {settings.storefrontPromotion?.enabled && settings.storefrontPromotion?.title?.trim() && (
-        <section className="kulto-editorial-section kulto-seasonal-promo" aria-label="Promoción activa">
-          <div className="kulto-seasonal-promo-head">
-            {settings.storefrontPromotion.image && <img src={settings.storefrontPromotion.image} className="kulto-seasonal-promo-bg" alt="" />}
-            <div><small>OFERTA ESPECIAL</small><h2>{settings.storefrontPromotion.title}</h2>
-              {settings.storefrontPromotion.description && <p>{settings.storefrontPromotion.description}</p>}
-              <p className="kulto-seasonal-promo-note">Las condiciones y el precio final se confirman al finalizar el pedido.</p>
-            </div>
-            <button type="button" className="kulto-editorial-action" onClick={() => onGoCatalog({collection:"ofertas"})}>Ver ofertas <ArrowRight size={15}/></button>
-          </div>
-          {(() => {
-            const promo = settings.storefrontPromotion;
-            const selection = products.filter(p => (promo.productIds || []).includes(p.id) && (!promo.excludeOversize || !/oversize/i.test([p.name,p.category,p.subcategory,p.garmentType,p.model].filter(Boolean).join(" "))));
-            return selection.length ? <div className="kulto-product-rail mt-5">{selection.slice(0,8).map((p, i) =>
-              <ProductCard key={p.id} product={p} priority={i < 4} onOpen={onOpen} isFavorite={favorites?.includes(p.id)} onToggleFavorite={onToggleFavorite} onAddToCart={onAddToCart}/>
-            )}</div> : null;
-          })()}
+          <FeaturedGrid list={starRail} collection={starCollection} />
         </section>
       )}
-      <div className="kulto-editorial-extra flex flex-col gap-14 py-12">
-        {renderGroups.map((g) => {
-          if (g.type === "tiles") {
-            const contents = g.keys.map((key) => renderSection(key)).filter(Boolean);
-            if (!contents.length) return null;
+
+      <section className="kulto-editorial-section" aria-label="Personaliza tu prenda">
+        <div
+          className="kulto-editorial-custom kulto-personal-star"
+          style={settings?.editorialCustomBackground ? { backgroundImage: `linear-gradient(90deg,rgba(12,12,14,.88),rgba(12,12,14,.62)),url("${settings.editorialCustomBackground}")`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}
+        >
+          <div className="kulto-personal-copy">
+            <small>HECHO A TU MANERA</small>
+            <h2>Tu idea. Tu prenda.</h2>
+            <p>Elige la prenda y sube tu diseño. Nosotros nos encargamos de darle forma.</p>
+            <ol className="kulto-personal-steps">
+              <li><strong>1</strong><span>Elige prenda, color y talla</span></li>
+              <li><strong>2</strong><span>Sube tu diseño y míralo en la vista previa</span></li>
+              <li><strong>3</strong><span>Lo producimos y te lo enviamos</span></li>
+            </ol>
+            <button type="button" className="kulto-editorial-action" onClick={onGoWizard}>Crear mi diseño <ArrowRight size={16} /></button>
+          </div>
+          {personalExamples.length > 0 && (
+            <div className="kulto-personal-examples" aria-label="Ejemplos de prendas personalizadas">
+              {personalExamples.map((it) => (
+                <figure key={it.id}>
+                  <img loading="lazy" src={it.image} alt={it.caption || "Prenda personalizada KULTO"} />
+                  {it.caption && <figcaption>{it.caption}</figcaption>}
+                </figure>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {bannerGroups.length > 0 && (
+        <div className="kulto-editorial-extra kulto-home-collections">
+          {bannerGroups.map((g) => {
+            if (g.type === "tiles") {
+              const contents = g.keys.map((key) => renderBanner(key)).filter(Boolean);
+              if (!contents.length) return null;
+              return (
+                <section key={g.keys.join("|")} className="kulto-editorial-section" aria-label="Colecciones KULTO">
+                  <div className="kulto-editorial-section-head">
+                    <h2>Colecciones</h2>
+                    <button type="button" className="kulto-editorial-textlink" onClick={() => onGoCatalog({})}>Ver el catálogo →</button>
+                  </div>
+                  <div className={`grid gap-4 ${contents.length >= 3 ? "grid-cols-2 md:grid-cols-3" : "grid-cols-1 md:grid-cols-2"}`}>
+                    {contents}
+                  </div>
+                </section>
+              );
+            }
+            const content = renderBanner(g.key);
+            if (!content) return null;
+            if (bannerLayoutOf(g.key) === "full") return content;
             return (
-              <div key={g.keys.join("|")} className="max-w-6xl mx-auto px-4 md:px-6 w-full">
-                <div className={`grid gap-4 ${contents.length >= 3 ? "grid-cols-2 md:grid-cols-3" : "grid-cols-1 md:grid-cols-2"}`}>
-                  {contents}
-                </div>
+              <div key={g.key} className="max-w-6xl mx-auto px-4 md:px-6 w-full">
+                {content}
               </div>
             );
-          }
-          const content = renderSection(g.key);
-          if (!content) return null;
-          // Los banners "de punta a punta" van sin el contenedor, para que
-          // lleguen a los bordes reales de la pantalla. Los "ancho del
-          // catálogo" sí llevan el mismo contenedor que el resto de las
-          // secciones, para quedar exactamente del ancho de la grilla de
-          // productos (ni más angostos ni más anchos que ella).
-          if (g.key.startsWith("banner:") && bannerLayoutOf(g.key) === "full") return content;
-          return (
-            <div key={g.key} className="max-w-6xl mx-auto px-4 md:px-6 w-full">
-              {content}
+          })}
+        </div>
+      )}
+
+      {showReviews ? (
+        <div className="kulto-editorial-extra">
+          <div className="max-w-6xl mx-auto px-4 md:px-6 w-full py-12">
+            <ReviewsCarousel reviews={reviews} />
+          </div>
+        </div>
+      ) : (
+        <section className="kulto-editorial-section kulto-social-proof" aria-label="KULTO en Instagram">
+          <div className="kulto-editorial-section-head">
+            <h2>KULTO en <em>Instagram</em></h2>
+            <a className="kulto-editorial-textlink" href={INSTAGRAM_URL} target="_blank" rel="noreferrer">@kulto25 →</a>
+          </div>
+          {socialImages.length > 0 ? (
+            <div className="kulto-social-grid">
+              {socialImages.map((it) => (
+                <a key={it.id} href={INSTAGRAM_URL} target="_blank" rel="noreferrer" aria-label="Ver KULTO en Instagram">
+                  <img loading="lazy" src={it.image} alt={it.caption || "Trabajo personalizado KULTO"} />
+                </a>
+              ))}
             </div>
-          );
-        })}
-      </div>
+          ) : (
+            <p className="kulto-social-empty">
+              Diseños nuevos, trabajos reales y novedades cada semana en{" "}
+              <a href={INSTAGRAM_URL} target="_blank" rel="noreferrer">@kulto25</a>.
+            </p>
+          )}
+        </section>
+      )}
+
       <section className="kulto-editorial-section kulto-editorial-trust" aria-label="Por qué comprar en KULTO">
         <div className="kulto-editorial-section-head"><h2>El detalle <em>importa</em></h2></div>
         <div className="kulto-editorial-perks">
           {[
-            [Package,"Envíos en España","Consulta las condiciones de tu pedido"],
-            [RotateCcw,"Atención personalizada","Te ayudamos con tu compra"],
-            [Lock,"Compra segura","Tus datos protegidos"],
-            [Shirt,"Estampados originales","Tu estilo, tu elección"]
-          ].map(([Icon,title,sub])=><div className="kulto-editorial-perk" key={title}><Icon size={25} strokeWidth={1.5}/><div>{title}<small>{sub}</small></div></div>)}
+            [Package, "Envíos en España", "Consulta las condiciones de tu pedido"],
+            [RotateCcw, "Atención personalizada", "Te ayudamos con tu compra"],
+            [Lock, "Compra segura", "Tus datos protegidos"],
+            [Shirt, "Estampados originales", "Tu estilo, tu elección"],
+          ].map(([Icon, title, sub]) => (
+            <div className="kulto-editorial-perk" key={title}>
+              <Icon size={25} strokeWidth={1.5} />
+              <div>{title}<small>{sub}</small></div>
+            </div>
+          ))}
         </div>
+        <TrustSteps settings={settings} />
       </section>
     </div>
   );
@@ -8097,6 +8044,7 @@ function CartDrawer({ themeMode, cart, products, onClose, onUpdateQty, onRemove,
                 </div>
               ) : (
               <>
+              <TrustSteps settings={settings} />
               <button
                 disabled={sending || !canCheckout}
                 onClick={() => {
@@ -14309,10 +14257,9 @@ function AdminBrandSettings({ settings, onSave }) {
     <div className="rounded-2xl p-5 flex flex-col gap-4 max-w-md" style={{ background: "var(--ink-2)", border: "1px solid var(--line)" }}>
       <h4 className="font-semibold" style={{ color: "var(--bone)" }}>Marca</h4>
       <p className="text-xs" style={{ color: "var(--slate)" }}>
-        Sube tu logo en PNG con fondo transparente para que se vea bien sobre el fondo oscuro. Se usa en la cabecera de la web, como ícono de la pestaña del navegador (favicon) y como ícono de la app cuando alguien la instala en su móvil — para que se vea bien en los tres lugares, que sea cuadrado. Al cambiarlo aquí y guardar, ya queda listo: no hace falta tocar nada más ni volver a publicar el sitio.
+        Sube tu logo en PNG con fondo transparente para que se vea bien sobre el fondo oscuro. Se usa en la cabecera de la web y como icono de la pestaña del navegador (favicon) — para que se vea bien en ambos lugares, que sea cuadrado. Al cambiarlo aquí y guardar, ya queda listo: no hace falta tocar nada más ni volver a publicar el sitio.
       </p>
       <p className="text-xs" style={{ color: "var(--sun)" }}>
-        Ojo: en los celulares donde la app ya estaba instalada, el ícono nuevo puede tardar en aparecer (Android) o directamente no actualizarse (iPhone — ahí Apple no lo permite). Siempre se ve bien en las instalaciones nuevas.
       </p>
       <div className="flex items-center gap-4">
         <div
@@ -19248,7 +19195,7 @@ function NavLink({ label, active, onClick }) {
   );
 }
 
-function Header({ page, setPage, cartCount, onOpenCart, logoImage, logoText, customer, themeMode, onToggleThemeMode, fontStep, onDecreaseFont, onIncreaseFont, socialLinks = {}, showAdminMenu = false, onGoAdminTab, onPreviewAsCustomer, productsMenuItems = [], megaMenuTileSettings = {}, megaMenuCardWidth = 186, megaMenuCardRatio = "4/3", onGoCatalog, products = [], onBack }) {
+function Header({ page, setPage, cartCount, onOpenCart, logoImage, logoText, customer, fontStep, onDecreaseFont, onIncreaseFont, socialLinks = {}, showAdminMenu = false, onGoAdminTab, onPreviewAsCustomer, productsMenuItems = [], megaMenuTileSettings = {}, megaMenuCardWidth = 186, megaMenuCardRatio = "4/3", onGoCatalog, products = [], onBack }) {
   const [open, setOpen] = useState(false);
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
   const [searchOpen,setSearchOpen]=useState(false);
@@ -19441,15 +19388,6 @@ function Header({ page, setPage, cartCount, onOpenCart, logoImage, logoText, cus
         </nav>
         <div className="flex items-center gap-1">
           <button type="button" onClick={()=>setSearchOpen(v=>!v)} className="kulto-btn p-2 rounded-full" style={{color:"var(--bone)"}} aria-label="Buscar productos" aria-expanded={searchOpen} title="Buscar prendas y diseños"><Search size={20}/></button>
-          <button
-            onClick={onToggleThemeMode}
-            className="kulto-btn w-8 h-8 rounded-full flex items-center justify-center shrink-0"
-            style={{ border: "1px solid var(--line)", color: "var(--bone)" }}
-            aria-label={themeMode === "light" ? "Activar modo oscuro" : "Activar modo claro"}
-            title={themeMode === "light" ? "Modo oscuro" : "Modo claro"}
-          >
-            {themeMode === "light" ? <Moon size={15} /> : <Sun size={15} />}
-          </button>
           <div className="hidden sm:flex items-center gap-1 rounded-full px-1.5 py-1 shrink-0" style={{ border: "1px solid var(--line)" }}>
             <button
               onClick={onDecreaseFont}
@@ -19647,89 +19585,6 @@ function MarqueeStrip() {
         ))}
       </div>
     </div>
-  );
-}
-
-// Botón para instalar la web como app (PWA). En Android/Chrome el navegador
-// dispara el evento "beforeinstallprompt" y aquí lo guardamos para poder
-// mostrar nuestro propio botón "Instalar" (en vez de esperar a que el
-// cliente encuentre la opción sola en el menú del navegador). En iPhone/iPad
-// (Safari) ese evento no existe — ahí la instalación es manual, así que
-// mostramos instrucciones paso a paso en vez de un botón que no haría nada.
-function InstallAppBanner() {
-  const [deferredPrompt, setDeferredPrompt] = useState(null);
-  const [isIos, setIsIos] = useState(false);
-  const [showIosHelp, setShowIosHelp] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
-  const [installed, setInstalled] = useState(false);
-
-  useEffect(() => {
-    const isStandalone =
-      window.matchMedia?.("(display-mode: standalone)")?.matches || window.navigator.standalone === true;
-    setInstalled(isStandalone);
-    const ua = window.navigator.userAgent || "";
-    setIsIos(/iphone|ipad|ipod/i.test(ua) && !window.MSStream);
-    const handlePrompt = (e) => { e.preventDefault(); setDeferredPrompt(e); };
-    const handleInstalled = () => setInstalled(true);
-    window.addEventListener("beforeinstallprompt", handlePrompt);
-    window.addEventListener("appinstalled", handleInstalled);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", handlePrompt);
-      window.removeEventListener("appinstalled", handleInstalled);
-    };
-  }, []);
-
-  if (installed || dismissed) return null;
-  // Si el navegador no mandó el evento (no es Android/Chrome con soporte) y
-  // tampoco es iOS, no hay nada útil que ofrecer — no molestamos a nadie.
-  if (!deferredPrompt && !isIos) return null;
-
-  const handleInstallClick = async () => {
-    if (deferredPrompt) {
-      deferredPrompt.prompt();
-      await deferredPrompt.userChoice.catch(() => {});
-      setDeferredPrompt(null);
-      setDismissed(true);
-    } else if (isIos) {
-      setShowIosHelp(true);
-    }
-  };
-
-  return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2 text-sm" style={{ background: "var(--sun)", color: "var(--ink)" }}>
-        <span className="flex items-center gap-2 font-semibold">
-          <Download size={16} /> Instala Kulto como app en tu móvil
-        </span>
-        <div className="flex items-center gap-2 shrink-0">
-          <button onClick={handleInstallClick} className="kulto-btn text-xs font-bold px-3 py-1.5 rounded-full" style={{ background: "var(--ink)", color: "var(--bone)" }}>
-            {deferredPrompt ? "Instalar" : "Cómo instalar"}
-          </button>
-          <button onClick={() => setDismissed(true)} className="kulto-btn p-1" style={{ color: "var(--ink)" }} aria-label="Cerrar aviso">
-            <X size={16} />
-          </button>
-        </div>
-      </div>
-      {showIosHelp && createPortal(
-        <div className="kulto-root fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.65)" }} onClick={() => setShowIosHelp(false)}>
-          <div onClick={(e) => e.stopPropagation()} data-mode={document.querySelector('.kulto-root[data-mode="light"]') ? "light" : "dark"} className="kulto-product-modal-panel rounded-2xl p-6 max-w-sm w-full" style={{ background: "var(--ink)", border: "1px solid var(--line)" }}>
-            <h4 className="font-semibold mb-3" style={{ color: "var(--bone)" }}>Instalar en iPhone/iPad — 2 toques</h4>
-            <p className="text-xs mb-3" style={{ color: "var(--slate)" }}>
-              En iPhone, Apple no deja que las webs se instalen solas con un botón — hay que hacerlo así (una sola vez):
-            </p>
-            <ol className="text-sm list-decimal pl-5 flex flex-col gap-2" style={{ color: "var(--slate)" }}>
-              <li>Toca el botón <strong>Compartir</strong> (el cuadrado con la flecha hacia arriba, abajo en Safari).</li>
-              <li>Elige <strong>"Añadir a pantalla de inicio"</strong>.</li>
-              <li>Toca <strong>"Añadir"</strong> arriba a la derecha.</li>
-            </ol>
-            <button onClick={() => { setShowIosHelp(false); setDismissed(true); }} className="kulto-btn w-full rounded-full py-2.5 mt-5 font-semibold" style={{ background: "var(--ink-2)", color: "var(--bone)", border: "1px solid var(--line)" }}>
-              Entendido
-            </button>
-          </div>
-        </div>,
-        document.body
-      )}
-    </>
   );
 }
 
@@ -19968,6 +19823,12 @@ function Footer({ settings }) {
   // El ícono de WhatsApp solo se muestra si el admin cargó un número en
   // Ajustes → Marca — las redes son igual de opcionales, según lo que cargue.
   items.push(
+    <span className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+      <button type="button" onClick={() => window.dispatchEvent(new Event("kulto:open-rewards"))} className="kulto-btn text-xs font-semibold underline" style={{ color: "var(--slate)" }}>Recompensas</button>
+      <button type="button" onClick={() => window.dispatchEvent(new Event("kulto:open-privacy"))} className="kulto-btn text-xs font-semibold underline" style={{ color: "var(--slate)" }}>Cookies</button>
+    </span>
+  );
+  items.push(
     <div className="flex items-center gap-4">
       {settings.socialInstagram && (
         <a href={settings.socialInstagram} target="_blank" rel="noreferrer" className="kulto-btn" style={{ color: "var(--slate)" }} title="Instagram"><Instagram size={18} /></a>
@@ -20019,6 +19880,11 @@ function Footer({ settings }) {
 
 function RewardsWidget({ settings, customer, onLogin, onRedeem, liftForMobileBar, whatsappVisible }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const openRewards = () => setOpen(true);
+    window.addEventListener("kulto:open-rewards", openRewards);
+    return () => window.removeEventListener("kulto:open-rewards", openRewards);
+  }, []);
   const [view, setView] = useState("home");
   const [busyId, setBusyId] = useState(null);
   const [msg, setMsg] = useState(null);
@@ -20061,7 +19927,7 @@ function RewardsWidget({ settings, customer, onLogin, onRedeem, liftForMobileBar
         onBlur={() => setHover(false)}
         aria-label={label}
         title={label}
-        className={`kulto-btn fixed right-5 z-30 rounded-full flex items-center font-semibold text-sm ${bottomClass}`}
+        className={`kulto-btn fixed right-5 z-30 rounded-full hidden md:flex items-center font-semibold text-sm ${bottomClass}`}
         style={{ background: accent, color: "#fff", boxShadow: "0 8px 20px rgba(0,0,0,0.4)", height: 48, paddingLeft: 14, paddingRight: hover ? 18 : 14, transition: "padding 0.25s ease" }}
       >
         <Gift size={20} className="shrink-0" />
@@ -20289,24 +20155,18 @@ export default function App() {
     GARMENT_TYPES = gt;
   }
 
-  // Accesibilidad: modo claro/oscuro y tamaño de letra — elección de cada
-  // visitante, guardada en su propio navegador (no es configuración de la
-  // tienda). "fontStep" va de 0 (normal) a 3 (el más grande).
+  // Accesibilidad: tamaño de letra, elección de cada visitante guardada en
+  // su navegador. La tienda se ve siempre en su aspecto blanco/negro
+  // aprobado, sin selector claro/oscuro.
+  const themeMode = "dark";
   const FONT_SCALES = [1, 1.15, 1.3, 1.45];
-  const [themeMode, setThemeMode] = useState(() => {
-    try { return localStorage.getItem("kulto:themeMode") || "dark"; } catch { return "dark"; }
-  });
   const [fontStep, setFontStep] = useState(() => {
-    try { return Number(localStorage.getItem("kulto:fontStep")) || 0; } catch { return 0; }
+    try { return Math.min(FONT_SCALES.length - 1, Math.max(0, Number(localStorage.getItem("kulto:fontStep")) || 0)); } catch { return 0; }
   });
-  useEffect(() => {
-    try { localStorage.setItem("kulto:themeMode", themeMode); } catch { /* localStorage puede estar bloqueado */ }
-  }, [themeMode]);
   useEffect(() => {
     try { localStorage.setItem("kulto:fontStep", String(fontStep)); } catch { /* localStorage puede estar bloqueado */ }
     try { document.documentElement.style.fontSize = `${FONT_SCALES[fontStep] * 100}%`; } catch { /* nunca romper la página por esto */ }
   }, [fontStep]);
-  const toggleThemeMode = () => setThemeMode((m) => (m === "light" ? "dark" : "light"));
   const decreaseFont = () => setFontStep((s) => Math.max(0, s - 1));
   const increaseFont = () => setFontStep((s) => Math.min(FONT_SCALES.length - 1, s + 1));
 
@@ -21757,7 +21617,7 @@ export default function App() {
   return (
     <div className="kulto-root min-h-screen flex flex-col" data-mode={themeMode}>
       <GlobalStyle colors={settings.theme} />
-      <Header page={page} setPage={setPage} onBack={goBack} cartCount={cartCount} onOpenCart={() => setCartOpen(true)} logoImage={settings.logoImage} logoText={settings.logoText} customer={customer} themeMode={themeMode} onToggleThemeMode={toggleThemeMode} fontStep={fontStep} onDecreaseFont={decreaseFont} onIncreaseFont={increaseFont} socialLinks={{ instagram: settings.socialInstagram, facebook: settings.socialFacebook, tiktok: settings.socialTiktok }} showAdminMenu={hasAdminAccess} onGoAdminTab={jumpToAdminTab} onPreviewAsCustomer={() => { setPreviewAsCustomer(true); setPage("home"); }} productsMenuItems={settings.productsMenuItems || []} megaMenuTileSettings={settings.megaMenuTileMedia || {}} megaMenuCardWidth={settings.megaMenuCardWidth || 186} megaMenuCardRatio={settings.megaMenuCardRatio || "4/3"} onGoCatalog={goToCatalog} products={sellableProducts} />
+      <Header page={page} setPage={setPage} onBack={goBack} cartCount={cartCount} onOpenCart={() => setCartOpen(true)} logoImage={settings.logoImage} logoText={settings.logoText} customer={customer} fontStep={fontStep} onDecreaseFont={decreaseFont} onIncreaseFont={increaseFont} socialLinks={{ instagram: settings.socialInstagram, facebook: settings.socialFacebook, tiktok: settings.socialTiktok }} showAdminMenu={hasAdminAccess} onGoAdminTab={jumpToAdminTab} onPreviewAsCustomer={() => { setPreviewAsCustomer(true); setPage("home"); }} productsMenuItems={settings.productsMenuItems || []} megaMenuTileSettings={settings.megaMenuTileMedia || {}} megaMenuCardWidth={settings.megaMenuCardWidth || 186} megaMenuCardRatio={settings.megaMenuCardRatio || "4/3"} onGoCatalog={goToCatalog} products={sellableProducts} />
       {hasAdminAccess && previewAsCustomer && (
         <div className="sticky top-16 z-30 flex items-center justify-center gap-3 px-4 py-2 text-sm font-semibold" style={{ background: "var(--sun)", color: "var(--ink)" }}>
           <span>Estás viendo la web como la vería un cliente.</span>
@@ -21770,7 +21630,6 @@ export default function App() {
           </button>
         </div>
       )}
-      <InstallAppBanner />
       <MarqueeStrip />
       {showAbandonedBanner && (
         <AbandonedCartBanner

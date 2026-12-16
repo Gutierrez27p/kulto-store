@@ -1,18 +1,14 @@
 /* KULTO storefront estructural — gran tienda deportiva online.
    Blanco, negro y acento rojo KULTO. Sin copiar marca ni logo de nadie.
-   Las variables locales fuerzan la tienda pública a claro aunque el tema
-   general siga oscuro; el modo claro (inversión) se contrarresta abajo. */
+   Las variables locales fuerzan la tienda pública a su aspecto
+   blanco/negro aprobado, siempre igual. */
 .kulto-shop{
   --ink:#ffffff; --ink-2:#ffffff; --ink-3:#f5f5f5;
   --bone:#000000; --slate:#767677; --line:#e5e5e5;
   --sun:#000000; --signal:#e8452c;
   background:#ffffff; color:#000000;
-  font-family:Arial,Helvetica,sans-serif;
+  font-family:Archivo,sans-serif;
 }
-.kulto-root[data-mode="light"] .kulto-shop,
-.kulto-product-modal-panel[data-mode="light"] .kulto-shop{filter:invert(1) hue-rotate(180deg)}
-.kulto-root[data-mode="light"] .kulto-shop img,
-.kulto-product-modal-panel[data-mode="light"] .kulto-shop img{filter:invert(1) hue-rotate(180deg) !important}
 
 /* ---------- Tarjeta de producto ---------- */
 .kulto-product-card{border:0 !important;border-radius:0 !important;box-shadow:none !important;background:#fff !important;overflow:visible}
@@ -170,9 +166,7 @@
    La pasada sportswear aclaró el fondo del bloque «Tu idea. Tu prenda.»
    pero dejó el texto blanco de la versión oscura: ilegible. Aquí se fija
    el bloque como banner oscuro con texto blanco (coherente con la tienda
-   blanca/negra y el acento rojo), con colores explícitos que ningún modo
-   claro/oscuro/inversión puede dejar sin contraste: en modo claro la
-   inversión global lo vuelve claro con texto oscuro, también legible. */
+   blanca/negra y el acento rojo), con colores explícitos siempre legibles. */
 .kulto-editorial-home .kulto-editorial-custom{
   background-color:#141414;
   background-image:linear-gradient(118deg,#141414 0%,#2b2b2b 100%);
@@ -270,9 +264,7 @@
 }
 
 /* Logo visible en cabecera clara: el logo «K.» es blanco y sobre el
-   blanco de la cabecera no se veía. Se vuelve negro solo en la
-   cabecera; en modo claro la inversión global (con !important arriba)
-   lo deja blanco sobre la cabecera invertida, también visible. */
+   blanco de la cabecera no se veía. Se vuelve negro solo en la cabecera. */
 header.kulto-shop .kulto-header-logo{filter:brightness(0)}
 
 /* Banners de colecciones en móvil: en reposo solo imagen y título, como
@@ -313,3 +305,49 @@ header.kulto-shop .kulto-header-logo{filter:brightness(0)}
     white-space:pre-line;
   }
 }
+
+/* ---------- Ronda 2: una sola voz, portada corta y confianza ---------- */
+.kulto-shop,.kulto-editorial-home,.kulto-catalog,.kulto-pdp,.kulto-cart{font-family:Archivo,sans-serif}
+.kulto-home-cta{display:inline-flex;align-items:center;gap:9px;min-height:52px;padding:14px 26px;background:#000;color:#fff;border:0;border-radius:0;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.kulto-home-cta:hover{background:#e8452c}
+
+/* Foto consistente en lo visible: mismo fondo gris claro, proporción y
+   encuadre centrado en categorías y raíl estrella, sin deformar prendas
+   (object-fit conserva la proporción de cada foto). */
+.kulto-editorial-home .kulto-product-media{background:#eceff1 !important}
+.kulto-editorial-home .kulto-product-media img{object-position:center}
+.kulto-editorial-home .kulto-editorial-cat-media{background:#eceff1}
+.kulto-editorial-home .kulto-editorial-cat-media img{object-fit:cover;object-position:center}
+
+/* Personalizar como estrella */
+.kulto-editorial-home .kulto-personal-star{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(24px,4vw,54px);align-items:center}
+.kulto-personal-copy{min-width:0}
+.kulto-personal-steps{list-style:none;margin:24px 0 28px;padding:0;display:flex;flex-direction:column;gap:14px}
+.kulto-personal-steps li{display:flex;align-items:center;gap:14px;color:#f2f2f2;font-size:15px;font-weight:600}
+.kulto-personal-steps strong{flex:0 0 auto;width:34px;height:34px;display:grid;place-items:center;background:#e8452c;color:#fff;font-size:15px;font-weight:900}
+.kulto-personal-examples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;min-width:0}
+.kulto-personal-examples figure{margin:0;min-width:0}
+.kulto-personal-examples img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;object-position:center;background:#2b2b2b}
+.kulto-personal-examples figcaption{margin-top:7px;font-size:11px;line-height:1.35;color:#dedede;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:767px){
+  .kulto-editorial-home .kulto-personal-star{grid-template-columns:minmax(0,1fr)}
+  .kulto-personal-examples{gap:8px}
+}
+
+/* Prueba social honesta: Instagram y trabajos reales */
+.kulto-social-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(min-width:768px){.kulto-social-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}}
+.kulto-social-grid a{display:block;background:#eceff1}
+.kulto-social-grid img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;object-position:center}
+.kulto-social-empty{font-size:15px;line-height:1.6;color:#333;max-width:560px}
+.kulto-social-empty a{color:#000;font-weight:800}
+
+/* Confianza antes del WhatsApp (ficha, carrito y portada) */
+.kulto-trust-steps{border:1px solid #e5e5e5;background:#fff;color:#000;padding:18px;margin-top:18px}
+.kulto-editorial-trust .kulto-trust-steps{margin-top:18px}
+.kulto-trust-title{margin:0 0 14px;font-size:13px;font-weight:900;letter-spacing:.09em;text-transform:uppercase;color:#000}
+.kulto-trust-steps ol{list-style:none;margin:0;padding:0;display:grid;gap:13px}
+@media(min-width:768px){.kulto-editorial-trust .kulto-trust-steps ol{grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}}
+.kulto-trust-steps li{display:flex;gap:11px;align-items:flex-start;font-size:13px;line-height:1.5;color:#333}
+.kulto-trust-steps strong{color:#000}
+.kulto-trust-icon{flex:0 0 auto;width:34px;height:34px;display:grid;place-items:center;background:#000;color:#fff}

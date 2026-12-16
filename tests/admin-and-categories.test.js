@@ -30,7 +30,7 @@ test("admin: light modern shell, grouped nav and real summary", () => {
   assert.match(app, /kulto-admin-nav-badge/);
   assert.match(admin, /\.kulto-admin\{[^}]*--ink:#f6f6f4/);
   assert.match(admin, /\.kulto-admin input/);
-  assert.match(admin, /data-mode="light"\] \.kulto-admin\{filter:invert/);
+  assert.doesNotMatch(admin, /data-mode="light"/);
 });
 
 test("admin copy: no Rioplatense voseo left in the admin screens", () => {

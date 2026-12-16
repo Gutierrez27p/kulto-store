@@ -11,3 +11,7 @@ html, body, #root {
 /* Sin scroll horizontal de página: un bloque ancho no debe encoger
    todo el contenido en el móvil (pasaba en el panel de administrador). */
 html, body { overflow-x: clip; max-width: 100%; }
+
+body{font-family:Archivo,sans-serif}
+/* El acceso a cookies vive en el pie; el botón flotante solo en escritorio. */
+@media (max-width:767px){.kulto-privacy-float{display:none !important}}
