@@ -13,14 +13,11 @@
   --signal:#e8452c;
   background:#f6f6f4;
   color:#141414;
-  font-family:Arial,Helvetica,sans-serif;
+  font-family:Archivo,sans-serif;
   box-shadow:0 0 0 100vmax #f6f6f4;
   clip-path:inset(0 -100vmax);
 }
 /* El modo claro general invierte la página; el admin ya es claro. */
-.kulto-root[data-mode="light"] .kulto-admin{filter:invert(1) hue-rotate(180deg)}
-.kulto-root[data-mode="light"] .kulto-admin img,
-.kulto-root[data-mode="light"] .kulto-admin video{filter:invert(1) hue-rotate(180deg) !important}
 
 /* ---------- Cabecera ---------- */
 .kulto-admin-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:22px}

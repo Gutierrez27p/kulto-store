@@ -25,9 +25,10 @@ test("catalog: sticky toolbar, chips, count and grid density", () => {
 
 test("product page: rectangular size grid, info list and mobile sticky buy bar", () => {
   assert.match(app, /kulto-size-grid/);
-  assert.match(app, /kulto-pdp-info/);
+  assert.match(app, /TrustSteps/);
+  assert.match(app, /Así funciona/);
   assert.match(app, /kulto-pdp-stickybar/);
-  assert.match(app, /Sin cambios ni devoluciones/);
+  assert.match(app, /Si llega defectuosa, lo arreglamos/);
   assert.match(css, /\.kulto-size-btn\.is-selected/);
 });
 
