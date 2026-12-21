@@ -107,3 +107,22 @@ test("portada: og:image, Twitter grande, sameAs y hueco Search Console", () => {
   const vercel = readFileSync(new URL("../vercel.json", import.meta.url), "utf8");
   assert.match(vercel, /coleccion\/:slug/); assert.match(vercel, /ropa-personalizada-barcelona/);
 });
+
+test("indexación: sitemap con lastmod, relacionados y enlaces internos", async () => {
+  await run(async () => {
+    const res = reply();
+    await sitemap({method:"GET"}, res);
+    assert.match(res.headers["Cache-Control"], /stale-while-revalidate=86400/);
+    const product = reply();
+    await page({method:"GET",query:{kind:"product",id:"camiseta-oversize-personalizada-anime-spirit-02-p_anime02"}}, product);
+    assert.match(product.body, /Explorar KULTO/);
+    assert.match(product.body, /\/categoria\/camisetas-oversize/);
+    assert.match(product.body, /\/coleccion\/cromados/);
+  });
+  assert.equal(lib.productLastmod({createdAt:"2026-12-01T10:00:00Z"}), "2026-12-01");
+  assert.match(lib.productDescription({name:"Anime_02",category:"Camisetas Oversize",price:18,colors:[{name:"Blanco"}],sizes:["S","M"]}), /colores: Blanco; tallas: S, M/);
+  const vercel = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
+  assert.equal(vercel.trailingSlash, false);
+  const pages = readFileSync(new URL("../api/seo-pages.js", import.meta.url), "utf8");
+  assert.doesNotMatch(pages, /respondHtml\(res,503[\s\S]*?noindex/);
+});

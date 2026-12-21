@@ -82,16 +82,58 @@ export async function publishedSettings() {
   return publicSettings(parseJson(await readOne("kulto:settings"), null));
 }
 export async function loadProducts(ids) {
-  const products = [];
-  for (let i = 0; i < ids.length; i += 80) {
-    const batch = ids.slice(i, i + 80);
-    const rows = await readKeys(batch.map(id => "kulto:product:" + id));
-    for (const id of batch) {
-      const p = parseJson(rows.get("kulto:product:" + id), null);
-      if (p && p.id === id && !p.tags?.template && !p.hidden) products.push(p);
+  const batches = [];
+  for (let i = 0; i < ids.length; i += 80) batches.push(ids.slice(i, i + 80));
+  const byId = new Map();
+  let next = 0;
+  async function worker() {
+    while (next < batches.length) {
+      const batch = batches[next++];
+      const rows = await readKeys(batch.map(id => "kulto:product:" + id));
+      for (const id of batch) {
+        const p = parseJson(rows.get("kulto:product:" + id), null);
+        if (p && p.id === id && !p.tags?.template && !p.hidden) byId.set(id, p);
+      }
     }
   }
+  await Promise.all(Array.from({length: Math.min(6, batches.length)}, worker));
+  return ids.map(id => byId.get(id)).filter(Boolean);
+}
+let catalogCache = null;
+export async function loadCatalog() {
+  if (catalogCache && Date.now() - catalogCache.at < 5 * 60 * 1000) return catalogCache.products;
+  const products = await loadProducts(await publishedIds());
+  catalogCache = {at: Date.now(), products};
   return products;
+}
+export function productLastmod(product) {
+  const raw = product?.updatedAt || product?.modifiedAt || product?.createdAt;
+  const date = new Date(raw);
+  return Number.isFinite(date.getTime()) && date.getTime() > 0 ? date.toISOString().slice(0, 10) : null;
+}
+export function productFacts(product) {
+  const clean = (values) => [...new Set((Array.isArray(values) ? values : [])
+    .map(v => String(v?.name || v || "").trim()).filter(Boolean))].slice(0, 8);
+  return {
+    colors: clean(product?.colors),
+    sizes: clean(product?.sizes),
+    groups: clean([product?.subcategory, product?.group, product?.designGroup, ...(product?.extraCategories || [])]),
+  };
+}
+export function productDescription(product) {
+  const name = displayProductName(product);
+  const garment = garmentLabel(product);
+  const price = priceOf(product);
+  const facts = productFacts(product);
+  const own = String(product?.description || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 180);
+  const details = [
+    facts.groups.length ? "Diseño " + name + " de " + facts.groups.join(", ") : "Diseño " + name,
+    facts.colors.length ? "colores: " + facts.colors.join(", ") : "",
+    facts.sizes.length ? "tallas: " + facts.sizes.join(", ") : "",
+  ].filter(Boolean).join("; ");
+  return (garment + " " + name + (price !== null ? ", desde " + formatEuro(price) : "") +
+    ". " + details + ". Producida a pedido y personalizada en España; confirma la vista previa antes de estampar. " + own)
+    .replace(/\s+/g, " ").trim().slice(0, 300);
 }
 export const LANDINGS = [
   { path: "/camisetas-personalizadas", h1: "Camisetas personalizadas en España",
@@ -190,5 +232,7 @@ export function layout({title,description,canonical,body,schema,image,robots,ogT
     '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="'+escapeHtml(title)+'">'+
     '<meta name="twitter:description" content="'+escapeHtml(description)+'"><meta name="twitter:image" content="'+escapeHtml(image||OG_IMAGE)+'">'+graph+
     '<style>body{margin:0;background:#15131a;color:#f5f0e9;font:16px/1.6 system-ui,Arial,sans-serif}a{color:inherit}header,main,footer{max-width:1060px;margin:auto;padding:20px}header{font-weight:900;letter-spacing:.1em}main{min-height:60vh}h1{font-size:clamp(28px,5vw,54px);line-height:1.15}img{max-width:100%;height:auto;border-radius:14px}.product{display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1fr);gap:30px;align-items:center}.cta{display:inline-block;background:#f4c430;color:#15131a;padding:14px 22px;text-decoration:none;border-radius:8px;font-weight:800}.muted{color:#bab2a8}.list{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}.tile{padding:18px;border:1px solid #444;border-radius:12px;text-decoration:none;display:block}.tile img{width:100%;aspect-ratio:4/5;object-fit:cover;background:#eee;margin-bottom:10px}.tile strong{display:block}.faq h3{margin-bottom:4px}footer{border-top:1px solid #555}@media(max-width:650px){.product{grid-template-columns:1fr}}</style></head>'+
-    '<body><header><a href="'+ORIGIN+'/">KULTO STORE</a></header><main>'+body+'</main><footer><a href="'+ORIGIN+'/">KULTO STORE · España</a> · <a href="'+ORIGIN+'/envios">Envíos</a> · <a href="'+ORIGIN+'/privacidad">Privacidad</a> · <a href="'+ORIGIN+'/aviso-legal">Aviso legal</a> · <a href="'+ORIGIN+'/condiciones">Condiciones de compra</a></footer></body></html>';
+    '<body><header><a href="'+ORIGIN+'/">KULTO STORE</a></header><main>'+body+'</main><footer><nav aria-label="Explorar KULTO">'+
+    LANDINGS.map(l=>'<a href="'+ORIGIN+l.path+'">'+escapeHtml(l.h1)+'</a>').join(" · ")+
+    '</nav><p><a href="'+ORIGIN+'/">KULTO STORE · España</a> · <a href="'+ORIGIN+'/envios">Envíos</a> · <a href="'+ORIGIN+'/privacidad">Privacidad</a> · <a href="'+ORIGIN+'/aviso-legal">Aviso legal</a> · <a href="'+ORIGIN+'/condiciones">Condiciones de compra</a></p></footer></body></html>';
 }
