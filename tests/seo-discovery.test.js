@@ -11,10 +11,11 @@ const { default: sitemap } = await import("../api/seo-sitemap.js");
 const products = [
   { id:"p_anime02", name:"Anime_02", category:"Camisetas Oversize", price:18, stock:5, photoPool:["https://images.example.com/anime.webp"], tags:{} },
   { id:"p_hoodie1", name:"Cromo_06", category:"Sudaderas", price:25.99, stock:2, photoPool:["https://images.example.com/cromo.webp"], tags:{} },
+  { id:"p_oversize01", name:"Camisetas Premium Oversize_01", category:"Camisetas", subcategory:"Oversize", extraCategories:["Sudaderas"], price:18, stock:5, photoPool:["https://images.example.com/oversize01.webp"], tags:{} },
 ];
 const data = {
   "kulto:product-index": JSON.stringify(products.map(p=>p.id)),
-  "kulto:categories": JSON.stringify(["Camisetas Oversize","Sudaderas"]),
+  "kulto:categories": JSON.stringify(["Camisetas","Camisetas Oversize","Sudaderas"]),
   "kulto:settings": JSON.stringify({ shippingFlatRate:3.5, freeShippingThreshold:50, depositPercent:50,
     personalizedBasePrice:20, payBizum:"+34600000000", contactEmail:"secreto@example.com",
     banners:[{ id:"b1", title:"Cromados", subtitle:"Diseños cromados streetwear.", image:"https://images.example.com/banner.webp", ctaGroup:"Cromados", active:true }] }),
@@ -125,4 +126,26 @@ test("indexación: sitemap con lastmod, relacionados y enlaces internos", async 
   assert.equal(vercel.trailingSlash, false);
   const pages = readFileSync(new URL("../api/seo-pages.js", import.meta.url), "utf8");
   assert.doesNotMatch(pages, /respondHtml\(res,503[\s\S]*?noindex/);
+});
+
+test("sudaderas: diseño también listado se ve y no desaparece de camisetas", async () => {
+  await run(async () => {
+    const landing = reply();
+    await page({method:"GET",query:{kind:"landing",page:"sudaderas-personalizadas"}}, landing);
+    assert.equal(landing.statusCode, 200);
+    assert.match(landing.body, /Oversize Premium 01/);
+    assert.match(landing.body, /También disponible en sudadera/);
+    assert.match(landing.body, /auto-fill/);
+    assert.match(landing.body, /max-width:320px/);
+    const category = reply();
+    await page({method:"GET",query:{kind:"category",slug:"sudaderas"}}, category);
+    assert.equal(category.statusCode, 200);
+    assert.match(category.body, /Oversize Premium 01/);
+    assert.match(category.body, /También disponible en sudadera/);
+    for (const slugPage of ["camisetas-personalizadas","camisetas-oversize"]) {
+      const res = reply();
+      await page({method:"GET",query:{kind:"landing",page:slugPage}}, res);
+      assert.match(res.body, /Oversize Premium 01/, slugPage);
+    }
+  });
 });
