@@ -3,14 +3,19 @@ import { legalPage } from "./legal-pages.js";
 
 const notFound = (res, what) => respondHtml(res,404,layout({title:what+" no encontrada | KULTO STORE",description:"Esta página no está disponible.",canonical:ORIGIN+"/",robots:"noindex,follow",ogType:"website",body:"<h1>"+what+" no encontrada</h1><p><a href=\"/\">Volver a la tienda</a></p>"}));
 
-function productCards(products) {
+function productCards(products, subtitleFor) {
   return products.map(p => {
     const image = photoOf(p); const price = priceOf(p); const name = displayProductName(p);
+    const subtitle = subtitleFor ? subtitleFor(p) : garmentLabel(p);
     return '<a class="tile" href="'+escapeHtml(productUrl(p))+'">'+(image?'<img loading="lazy" src="'+escapeHtml(image)+'" alt="'+escapeHtml(garmentLabel(p)+" "+name)+'" width="400" height="500">':"")+
-      "<strong>"+escapeHtml(name)+"</strong><span class=\"muted\">"+escapeHtml(garmentLabel(p))+"</span>"+
+      "<strong>"+escapeHtml(name)+"</strong><span class=\"muted\">"+escapeHtml(subtitle)+"</span>"+
       (price!==null?"<span> · "+formatEuro(price)+"</span>":"")+"</a>";
   }).join("");
 }
+// Un diseño también listado en Sudaderas (extraCategories) no es una
+// sudadera en la foto: se dice tal cual en vez de etiquetarlo como tal.
+const sudaderaSubtitle = (p) => /sudadera|hoodie/i.test([p.category,p.subcategory,p.name].join(" "))
+  ? garmentLabel(p) : "También disponible en sudadera";
 function faqBlock(settings, local) {
   const free = settings.freeShippingThreshold;
   const items = [
@@ -37,7 +42,11 @@ function howItWorks(settings) {
 }
 const matches = (p, keywords, exclude=[]) => {
   const text = [p.name,p.category,p.subcategory,p.group,p.designGroup,...(p.extraCategories||[])].join(" ").toLowerCase();
-  return keywords.some(k=>text.includes(k)) && !exclude.some(k=>text.includes(k));
+  // La exclusión mira la prenda principal, no las categorías extra: un
+  // diseño de camiseta también listado en Sudaderas sigue siendo camiseta
+  // y no debe desaparecer de las landings de camisetas/oversize.
+  const garmentText = [p.name,p.category,p.subcategory].join(" ").toLowerCase();
+  return keywords.some(k=>text.includes(k)) && !exclude.some(k=>garmentText.includes(k));
 };
 async function sampleProducts(filter, limit=12) {
   const products = await loadCatalog();
@@ -159,7 +168,10 @@ export default async function handler(req,res) {
         (image?'<p><img src="'+escapeHtml(image)+'" alt="'+escapeHtml("Colección "+title+" de KULTO")+'" width="1060" height="600"></p>':"")+
         (from!==null?"<p>Precios desde <strong>"+formatEuro(from)+"</strong>.</p>":"")+
         '<p><a class="cta" href="'+escapeHtml(storeLink)+'">Ver en la tienda</a> <a href="'+ORIGIN+'/?personalizar=1">Personalizar mi prenda</a></p>'+
-        (products.length?'<h2>Prendas destacadas</h2><div class="list">'+productCards(products)+"</div>":"")+
+        (products.length?'<h2>Prendas destacadas</h2>'+
+          (title==="Sudaderas" && products.some(p=>sudaderaSubtitle(p)!=="Sudadera personalizada")
+            ? "<p>Estos diseños también se pueden pedir en sudadera, con capucha o sin capucha. O crea la tuya con tu foto o tu diseño en Personalizar.</p>" : "")+
+          '<div class="list">'+productCards(products, title==="Sudaderas" ? sudaderaSubtitle : undefined)+"</div>":"")+
         howItWorks(settings)+faq.html+await exploreBlock();
       const schema=graph(breadcrumb([["Inicio",ORIGIN+"/"],[title,canonical]]),itemList(products),faqSchema(faq.items));
       respondHtml(res,200,layout({title:title+" | Ropa personalizada en España | KULTO STORE",description,canonical,
@@ -182,7 +194,10 @@ export default async function handler(req,res) {
         "<h1>"+escapeHtml(landing.h1)+"</h1><p>"+escapeHtml(landing.intro)+"</p>"+
         (from!==null?"<p>Precios desde <strong>"+formatEuro(from)+"</strong>"+(settings.freeShippingThreshold?", con envío gratis desde "+formatEuro(settings.freeShippingThreshold):"")+".</p>":"")+
         howItWorks(settings)+
-        (products.length?'<h2>Ideas para empezar</h2><div class="list">'+productCards(products)+"</div>":"")+
+        (products.length?'<h2>Ideas para empezar</h2>'+
+          (landing.path==="/sudaderas-personalizadas" && products.some(p=>sudaderaSubtitle(p)!=="Sudadera personalizada")
+            ? "<p>Estos diseños también se pueden pedir en sudadera, con capucha o sin capucha. O crea la tuya con tu foto o tu diseño en Personalizar.</p>" : "")+
+          '<div class="list">'+productCards(products, landing.path==="/sudaderas-personalizadas" ? sudaderaSubtitle : undefined)+"</div>":"")+
         faq.html+"<h2>También te puede interesar</h2><ul>"+others+"</ul>"+await exploreBlock()+
         '<p>Síguenos en <a href="'+INSTAGRAM_URL+'">Instagram @kulto25</a> para ver trabajos reales y novedades.</p>';
       const schema=graph(breadcrumb([["Inicio",ORIGIN+"/"],[landing.h1,canonical]]),itemList(products),faqSchema(faq.items));
