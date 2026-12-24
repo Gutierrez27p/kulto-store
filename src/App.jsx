@@ -19318,18 +19318,13 @@ function Header({ page, setPage, cartCount, cartPulse = 0, season = NORMAL_THEME
         <button onClick={() => go("home")} className="flex items-center gap-2.5" aria-label={season.id !== "normal" ? `${logoText || "KULTO"} — ${season.greeting}` : (logoText || "KULTO")}>
           {logoImage ? (
             <>
-              <img src={logoImage} alt={logoText || "Logo"} className="kulto-header-logo h-9 w-9 object-contain" />
-              {logoText && (
-                <span className="kulto-season-logo-wrap kulto-display text-lg tracking-wide" style={{ color: "var(--bone)" }}>
-                  {logoText}
-                  {season.id !== "normal" && (
-                    <span className="kulto-season-logo-hat" aria-hidden="true"><SeasonalMotif seasonId={season.id} /></span>
-                  )}
-                </span>
-              )}
-              {!logoText && season.id !== "normal" && (
-                <span className="kulto-season-logo-hat kulto-season-logo-hat--image" aria-hidden="true"><SeasonalMotif seasonId={season.id} /></span>
-              )}
+              <span className="kulto-season-logo-wrap">
+                <img src={logoImage} alt={logoText || "Logo"} className="kulto-header-logo h-9 w-9 object-contain" />
+                {season.id !== "normal" && (
+                  <span className="kulto-season-logo-hat" aria-hidden="true"><SeasonalMotif seasonId={season.id} /></span>
+                )}
+              </span>
+              {logoText && <span className="kulto-display text-lg tracking-wide" style={{ color: "var(--bone)" }}>{logoText}</span>}
             </>
           ) : (
             <span className="kulto-season-logo-wrap kulto-display text-xl tracking-wide" style={{ color: "var(--bone)" }}>

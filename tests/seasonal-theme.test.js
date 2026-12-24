@@ -169,7 +169,7 @@ test("el gorro va encima del logo, no flotando a la derecha", () => {
   assert.match(app, /kulto-season-logo-hat/);
   assert.doesNotMatch(app, /kulto-season-badge/);
   // Asentado sobre la última letra: absoluto, solapando arriba a la derecha.
-  assert.match(css, /\.kulto-season-logo-hat\{[^}]*position:absolute; top:-15px; right:-9px/);
+  assert.match(css, /\.kulto-season-logo-hat\{[^}]*position:absolute; top:-14px; right:-11px/);
   assert.match(css, /@media \(max-width:480px\)\{\s*\.kulto-season-logo-hat/);
 });
 
