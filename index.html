@@ -4,7 +4,42 @@
     <meta charset="UTF-8" />
     <meta name="google" content="notranslate" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2315131A'/%3E%3Ctext x='32' y='42' font-family='Arial, sans-serif' font-weight='900' font-size='28' fill='%23F4C430' text-anchor='middle'%3EK%3C/text%3E%3C/svg%3E" />
+    <link id="kulto-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2315131A'/%3E%3Ctext x='32' y='42' font-family='Arial, sans-serif' font-weight='900' font-size='28' fill='%23F4C430' text-anchor='middle'%3EK%3C/text%3E%3C/svg%3E" />
+    <script>
+      // Tema estacional sin parpadeo: decide antes de pintar, por fecha de
+      // Madrid. Replica solo las ventanas de seasonal-theme.js (la fuente
+      // completa); fuera de temporada no toca nada y la web es la normal.
+      // ?temporada=... solo fuerza el tema en preview/local, nunca en el
+      // dominio de producción.
+      (function () {
+        var windows = [
+          ["navidad", "2026-12-24", "2026-12-28", "#8f1d22"],
+          ["ano-nuevo", "2026-12-29", "2027-01-01", "#15131A"],
+          ["reyes", "2027-01-02", "2027-01-06", "#3d2c7a"]
+        ];
+        var host = location.hostname;
+        var forced = null;
+        if (host === "localhost" || host === "127.0.0.1" || host.slice(-11) === ".vercel.app") {
+          forced = new URLSearchParams(location.search).get("temporada");
+        }
+        var today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+        var theme = null;
+        for (var i = 0; i < windows.length; i++) {
+          if (forced === windows[i][0] || (!forced && today >= windows[i][1] && today <= windows[i][2])) theme = windows[i];
+        }
+        if (forced === "normal") theme = null;
+        document.documentElement.dataset.season = theme ? theme[0] : "normal";
+        if (!theme) return;
+        var favicon = document.getElementById("kulto-favicon");
+        if (favicon) favicon.href = "/favicon-" + theme[0] + ".svg";
+        document.addEventListener("DOMContentLoaded", function () {
+          var apple = document.getElementById("kulto-apple-icon");
+          if (apple) apple.href = "/apple-touch-" + theme[0] + ".png";
+          var color = document.getElementById("kulto-theme-color");
+          if (color) color.content = theme[3];
+        });
+      })();
+    </script>
     <title>KULTO STORE | Ropa personalizada, camisetas y sudaderas</title>
     <meta name="description" content="Compra ropa personalizada y streetwear en KULTO STORE: camisetas estampadas, oversize, sudaderas y tote bags con diseños originales. Diseños a pedido en España." />
     <meta name="robots" content="index, follow, max-image-preview:large" />
@@ -59,12 +94,12 @@
          una app (PWA). El manifest y el service worker los genera automática-
          mente vite-plugin-pwa al compilar (ver vite.config.js) — no hace falta
          escribirlos a mano ni tocar nada acá al actualizar el sitio. -->
-    <meta name="theme-color" content="#15131A" />
+    <meta id="kulto-theme-color" name="theme-color" content="#15131A" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Kulto" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link id="kulto-apple-icon" rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <!-- Analytics GA4 se activa tras consentimiento voluntario (src/analytics.js). -->
   </head>
   <body>

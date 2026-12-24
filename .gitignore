@@ -2,3 +2,14 @@ node_modules
 dist
 .env
 .DS_Store
+
+# Iconos PNG estacionales: se generan en el build (scripts/generate-seasonal-icons.mjs)
+public/icon-navidad-*.png
+public/icon-ano-nuevo-*.png
+public/icon-reyes-*.png
+public/icon-maskable-navidad-*.png
+public/icon-maskable-ano-nuevo-*.png
+public/icon-maskable-reyes-*.png
+public/apple-touch-navidad.png
+public/apple-touch-ano-nuevo.png
+public/apple-touch-reyes.png

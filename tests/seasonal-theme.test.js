@@ -1,0 +1,121 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import {
+  SEASONAL_WINDOWS,
+  madridDateKey,
+  seasonalThemeForDate,
+  seasonalThemeForDateKey,
+  resolveSeasonalTheme,
+} from "../seasonal-theme.js";
+import { layout } from "../api/seo-lib.js";
+import { seasonalIconFiles } from "../scripts/generate-seasonal-icons.mjs";
+
+test("ventanas estacionales exactas y vuelta automática a normal", () => {
+  const cases = [
+    ["2026-12-23", "normal"],
+    ["2026-12-24", "navidad"],
+    ["2026-12-28", "navidad"],
+    ["2026-12-29", "ano-nuevo"],
+    ["2027-01-01", "ano-nuevo"],
+    ["2027-01-02", "reyes"],
+    ["2027-01-06", "reyes"],
+    // Pablo: después, volver a la web normal sin esos detalles.
+    ["2027-01-07", "normal"],
+    ["2027-06-15", "normal"],
+  ];
+  for (const [key, id] of cases) {
+    assert.equal(seasonalThemeForDateKey(key).id, id, key);
+  }
+});
+
+test("el cambio de tema es a medianoche de Madrid, no del visitante", () => {
+  // 23:30 UTC del 23/12 ya es 24/12 en Madrid: Navidad.
+  assert.equal(madridDateKey(new Date("2026-12-23T23:30:00Z")), "2026-12-24");
+  assert.equal(seasonalThemeForDate(new Date("2026-12-23T23:30:00Z")).id, "navidad");
+  // 23:30 UTC del 06/01 ya es 07/01 en Madrid: web normal otra vez.
+  assert.equal(madridDateKey(new Date("2027-01-06T23:30:00Z")), "2027-01-07");
+  assert.equal(seasonalThemeForDate(new Date("2027-01-06T23:30:00Z")).id, "normal");
+});
+
+test("el tema normal no lleva ningún detalle estacional", () => {
+  const normal = seasonalThemeForDateKey("2027-01-07");
+  assert.equal(normal.favicon, null);
+  assert.equal(normal.greeting, "");
+  assert.deepEqual(normal.stripWords, []);
+  assert.equal(normal.appleTouchIcon, "/apple-touch-icon.png");
+  assert.equal(normal.manifest, null);
+});
+
+test("forzar tema solo funciona en preview/local, nunca en producción", () => {
+  const date = new Date("2026-12-24T12:00:00Z");
+  assert.equal(
+    resolveSeasonalTheme({ date, hostname: "kulto-store-abc-kulto25.vercel.app", search: "?temporada=reyes" }).id,
+    "reyes"
+  );
+  assert.equal(
+    resolveSeasonalTheme({ date, hostname: "localhost", search: "?temporada=normal" }).id,
+    "normal"
+  );
+  assert.equal(
+    resolveSeasonalTheme({ date, hostname: "kulto-store.es", search: "?temporada=reyes" }).id,
+    "navidad"
+  );
+  assert.equal(
+    resolveSeasonalTheme({ date, hostname: "www.kulto-store.es", search: "?temporada=normal" }).id,
+    "navidad"
+  );
+});
+
+test("cada tema tiene favicon, manifest y PNG generados en el build", () => {
+  const generated = new Map(seasonalIconFiles());
+  for (const theme of SEASONAL_WINDOWS) {
+    for (const asset of [theme.favicon, theme.manifest]) {
+      assert.ok(existsSync(new URL(`../public${asset}`, import.meta.url)), asset);
+    }
+    for (const name of [
+      theme.appleTouchIcon.slice(1),
+      `icon-${theme.id}-192.png`,
+      `icon-${theme.id}-512.png`,
+      `icon-maskable-${theme.id}-512.png`,
+    ]) {
+      const png = generated.get(name);
+      assert.ok(png, name);
+      assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], name);
+    }
+    const manifest = JSON.parse(
+      readFileSync(new URL(`../public${theme.manifest}`, import.meta.url), "utf8")
+    );
+    assert.ok(manifest.icons.every((icon) => icon.src.includes(theme.id)));
+  }
+});
+
+test("el script inline de index.html replica las mismas ventanas", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  for (const theme of SEASONAL_WINDOWS) {
+    assert.ok(
+      html.includes(`["${theme.id}", "${theme.start}", "${theme.end}"`),
+      theme.id
+    );
+  }
+});
+
+test("el HTML SEO sirve favicon estacional sin tocar canonical", () => {
+  const base = {
+    title: "Camisetas personalizadas | KULTO STORE",
+    description: "x",
+    canonical: "https://kulto-store.es/camisetas-personalizadas",
+    body: "<h1>Camisetas</h1>",
+  };
+  const navidad = layout({ ...base, season: seasonalThemeForDateKey("2026-12-24") });
+  assert.match(navidad, /data-season="navidad"/);
+  assert.match(navidad, /rel="icon" href="\/favicon-navidad\.svg"/);
+  assert.match(navidad, /Feliz Navidad/);
+  assert.match(navidad, /rel="canonical" href="https:\/\/kulto-store\.es\/camisetas-personalizadas"/);
+
+  const normal = layout({ ...base, season: seasonalThemeForDateKey("2027-01-07") });
+  assert.match(normal, /data-season="normal"/);
+  assert.match(normal, /rel="icon" href="\/icon-192\.png"/);
+  assert.doesNotMatch(normal, /Feliz|Felices/);
+  assert.match(normal, /rel="canonical" href="https:\/\/kulto-store\.es\/camisetas-personalizadas"/);
+});

@@ -1,0 +1,28 @@
+{
+  "name": "Kulto — Camisetas y ropa estampada",
+  "short_name": "Kulto",
+  "description": "Camisetas, sudaderas y accesorios sublimados a tu manera.",
+  "theme_color": "#15131A",
+  "background_color": "#15131A",
+  "display": "standalone",
+  "start_url": "/",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/icon-ano-nuevo-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-ano-nuevo-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-maskable-ano-nuevo-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
