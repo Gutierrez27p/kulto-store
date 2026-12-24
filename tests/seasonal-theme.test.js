@@ -119,3 +119,45 @@ test("el HTML SEO sirve favicon estacional sin tocar canonical", () => {
   assert.doesNotMatch(normal, /Feliz|Felices/);
   assert.match(normal, /rel="canonical" href="https:\/\/kulto-store\.es\/camisetas-personalizadas"/);
 });
+
+test("favicon por defecto (/favicon.ico y /favicon.svg) sigue la temporada", async () => {
+  const { faviconRedirect } = await import("../middleware.js");
+  const navidad = new Date("2026-12-24T12:00:00Z");
+  assert.equal(faviconRedirect("/favicon.svg", navidad), "/favicon-navidad.svg");
+  assert.equal(faviconRedirect("/favicon.ico", navidad), "/icon-navidad-192.png");
+  assert.equal(
+    faviconRedirect("/favicon.svg", new Date("2026-12-31T12:00:00Z")),
+    "/favicon-ano-nuevo.svg"
+  );
+  assert.equal(
+    faviconRedirect("/favicon.ico", new Date("2027-01-05T12:00:00Z")),
+    "/icon-reyes-192.png"
+  );
+  // Fuera de ventana: icono K normal, sin detalle estacional.
+  const normal = new Date("2027-01-07T12:00:00Z");
+  assert.equal(faviconRedirect("/favicon.svg", normal), "/favicon-normal.svg");
+  assert.equal(faviconRedirect("/favicon.ico", normal), "/icon-192.png");
+  assert.ok(existsSync(new URL("../public/favicon-normal.svg", import.meta.url)));
+  // Ninguna otra ruta se toca.
+  assert.equal(faviconRedirect("/camisetas-personalizadas", navidad), null);
+  assert.equal(faviconRedirect("/", navidad), null);
+});
+
+test("la animación de carrito es visible sobre blanco y dura ~2s", () => {
+  const css = readFileSync(new URL("../src/seasonal.css", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  // Duración suficiente para apreciarse (antes 1,15s y no se veía).
+  assert.match(css, /kulto-season-particle 1\.95s/);
+  assert.match(css, /kulto-season-motif-pop 1\.9s/);
+  assert.match(app, /setCartBurst\(\(b\) => \(b && b\.id === burst\.id \? null : b\)\), 2300\)/);
+  // Partículas grandes (16-30px) y motivo ancla junto al carrito.
+  assert.match(app, /size: 16 \+ \(\(i \* 29\) % 15\)/);
+  assert.match(app, /kulto-season-burst-motif/);
+  // Sin copos blancos puros sobre la tienda blanca; contraste con contorno.
+  assert.doesNotMatch(app, /"#ffffff", "#bee1ff"/);
+  assert.match(app, /#7fb6d9/);
+  assert.match(css, /drop-shadow/);
+  // Sigue sin bloquear compra y respeta reduced-motion.
+  assert.match(css, /\.kulto-season-burst\{[^}]*pointer-events:none/);
+  assert.match(css, /prefers-reduced-motion: reduce\)\{\s*\.kulto-season-burst\{ display:none/);
+});

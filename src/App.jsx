@@ -19605,34 +19605,41 @@ function SeasonalMotif({ seasonId }) {
 // Partículas al añadir al carrito según tema: copos, confeti dorado o
 // estrellas. Deterministas, breves y sin bloquear toques; el CSS las apaga
 // con prefers-reduced-motion.
-const SEASON_BURST_PARTICLES = Array.from({ length: 16 }, (_, i) => {
-  const angle = (i / 16) * Math.PI * 1.5 + 0.35;
-  const dist = 70 + ((i * 53) % 90);
+// Partículas grandes y con contraste sobre el fondo blanco de la tienda:
+// la primera versión (8-16px, copos blancos, 1,15s) no se apreciaba ni en
+// capturas. Ahora 16-30px, recorrido amplio y ~2s, con contorno oscuro en
+// cada motivo para que se lea sobre blanco, sobre foto y sobre la franja.
+const SEASON_BURST_PARTICLES = Array.from({ length: 24 }, (_, i) => {
+  const angle = (i / 24) * Math.PI * 1.6 + 0.3;
+  const dist = 90 + ((i * 53) % 130);
   return {
-    x: `${Math.round(-Math.abs(Math.cos(angle)) * dist - 20)}px`,
-    y: `${Math.round(Math.sin(angle) * dist * 0.9 + 30)}px`,
-    r: `${(i * 67) % 300 - 150}deg`,
-    size: 8 + ((i * 29) % 9),
-    delay: `${(i % 5) * 35}ms`,
+    x: `${Math.round(-Math.abs(Math.cos(angle)) * dist - 30)}px`,
+    y: `${Math.round(Math.sin(angle) * dist * 0.95 + 46)}px`,
+    r: `${(i * 67) % 340 - 170}deg`,
+    size: 16 + ((i * 29) % 15),
+    delay: `${(i % 6) * 45}ms`,
   };
 });
 function SeasonalCartBurst({ burst }) {
   if (!burst || burst.seasonId === "normal") return null;
+  // Sin blancos puros: sobre la tienda blanca se perdían. Tonos con
+  // contraste (rojo KULTO, dorado, azul hielo oscuro, morado) + contorno.
   const colors = burst.seasonId === "navidad"
-    ? ["#ffffff", "#bee1ff", "#e8452c", "#f4ce53"]
+    ? ["#e8452c", "#7fb6d9", "#d9a420", "#8f1d22"]
     : burst.seasonId === "reyes"
-      ? ["#f4ce53", "#5b48b4", "#ffffff", "#e8452c"]
-      : ["#f4ce53", "#e8452c", "#ffffff", "#d9a420"];
+      ? ["#f4ce53", "#5b48b4", "#e8452c", "#d9a420"]
+      : ["#f4ce53", "#e8452c", "#d9a420", "#15131a"];
   return createPortal(
     <div key={burst.id} className="kulto-season-burst" aria-hidden="true">
+      <span className="kulto-season-burst-motif"><SeasonalMotif seasonId={burst.seasonId} /></span>
       {SEASON_BURST_PARTICLES.map((pt, i) => (
         <span key={i} className="kulto-season-particle" style={{ width: pt.size, height: pt.size, animationDelay: pt.delay, "--burst-x": pt.x, "--burst-y": pt.y, "--burst-r": pt.r }}>
           {burst.seasonId === "ano-nuevo" ? (
-            <svg viewBox="0 0 10 10"><rect x="1" y="2.5" width="8" height="5" fill={colors[i % colors.length]} /></svg>
+            <svg viewBox="0 0 10 10"><rect x="0.7" y="2.2" width="8.6" height="5.6" rx="1" fill={colors[i % colors.length]} stroke="rgba(21,19,26,.45)" strokeWidth="0.7" /></svg>
           ) : burst.seasonId === "reyes" ? (
-            <svg viewBox="0 0 24 24"><path d="M12 1l2.8 7.2L22 9l-5.6 4.8L18 21l-6-4-6 4 1.6-7.2L2 9l7.2-.8z" fill={colors[i % colors.length]} /></svg>
+            <svg viewBox="0 0 24 24"><path d="M12 1l2.8 7.2L22 9l-5.6 4.8L18 21l-6-4-6 4 1.6-7.2L2 9l7.2-.8z" fill={colors[i % colors.length]} stroke="rgba(21,19,26,.45)" strokeWidth="1.1" strokeLinejoin="round" /></svg>
           ) : (
-            <svg viewBox="0 0 24 24" stroke={colors[i % colors.length]} strokeWidth="2.4" strokeLinecap="round"><path d="M12 2v20M4 6l16 12M20 6L4 18" /></svg>
+            <svg viewBox="0 0 24 24" fill="none" strokeLinecap="round"><path d="M12 2v20M4 6l16 12M20 6L4 18M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3" stroke="rgba(21,19,26,.5)" strokeWidth="4.6" /><path d="M12 2v20M4 6l16 12M20 6L4 18M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3" stroke={colors[i % colors.length]} strokeWidth="2.6" /></svg>
           )}
         </span>
       ))}
@@ -20707,7 +20714,7 @@ export default function App() {
     if (seasonRef.current.id !== "normal") {
       const burst = { id: Date.now(), seasonId: seasonRef.current.id };
       setCartBurst(burst);
-      setTimeout(() => setCartBurst((b) => (b && b.id === burst.id ? null : b)), 1400);
+      setTimeout(() => setCartBurst((b) => (b && b.id === burst.id ? null : b)), 2300);
     }
   }, []);
 

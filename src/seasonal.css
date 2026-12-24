@@ -63,8 +63,8 @@ html[data-season="ano-nuevo"] .kulto-cart-count,
 html[data-season="reyes"] .kulto-cart-count{
   background:var(--season-accent) !important; color:#fff !important;
 }
-.kulto-cart-count.is-popping{ animation:kulto-cart-pop .55s cubic-bezier(.2,.9,.3,1.5) both; }
-.kulto-cart-button.is-popping{ animation:kulto-cart-wiggle .55s ease both; }
+.kulto-cart-count.is-popping{ animation:kulto-cart-pop .8s cubic-bezier(.2,.9,.3,1.5) both; }
+.kulto-cart-button.is-popping{ animation:kulto-cart-wiggle .8s ease both; }
 @keyframes kulto-cart-pop{
   0%{ transform:scale(1); } 35%{ transform:scale(1.65); }
   65%{ transform:scale(.88); } 100%{ transform:scale(1); }
@@ -74,22 +74,41 @@ html[data-season="reyes"] .kulto-cart-count{
   55%{ transform:rotate(7deg); } 80%{ transform:rotate(-3deg); }
 }
 
-/* Micro-animación al añadir al carrito: partículas desde la esquina del
-   carrito, breve, sin bloquear toques ni compra. */
+/* Animación al añadir al carrito: nivel tienda grande, identidad KULTO.
+   Motivo de temporada que salta junto al carrito + lluvia de partículas
+   grandes con contraste sobre blanco, ~2s, sin bloquear toques ni compra.
+   La primera versión era tan breve y clara que no se apreciaba. */
 .kulto-season-burst{
   position:fixed; inset:0; z-index:95; pointer-events:none; overflow:hidden;
 }
+.kulto-season-burst-motif{
+  position:absolute; top:38px; right:52px;
+  width:44px; height:44px;
+  filter:drop-shadow(0 3px 6px rgba(21,19,26,.35));
+  animation:kulto-season-motif-pop 1.9s cubic-bezier(.2,.9,.3,1.2) both;
+}
+.kulto-season-burst-motif svg{ width:100%; height:100%; display:block; }
+@keyframes kulto-season-motif-pop{
+  0%{ transform:translateY(10px) rotate(-14deg) scale(.4); opacity:0; }
+  18%{ transform:translateY(-8px) rotate(6deg) scale(1.18); opacity:1; }
+  34%{ transform:translateY(0) rotate(0deg) scale(1); opacity:1; }
+  78%{ transform:translateY(-4px) rotate(-4deg) scale(1.04); opacity:1; }
+  100%{ transform:translateY(-16px) rotate(-8deg) scale(.92); opacity:0; }
+}
 .kulto-season-particle{
-  position:absolute; top:52px; right:34px;
-  width:10px; height:10px; opacity:0;
-  animation:kulto-season-particle 1.15s cubic-bezier(.15,.7,.3,1) both;
+  position:absolute; top:56px; right:40px;
+  width:20px; height:20px; opacity:0;
+  filter:drop-shadow(0 1px 2px rgba(21,19,26,.35));
+  animation:kulto-season-particle 1.95s cubic-bezier(.15,.7,.3,1) both;
+  will-change:transform,opacity;
 }
 .kulto-season-particle svg{ width:100%; height:100%; display:block; }
 @keyframes kulto-season-particle{
-  0%{ transform:translate(0,0) rotate(0deg) scale(.5); opacity:0; }
-  12%{ opacity:1; }
+  0%{ transform:translate(0,0) rotate(0deg) scale(.55); opacity:0; }
+  10%{ opacity:1; }
+  70%{ opacity:1; }
   100%{
-    transform:translate(var(--burst-x), var(--burst-y)) rotate(var(--burst-r)) scale(1.05);
+    transform:translate(var(--burst-x), var(--burst-y)) rotate(var(--burst-r)) scale(1.1);
     opacity:0;
   }
 }

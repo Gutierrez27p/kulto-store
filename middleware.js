@@ -3,6 +3,8 @@
 // Solo actúa sobre rutas SEO conocidas; cualquier otra ruta (SPA, admin, API,
 // assets) pasa intacta. En producto se conserva el caso exacto del ID p_...,
 // que es sensible a mayúsculas en el catálogo.
+import { seasonalThemeForDate } from "./seasonal-theme.js";
+
 const STATIC_SEO_PATHS = new Set([
   "/camisetas-personalizadas",
   "/sudaderas-personalizadas",
@@ -34,9 +36,31 @@ export function lowercaseSeoRedirect(pathname) {
   return null;
 }
 
+// Favicon por defecto: los navegadores y Google piden /favicon.ico (y a
+// veces /favicon.svg) aunque la página enlace otro icono. Sin esto, esas
+// rutas caían en la SPA y devolvían HTML en vez de un icono. Redirige 302
+// (temporal, porque cambia con la temporada) al icono vigente: el
+// estacional en su ventana y el K normal fuera de ella.
+export function faviconRedirect(pathname, date = new Date()) {
+  const theme = seasonalThemeForDate(date);
+  if (pathname === "/favicon.svg") {
+    return theme.favicon || "/favicon-normal.svg";
+  }
+  if (pathname === "/favicon.ico") {
+    return theme.id === "normal" ? "/icon-192.png" : `/icon-${theme.id}-192.png`;
+  }
+  return null;
+}
+
 export default function middleware(request) {
   if (request.method !== "GET" && request.method !== "HEAD") return;
   const url = new URL(request.url);
+  const favicon = faviconRedirect(url.pathname);
+  if (favicon) {
+    url.pathname = favicon;
+    url.search = "";
+    return Response.redirect(url.toString(), 302);
+  }
   const target = lowercaseSeoRedirect(url.pathname);
   if (!target) return;
   url.pathname = target;
