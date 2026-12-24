@@ -47,7 +47,7 @@ export function faviconRedirect(pathname, date = new Date()) {
     return theme.favicon || "/favicon-normal.svg";
   }
   if (pathname === "/favicon.ico") {
-    return theme.id === "normal" ? "/icon-192.png" : `/icon-${theme.id}-192.png`;
+    return theme.id === "normal" ? "/icon-192.png" : theme.favicon;
   }
   return null;
 }

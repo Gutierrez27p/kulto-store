@@ -70,18 +70,25 @@ test("forzar tema solo funciona en preview/local, nunca en producción", () => {
 test("cada tema tiene favicon, manifest y PNG generados en el build", () => {
   const generated = new Map(seasonalIconFiles());
   for (const theme of SEASONAL_WINDOWS) {
-    for (const asset of [theme.favicon, theme.manifest]) {
-      assert.ok(existsSync(new URL(`../public${asset}`, import.meta.url)), asset);
+    assert.ok(existsSync(new URL(`../public${theme.manifest}`, import.meta.url)), theme.manifest);
+    // Favicon y logo estacionales: generados en el build desde los logos
+    // de Pablo (base64), no versionados como binarios.
+    for (const name of [theme.favicon.slice(1), theme.logo.slice(1)]) {
+      const asset = generated.get(name);
+      assert.ok(asset && asset.length > 1000, name);
     }
     for (const name of [
       theme.appleTouchIcon.slice(1),
-      `icon-${theme.id}-192.png`,
-      `icon-${theme.id}-512.png`,
-      `icon-maskable-${theme.id}-512.png`,
+      `icon-${theme.id}-512.webp`,
     ]) {
-      const png = generated.get(name);
-      assert.ok(png, name);
-      assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], name);
+      const asset = generated.get(name);
+      assert.ok(asset, name);
+      if (name.endsWith(".png")) {
+        assert.deepEqual([...asset.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], name);
+      } else {
+        assert.equal(asset.subarray(0, 4).toString("ascii"), "RIFF", name);
+        assert.equal(asset.subarray(8, 12).toString("ascii"), "WEBP", name);
+      }
     }
     const manifest = JSON.parse(
       readFileSync(new URL(`../public${theme.manifest}`, import.meta.url), "utf8")
@@ -109,7 +116,7 @@ test("el HTML SEO sirve favicon estacional sin tocar canonical", () => {
   };
   const navidad = layout({ ...base, season: seasonalThemeForDateKey("2026-12-24") });
   assert.match(navidad, /data-season="navidad"/);
-  assert.match(navidad, /rel="icon" href="\/favicon-navidad\.svg"/);
+  assert.match(navidad, /rel="icon" href="\/favicon-navidad\.webp"/);
   assert.match(navidad, /Feliz Navidad/);
   assert.match(navidad, /rel="canonical" href="https:\/\/kulto-store\.es\/camisetas-personalizadas"/);
 
@@ -123,15 +130,15 @@ test("el HTML SEO sirve favicon estacional sin tocar canonical", () => {
 test("favicon por defecto (/favicon.ico y /favicon.svg) sigue la temporada", async () => {
   const { faviconRedirect } = await import("../middleware.js");
   const navidad = new Date("2026-12-24T12:00:00Z");
-  assert.equal(faviconRedirect("/favicon.svg", navidad), "/favicon-navidad.svg");
-  assert.equal(faviconRedirect("/favicon.ico", navidad), "/icon-navidad-192.png");
+  assert.equal(faviconRedirect("/favicon.svg", navidad), "/favicon-navidad.webp");
+  assert.equal(faviconRedirect("/favicon.ico", navidad), "/favicon-navidad.webp");
   assert.equal(
     faviconRedirect("/favicon.svg", new Date("2026-12-31T12:00:00Z")),
-    "/favicon-ano-nuevo.svg"
+    "/favicon-ano-nuevo.webp"
   );
   assert.equal(
     faviconRedirect("/favicon.ico", new Date("2027-01-05T12:00:00Z")),
-    "/icon-reyes-192.png"
+    "/favicon-reyes.webp"
   );
   // Fuera de ventana: icono K normal, sin detalle estacional.
   const normal = new Date("2027-01-07T12:00:00Z");
@@ -162,15 +169,33 @@ test("la animación de carrito es visible sobre blanco y dura ~2s", () => {
   assert.match(css, /prefers-reduced-motion: reduce\)\{\s*\.kulto-season-burst\{ display:none/);
 });
 
-test("el gorro va encima del logo, no flotando a la derecha", () => {
+test("el logo estacional de Pablo sustituye al de siempre, sin gorro superpuesto", () => {
   const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
   const css = readFileSync(new URL("../src/seasonal.css", import.meta.url), "utf8");
-  assert.match(app, /kulto-season-logo-wrap/);
-  assert.match(app, /kulto-season-logo-hat/);
-  assert.doesNotMatch(app, /kulto-season-badge/);
-  // Asentado sobre la última letra: absoluto, solapando arriba a la derecha.
-  assert.match(css, /\.kulto-season-logo-hat\{[^}]*position:absolute; top:-14px; right:-11px/);
-  assert.match(css, /@media \(max-width:480px\)\{\s*\.kulto-season-logo-hat/);
+  // Cabecera: imagen de temporada (K con gorro/corona ya puesta encima).
+  assert.match(app, /season\.logo/);
+  assert.match(app, /kulto-season-logo-img/);
+  assert.doesNotMatch(app, /kulto-season-logo-hat/);
+  assert.match(css, /\.kulto-season-logo-img\{[^}]*mix-blend-mode:multiply/);
+  // Cada ventana trae su logo y el normal ninguno (vuelta al de siempre).
+  for (const theme of SEASONAL_WINDOWS) {
+    assert.equal(theme.logo, `/logo-${theme.id}.webp`, theme.id);
+  }
+  assert.equal(seasonalThemeForDateKey("2027-01-07").logo, null);
+});
+
+test("nieve sutil de temporada sin molestar la lectura", () => {
+  const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../src/seasonal.css", import.meta.url), "utf8");
+  assert.match(app, /SeasonalSnowfall/);
+  assert.match(app, /season\.id === "normal"/);
+  // Sin capturar clics, copos pequeños/lentos y apagada en reduced-motion.
+  assert.match(css, /\.kulto-season-snow\{[^}]*pointer-events:none/);
+  assert.match(css, /@keyframes kulto-season-snowfall/);
+  assert.match(css, /kulto-season-snow-ano-nuevo/);
+  assert.match(css, /kulto-season-snow-reyes/);
+  assert.match(css, /\.kulto-season-snow\{ display:none !important; \}/);
+  assert.match(css, /@media \(max-width:640px\)\{[\s\S]*?nth-child\(n\+21\)\{ display:none; \}/);
 });
 
 test("drawer con velo desenfocado, spinner al añadir y progreso suave", () => {

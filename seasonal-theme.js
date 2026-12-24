@@ -17,6 +17,7 @@ export const NORMAL_THEME = {
   greeting: "",
   stripWords: [],
   favicon: null, // index.html ya trae el favicon K de siempre
+  logo: null, // logo de siempre (settings.logoImage / texto)
   appleTouchIcon: "/apple-touch-icon.png",
   manifest: null, // el manifest que genera vite-plugin-pwa
   themeColor: "#15131A",
@@ -31,7 +32,8 @@ export const SEASONAL_WINDOWS = [
     label: "Navidad",
     greeting: "Feliz Navidad",
     stripWords: ["Feliz Navidad", "Regala un diseño único"],
-    favicon: "/favicon-navidad.svg",
+    favicon: "/favicon-navidad.webp",
+    logo: "/logo-navidad.webp",
     appleTouchIcon: "/apple-touch-navidad.png",
     manifest: "/manifest-navidad.webmanifest",
     themeColor: "#8f1d22",
@@ -44,7 +46,8 @@ export const SEASONAL_WINDOWS = [
     label: "Año Nuevo",
     greeting: "Feliz Año Nuevo",
     stripWords: ["Feliz Año Nuevo", "Estrena diseño en 2027"],
-    favicon: "/favicon-ano-nuevo.svg",
+    favicon: "/favicon-ano-nuevo.webp",
+    logo: "/logo-ano-nuevo.webp",
     appleTouchIcon: "/apple-touch-ano-nuevo.png",
     manifest: "/manifest-ano-nuevo.webmanifest",
     themeColor: "#15131A",
@@ -57,7 +60,8 @@ export const SEASONAL_WINDOWS = [
     label: "Reyes Magos",
     greeting: "Felices Reyes",
     stripWords: ["Felices Reyes", "Un regalo con tu diseño"],
-    favicon: "/favicon-reyes.svg",
+    favicon: "/favicon-reyes.webp",
+    logo: "/logo-reyes.webp",
     appleTouchIcon: "/apple-touch-reyes.png",
     manifest: "/manifest-reyes.webmanifest",
     themeColor: "#3d2c7a",

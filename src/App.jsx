@@ -19316,22 +19316,21 @@ function Header({ page, setPage, cartCount, cartPulse = 0, season = NORMAL_THEME
           </button>
         )}
         <button onClick={() => go("home")} className="flex items-center gap-2.5" aria-label={season.id !== "normal" ? `${logoText || "KULTO"} — ${season.greeting}` : (logoText || "KULTO")}>
-          {logoImage ? (
+          {season.logo ? (
             <>
-              <span className="kulto-season-logo-wrap">
-                <img src={logoImage} alt={logoText || "Logo"} className="kulto-header-logo h-9 w-9 object-contain" />
-                {season.id !== "normal" && (
-                  <span className="kulto-season-logo-hat" aria-hidden="true"><SeasonalMotif seasonId={season.id} /></span>
-                )}
-              </span>
+              {/* Logo estacional de Pablo: la K con gorro/corona ya puesta
+                  encima en la propia imagen, sin motivo superpuesto. */}
+              <img src={season.logo} alt={logoText || "KULTO"} className="kulto-header-logo kulto-season-logo-img h-11 w-auto object-contain" />
+              <span className="kulto-display text-lg tracking-wide" style={{ color: "var(--bone)" }}>{logoText || "KULTO"}</span>
+            </>
+          ) : logoImage ? (
+            <>
+              <img src={logoImage} alt={logoText || "Logo"} className="kulto-header-logo h-9 w-9 object-contain" />
               {logoText && <span className="kulto-display text-lg tracking-wide" style={{ color: "var(--bone)" }}>{logoText}</span>}
             </>
           ) : (
-            <span className="kulto-season-logo-wrap kulto-display text-xl tracking-wide" style={{ color: "var(--bone)" }}>
+            <span className="kulto-display text-xl tracking-wide" style={{ color: "var(--bone)" }}>
               {logoText || "KULTO"}
-              {season.id !== "normal" && (
-                <span className="kulto-season-logo-hat" aria-hidden="true"><SeasonalMotif seasonId={season.id} /></span>
-              )}
             </span>
           )}
         </button>
@@ -19656,6 +19655,30 @@ function SeasonalCartBurst({ burst }) {
       ))}
     </div>,
     document.body
+  );
+}
+
+
+// Nieve sutil de temporada sobre la tienda (también precios/tarjetas):
+// copos pequeños, lentos y semitransparentes, sin capturar clics ni
+// tapar textos. Año Nuevo: destellos dorados; Reyes: estrellas. El CSS
+// la apaga con prefers-reduced-motion y reduce copos en móvil.
+const SEASON_SNOW_FLAKES = Array.from({ length: 36 }, (_, i) => ({
+  left: `${(i * 37 + 11) % 100}%`,
+  size: 3 + ((i * 13) % 5),
+  duration: `${11 + ((i * 7) % 9)}s`,
+  delay: `${-((i * 1.7) % 14)}s`,
+  drift: `${((i * 29) % 61) - 30}px`,
+  opacity: 0.32 + ((i * 17) % 38) / 100,
+}));
+function SeasonalSnowfall({ season }) {
+  if (!season || season.id === "normal") return null;
+  return (
+    <div className={`kulto-season-snow kulto-season-snow-${season.id}`} aria-hidden="true">
+      {SEASON_SNOW_FLAKES.map((flake, i) => (
+        <span key={i} className="kulto-season-flake" style={{ left: flake.left, width: flake.size, height: flake.size, opacity: flake.opacity, animationDuration: flake.duration, animationDelay: flake.delay, "--snow-drift": flake.drift }} />
+      ))}
+    </div>
   );
 }
 
@@ -21765,6 +21788,7 @@ export default function App() {
         </div>
       )}
       <MarqueeStrip season={season} />
+      <SeasonalSnowfall season={season} />
       <SeasonalCartBurst burst={cartBurst} />
       {showAbandonedBanner && (
         <AbandonedCartBanner
