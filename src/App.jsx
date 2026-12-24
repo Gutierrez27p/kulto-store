@@ -19797,6 +19797,8 @@ function Footer({ settings }) {
       <a href="/camisetas-oversize" className="kulto-btn text-xs font-semibold underline" style={{ color: "var(--slate)" }}>Camisetas oversize</a>
       <a href="/ropa-personalizada-barcelona" className="kulto-btn text-xs font-semibold underline" style={{ color: "var(--slate)" }}>Ropa personalizada en Barcelona</a>
       <a href="/ropa-personalizada-sabadell" className="kulto-btn text-xs font-semibold underline" style={{ color: "var(--slate)" }}>Ropa personalizada en Sabadell</a>
+      <a href="/camisetas-personalizadas-con-foto" className="kulto-btn text-xs font-semibold underline" style={{ color: "var(--slate)" }}>Camisetas con foto</a>
+      <a href="/regalos-personalizados" className="kulto-btn text-xs font-semibold underline" style={{ color: "var(--slate)" }}>Regalos personalizados</a>
     </span>
   );
   items.push(

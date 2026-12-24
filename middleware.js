@@ -7,6 +7,8 @@ const STATIC_SEO_PATHS = new Set([
   "/camisetas-personalizadas",
   "/sudaderas-personalizadas",
   "/camisetas-oversize",
+  "/camisetas-personalizadas-con-foto",
+  "/regalos-personalizados",
   "/ropa-personalizada-barcelona",
   "/ropa-personalizada-sabadell",
   "/envios",
