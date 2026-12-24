@@ -1,4 +1,6 @@
 // Public SEO read-only helpers. Never expose the full kulto_kv row to visitors.
+import { seasonalThemeForDate } from "../seasonal-theme.js";
+
 export const ORIGIN = "https://kulto-store.es";
 const SUPABASE = process.env.VITE_SUPABASE_URL;
 const PUBLIC_KEY = process.env.VITE_SUPABASE_ANON_KEY;
@@ -407,9 +409,17 @@ export function respondHtml(res, code, body) {
   res.setHeader("X-Content-Type-Options","nosniff");
   res.end(body);
 }
-export function layout({title,description,canonical,body,schema,image,robots,ogType}) {
+export function layout({title,description,canonical,body,schema,image,robots,ogType,season}) {
+  // Favicon y saludo de temporada servidos ya en el HTML (fecha de Madrid);
+  // fuera de ventana, icono normal y sin saludo. No toca canonical ni texto SEO.
+  const theme = season || seasonalThemeForDate();
+  const favicon = theme.favicon || "/icon-192.png";
+  const greeting = theme.id !== "normal" && theme.greeting
+    ? '<span style="display:inline-block;margin-left:12px;padding:3px 10px;border:1.5px solid #f4ce53;border-radius:999px;font-size:12px;letter-spacing:.08em;text-transform:uppercase">' + escapeHtml(theme.greeting) + "</span>"
+    : "";
   const graph = schema ? '<script type="application/ld+json">' + JSON.stringify(schema).replace(/</g,"\\u003c") + '</script>' : "";
-  return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
+  return '<!doctype html><html lang="es" data-season="' + theme.id + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
+    '<link rel="icon" href="' + favicon + '"><link rel="apple-touch-icon" href="' + theme.appleTouchIcon + '"><meta name="theme-color" content="' + theme.themeColor + '">'+
     '<title>'+escapeHtml(title)+'</title><meta name="description" content="'+escapeHtml(description)+'">'+
     '<link rel="canonical" href="'+escapeHtml(canonical)+'"><meta name="robots" content="'+(robots||"index,follow")+'">'+
     '<meta property="og:type" content="'+escapeHtml(ogType||"product")+'"><meta property="og:locale" content="es_ES">'+
@@ -419,7 +429,7 @@ export function layout({title,description,canonical,body,schema,image,robots,ogT
     '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="'+escapeHtml(title)+'">'+
     '<meta name="twitter:description" content="'+escapeHtml(description)+'"><meta name="twitter:image" content="'+escapeHtml(image||OG_IMAGE)+'">'+graph+
     '<style>body{margin:0;background:#15131a;color:#f5f0e9;font:16px/1.6 system-ui,Arial,sans-serif}a{color:inherit}header,main,footer{max-width:1060px;margin:auto;padding:20px}header{font-weight:900;letter-spacing:.1em}main{min-height:60vh}h1{font-size:clamp(28px,5vw,54px);line-height:1.15}img{max-width:100%;height:auto;border-radius:14px}.product{display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1fr);gap:30px;align-items:center}.cta{display:inline-block;background:#f4c430;color:#15131a;padding:14px 22px;text-decoration:none;border-radius:8px;font-weight:800}.muted{color:#bab2a8}.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:16px}.tile{padding:18px;border:1px solid #444;border-radius:12px;text-decoration:none;display:block;max-width:320px;justify-self:start;width:100%;box-sizing:border-box}.tile img{width:100%;aspect-ratio:4/5;object-fit:cover;background:#eee;margin-bottom:10px}.tile strong{display:block}.faq h3{margin-bottom:4px}footer{border-top:1px solid #555}@media(max-width:650px){.product{grid-template-columns:1fr}.list{grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr))}.tile{padding:12px}}</style></head>'+
-    '<body><header><a href="'+ORIGIN+'/">KULTO STORE</a></header><main>'+body+'</main><footer><nav aria-label="Explorar KULTO">'+
+    '<body><header><a href="'+ORIGIN+'/">KULTO STORE</a>' + greeting + '</header><main>'+body+'</main><footer><nav aria-label="Explorar KULTO">'+
     LANDINGS.map(l=>'<a href="'+ORIGIN+l.path+'">'+escapeHtml(l.h1)+'</a>').join(" · ")+
     '</nav><p><a href="'+ORIGIN+'/">KULTO STORE · España</a> · <a href="'+ORIGIN+'/envios">Envíos</a> · <a href="'+ORIGIN+'/privacidad">Privacidad</a> · <a href="'+ORIGIN+'/aviso-legal">Aviso legal</a> · <a href="'+ORIGIN+'/condiciones">Condiciones de compra</a></p></footer></body></html>';
 }

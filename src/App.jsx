@@ -12,6 +12,8 @@ import { peninsularText, displayProductName } from "./peninsular-text.js";
 import { getDisplayMenuItems, getMegaMenuTiles, menuTileMedia, megaMenuImageStyle } from "./mega-menu-tiles.js";
 import "./editorial.css";
 import "./storefront.css";
+import "./seasonal.css";
+import { resolveSeasonalTheme, NORMAL_THEME } from "../seasonal-theme.js";
 import "./admin.css";
 import { escapeEmailHtml, secureSixDigitCode } from "./email-safety.js";
 import { ownerAuthErrorMessage, ownerVerificationErrorMessage, isConfirmedOwnerUser } from "./owner-auth-errors.js";
@@ -5255,7 +5257,7 @@ function CategoryCoverImage({ candidates }) {
   );
 }
 
-function EditorialHomeIntro({ products, settings, onGoCatalog, onGoWizard }) {
+function EditorialHomeIntro({ products, settings, onGoCatalog, onGoWizard, season = NORMAL_THEME }) {
   const uniqueCategories = [...new Set((products || []).flatMap(p => [p.category, ...(p.extraCategories || [])]).filter(Boolean))];
   const categories = [...GARMENT_FAMILIES.filter(f=>products.some(p=>garmentFamilyOf(p)===f.id)), {id:"personalizar",title:"Personaliza",subtitle:"Crea tu propio diseño"}].map(({id,title,subtitle}) => {
     const familyProducts = products.filter(p => garmentFamilyOf(p) === id);
@@ -5280,6 +5282,9 @@ function EditorialHomeIntro({ products, settings, onGoCatalog, onGoWizard }) {
       <section className="kulto-editorial-hero" aria-label="Colección KULTO" style={{minHeight:`${Math.max(420,Math.min(1100,Number(heroMedia.height)||700))}px`}}>
         <img className="kulto-editorial-hero-photo" src={hero} alt="Moda urbana KULTO" style={{objectPosition:`${heroMedia.x ?? 50}% ${heroMedia.y ?? 50}%`,transform:`scale(${Math.max(50,Math.min(250,Number(heroMedia.zoom)||100))/100})`}} />
         <div className="kulto-editorial-hero-inner">
+          {season.id !== "normal" && (
+            <p style={{ marginBottom: 14 }}><span className="kulto-season-greeting"><SeasonalMotif seasonId={season.id} />{season.greeting}</span></p>
+          )}
           <p className="kulto-editorial-eyebrow">KULTO STORE <span>·</span> MODA URBANA · ESPAÑA</p>
           <h1 style={{whiteSpace:"pre-line"}}>{settings?.editorialHeroTitle || "STREETWEAR\nSIN LÍMITES"}</h1>
           <p>{peninsularText(settings?.editorialHeroSubtitle) || "Camisetas, oversize y sudaderas con diseños únicos. Moda urbana creada en España."}</p>
@@ -5321,7 +5326,7 @@ function EditorialHomeIntro({ products, settings, onGoCatalog, onGoWizard }) {
   );
 }
 
-function Home({ products, settings, reviews, customWorkGallery, onOpen, onGoCatalog, onGoWizard, onSearch, favorites, onToggleFavorite, onAddToCart }) {
+function Home({ products, settings, reviews, customWorkGallery, onOpen, onGoCatalog, onGoWizard, onSearch, favorites, onToggleFavorite, onAddToCart, season = NORMAL_THEME }) {
   // Un mismo diseño puede repetirse en varias prendas (mismo designGroup):
   // en portada se muestra una sola tarjeta por diseño.
   const dedupeByDesign = (list) => {
@@ -5422,7 +5427,7 @@ function Home({ products, settings, reviews, customWorkGallery, onOpen, onGoCata
 
   return (
     <div className="kulto-editorial-home">
-      <EditorialHomeIntro products={products} settings={settings} onGoCatalog={onGoCatalog} onGoWizard={onGoWizard} />
+      <EditorialHomeIntro products={products} settings={settings} onGoCatalog={onGoCatalog} onGoWizard={onGoWizard} season={season} />
 
       {starRail.length > 0 && (
         <section className="kulto-editorial-section" aria-label="Lo más vendido">
@@ -7628,7 +7633,7 @@ function isValidEmail(v) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 }
 
-function CartDrawer({ themeMode, cart, products, onClose, onUpdateQty, onRemove, onCheckout, customerName, setCustomerName, customerPhone, setCustomerPhone, customerEmail, setCustomerEmail, comment, setComment, deliveryMethod, setDeliveryMethod, address, setAddress, settings, sending, customer }) {
+function CartDrawer({ themeMode, cart, products, season = NORMAL_THEME, onClose, onUpdateQty, onRemove, onCheckout, customerName, setCustomerName, customerPhone, setCustomerPhone, customerEmail, setCustomerEmail, comment, setComment, deliveryMethod, setDeliveryMethod, address, setAddress, settings, sending, customer }) {
   const subtotal = cart.reduce((s, it) => s + it.qty * it.unitPrice, 0);
   const { subtotal: eligibleSubtotal, seasonal, hasExcluded } = discountableSubtotal(cart, settings, products || []);
   const itemCount = cart.reduce((s, it) => s + it.qty, 0);
@@ -7730,7 +7735,12 @@ function CartDrawer({ themeMode, cart, products, onClose, onUpdateQty, onRemove,
           </div>
         )}
         {cart.length === 0 ? (
-          <EmptyState text="Tu carrito está vacío. Explora el catálogo o personaliza una prenda." />
+          <>
+            <EmptyState text="Tu carrito está vacío. Explora el catálogo o personaliza una prenda." />
+            {season.id !== "normal" && season.emptyCartNote && (
+              <p className="kulto-season-empty-note"><SeasonalMotif seasonId={season.id} />{season.emptyCartNote}</p>
+            )}
+          </>
         ) : (
           <>
             <div className="flex flex-col gap-4 flex-1">
@@ -19195,7 +19205,7 @@ function NavLink({ label, active, onClick }) {
   );
 }
 
-function Header({ page, setPage, cartCount, onOpenCart, logoImage, logoText, customer, fontStep, onDecreaseFont, onIncreaseFont, socialLinks = {}, showAdminMenu = false, onGoAdminTab, onPreviewAsCustomer, productsMenuItems = [], megaMenuTileSettings = {}, megaMenuCardWidth = 186, megaMenuCardRatio = "4/3", onGoCatalog, products = [], onBack }) {
+function Header({ page, setPage, cartCount, cartPulse = 0, season = NORMAL_THEME, onOpenCart, logoImage, logoText, customer, fontStep, onDecreaseFont, onIncreaseFont, socialLinks = {}, showAdminMenu = false, onGoAdminTab, onPreviewAsCustomer, productsMenuItems = [], megaMenuTileSettings = {}, megaMenuCardWidth = 186, megaMenuCardRatio = "4/3", onGoCatalog, products = [], onBack }) {
   const [open, setOpen] = useState(false);
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
   const [searchOpen,setSearchOpen]=useState(false);
@@ -19307,6 +19317,11 @@ function Header({ page, setPage, cartCount, onOpenCart, logoImage, logoText, cus
             </>
           ) : (
             <span className="kulto-display text-xl tracking-wide" style={{ color: "var(--bone)" }}>{logoText || "KULTO"}</span>
+          )}
+          {season.id !== "normal" && (
+            <span className="kulto-season-badge" role="img" aria-label={season.greeting} title={season.greeting}>
+              <SeasonalMotif seasonId={season.id} />
+            </span>
           )}
         </button>
         </div>
@@ -19463,10 +19478,10 @@ function Header({ page, setPage, cartCount, onOpenCart, logoImage, logoText, cus
               )}
             </div>
           )}
-          <button onClick={onOpenCart} className="kulto-btn relative p-2 rounded-full" style={{ color: "var(--bone)" }}>
+          <button key={cartPulse} onClick={onOpenCart} className={`kulto-btn kulto-cart-button relative p-2 rounded-full${cartPulse ? " is-popping" : ""}`} style={{ color: "var(--bone)" }} aria-label="Abrir carrito">
             <ShoppingBag size={21} />
             {cartCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center" style={{ background: "var(--signal)", color: "var(--bone)" }}>
+              <span key={`count-${cartPulse}`} className={`kulto-cart-count absolute -top-0.5 -right-0.5 text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center${cartPulse ? " is-popping" : ""}`} style={{ background: "var(--signal)", color: "var(--bone)" }}>
                 {cartCount}
               </span>
             )}
@@ -19572,15 +19587,70 @@ function Header({ page, setPage, cartCount, onOpenCart, logoImage, logoText, cus
   );
 }
 
-function MarqueeStrip() {
-  const words = ["Sublimado a color completo", "Diseños originales", "Personaliza tu prenda", "Pide por WhatsApp"];
+// Motivo estacional en SVG propio (gorro / destellos / corona), sin emoji
+// ni librerías. Solo se pinta fuera del tema normal.
+function SeasonalMotif({ seasonId }) {
+  if (seasonId === "navidad") return (
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 40 38 12l10 7-6 17H24z" fill="#e8452c"/><rect x="11" y="38" width="36" height="10" rx="5" fill="#fff" stroke="#e5e5e5"/><circle cx="50" cy="18" r="7" fill="#fff" stroke="#e5e5e5"/></svg>
+  );
+  if (seasonId === "ano-nuevo") return (
+    <svg viewBox="0 0 64 64" aria-hidden="true"><g stroke="#d9a420" strokeWidth="4" strokeLinecap="round"><path d="M22 6v14M10 12l9 8M34 12l-9 8M8 26h14M36 26H22"/></g><circle cx="22" cy="25" r="4" fill="#e8452c"/><path d="M48 30l2.6 6.4L57 39l-6.4 2.6L48 48l-2.6-6.4L39 39l6.4-2.6z" fill="#f4ce53"/></svg>
+  );
+  if (seasonId === "reyes") return (
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 46V20l11 10L32 14l11 16 11-10v26z" fill="#f4ce53"/><rect x="8" y="44" width="48" height="8" rx="4" fill="#d9a420"/><circle cx="21" cy="38" r="4" fill="#e8452c"/><circle cx="32" cy="36" r="4" fill="#5b48b4"/><circle cx="43" cy="38" r="4" fill="#bee1ff"/></svg>
+  );
+  return null;
+}
+
+// Partículas al añadir al carrito según tema: copos, confeti dorado o
+// estrellas. Deterministas, breves y sin bloquear toques; el CSS las apaga
+// con prefers-reduced-motion.
+const SEASON_BURST_PARTICLES = Array.from({ length: 16 }, (_, i) => {
+  const angle = (i / 16) * Math.PI * 1.5 + 0.35;
+  const dist = 70 + ((i * 53) % 90);
+  return {
+    x: `${Math.round(-Math.abs(Math.cos(angle)) * dist - 20)}px`,
+    y: `${Math.round(Math.sin(angle) * dist * 0.9 + 30)}px`,
+    r: `${(i * 67) % 300 - 150}deg`,
+    size: 8 + ((i * 29) % 9),
+    delay: `${(i % 5) * 35}ms`,
+  };
+});
+function SeasonalCartBurst({ burst }) {
+  if (!burst || burst.seasonId === "normal") return null;
+  const colors = burst.seasonId === "navidad"
+    ? ["#ffffff", "#bee1ff", "#e8452c", "#f4ce53"]
+    : burst.seasonId === "reyes"
+      ? ["#f4ce53", "#5b48b4", "#ffffff", "#e8452c"]
+      : ["#f4ce53", "#e8452c", "#ffffff", "#d9a420"];
+  return createPortal(
+    <div key={burst.id} className="kulto-season-burst" aria-hidden="true">
+      {SEASON_BURST_PARTICLES.map((pt, i) => (
+        <span key={i} className="kulto-season-particle" style={{ width: pt.size, height: pt.size, animationDelay: pt.delay, "--burst-x": pt.x, "--burst-y": pt.y, "--burst-r": pt.r }}>
+          {burst.seasonId === "ano-nuevo" ? (
+            <svg viewBox="0 0 10 10"><rect x="1" y="2.5" width="8" height="5" fill={colors[i % colors.length]} /></svg>
+          ) : burst.seasonId === "reyes" ? (
+            <svg viewBox="0 0 24 24"><path d="M12 1l2.8 7.2L22 9l-5.6 4.8L18 21l-6-4-6 4 1.6-7.2L2 9l7.2-.8z" fill={colors[i % colors.length]} /></svg>
+          ) : (
+            <svg viewBox="0 0 24 24" stroke={colors[i % colors.length]} strokeWidth="2.4" strokeLinecap="round"><path d="M12 2v20M4 6l16 12M20 6L4 18" /></svg>
+          )}
+        </span>
+      ))}
+    </div>,
+    document.body
+  );
+}
+
+function MarqueeStrip({ season = NORMAL_THEME }) {
+  const words = [...(season.stripWords || []), "Sublimado a color completo", "Diseños originales", "Personaliza tu prenda", "Pide por WhatsApp"];
   const track = [...words, ...words];
+  const seasonal = season.id !== "normal";
   return (
-    <div className="overflow-hidden" style={{ background: "var(--signal)", borderBottom: "1px solid var(--line)" }}>
+    <div className={`overflow-hidden${seasonal ? " kulto-season-strip" : ""}`} style={{ background: "var(--signal)", borderBottom: "1px solid var(--line)" }}>
       <div className="kulto-marquee-track py-2">
         {track.map((w, i) => (
           <span key={i} className="kulto-display text-xs whitespace-nowrap px-6" style={{ color: "var(--bone)" }}>
-            {w} <span style={{ color: "var(--ink)" }}>·</span>
+            {w} <span className={seasonal ? "kulto-season-dot" : undefined} style={{ color: "var(--ink)" }}>·</span>
           </span>
         ))}
       </div>
@@ -20243,6 +20313,32 @@ export default function App() {
   };
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [cartOpen, setCartOpen] = useState(false);
+  // Tema estacional por fecha de Madrid (seasonal-theme.js): Navidad,
+  // Año Nuevo y Reyes; fuera de ventana, normal sin detalles. Se revisa
+  // cada minuto para que el cambio de medianoche se aplique sin recargar.
+  const [season, setSeason] = useState(() => resolveSeasonalTheme({ hostname: window.location.hostname, search: window.location.search }));
+  const [cartBurst, setCartBurst] = useState(null);
+  const [cartPulse, setCartPulse] = useState(0);
+  const seasonRef = useRef(season);
+  seasonRef.current = season;
+  useEffect(() => {
+    const apply = () => {
+      const next = resolveSeasonalTheme({ hostname: window.location.hostname, search: window.location.search });
+      setSeason((prev) => (prev.id === next.id ? prev : next));
+      document.documentElement.dataset.season = next.id;
+      const favicon = document.getElementById("kulto-favicon");
+      if (favicon && next.favicon) favicon.href = next.favicon;
+      const apple = document.getElementById("kulto-apple-icon");
+      if (apple) apple.href = next.appleTouchIcon;
+      const color = document.getElementById("kulto-theme-color");
+      if (color) color.content = next.themeColor;
+      const manifest = document.querySelector('link[rel="manifest"]');
+      if (manifest && next.manifest) manifest.href = next.manifest;
+    };
+    apply();
+    const timer = setInterval(apply, 60000);
+    return () => clearInterval(timer);
+  }, []);
   const [cart, setCart] = useState([]);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -20604,6 +20700,15 @@ export default function App() {
   const handleAddToCart = useCallback((item) => {
     trackStoreEvent("add_to_cart", { currency: "EUR", value: (Number(item.unitPrice) || 0) * (Number(item.qty) || 1), items: [ga4Item(item)] });
     setCart((prev) => [...prev, item]);
+    // Micro-animación estacional + pop del contador, en todos los puntos
+    // de añadido (tarjeta rápida, ficha y personalizar pasan por aquí).
+    // En tema normal no hay partículas; el contador reacciona igual.
+    setCartPulse((n) => n + 1);
+    if (seasonRef.current.id !== "normal") {
+      const burst = { id: Date.now(), seasonId: seasonRef.current.id };
+      setCartBurst(burst);
+      setTimeout(() => setCartBurst((b) => (b && b.id === burst.id ? null : b)), 1400);
+    }
   }, []);
 
   const handleUpdateQty = (cartId, qty) => setCart((prev) => prev.map((it) => (it.cartId === cartId ? { ...it, qty } : it)));
@@ -21628,7 +21733,7 @@ export default function App() {
   return (
     <div className="kulto-root min-h-screen flex flex-col" data-mode={themeMode}>
       <GlobalStyle colors={settings.theme} />
-      <Header page={page} setPage={setPage} onBack={goBack} cartCount={cartCount} onOpenCart={() => setCartOpen(true)} logoImage={settings.logoImage} logoText={settings.logoText} customer={customer} fontStep={fontStep} onDecreaseFont={decreaseFont} onIncreaseFont={increaseFont} socialLinks={{ instagram: settings.socialInstagram, facebook: settings.socialFacebook, tiktok: settings.socialTiktok }} showAdminMenu={hasAdminAccess} onGoAdminTab={jumpToAdminTab} onPreviewAsCustomer={() => { setPreviewAsCustomer(true); setPage("home"); }} productsMenuItems={settings.productsMenuItems || []} megaMenuTileSettings={settings.megaMenuTileMedia || {}} megaMenuCardWidth={settings.megaMenuCardWidth || 186} megaMenuCardRatio={settings.megaMenuCardRatio || "4/3"} onGoCatalog={goToCatalog} products={sellableProducts} />
+      <Header page={page} setPage={setPage} onBack={goBack} cartCount={cartCount} cartPulse={cartPulse} season={season} onOpenCart={() => setCartOpen(true)} logoImage={settings.logoImage} logoText={settings.logoText} customer={customer} fontStep={fontStep} onDecreaseFont={decreaseFont} onIncreaseFont={increaseFont} socialLinks={{ instagram: settings.socialInstagram, facebook: settings.socialFacebook, tiktok: settings.socialTiktok }} showAdminMenu={hasAdminAccess} onGoAdminTab={jumpToAdminTab} onPreviewAsCustomer={() => { setPreviewAsCustomer(true); setPage("home"); }} productsMenuItems={settings.productsMenuItems || []} megaMenuTileSettings={settings.megaMenuTileMedia || {}} megaMenuCardWidth={settings.megaMenuCardWidth || 186} megaMenuCardRatio={settings.megaMenuCardRatio || "4/3"} onGoCatalog={goToCatalog} products={sellableProducts} />
       {hasAdminAccess && previewAsCustomer && (
         <div className="sticky top-16 z-30 flex items-center justify-center gap-3 px-4 py-2 text-sm font-semibold" style={{ background: "var(--sun)", color: "var(--ink)" }}>
           <span>Estás viendo la web como la vería un cliente.</span>
@@ -21641,7 +21746,8 @@ export default function App() {
           </button>
         </div>
       )}
-      <MarqueeStrip />
+      <MarqueeStrip season={season} />
+      <SeasonalCartBurst burst={cartBurst} />
       {showAbandonedBanner && (
         <AbandonedCartBanner
           hours={Math.floor(hoursSince(cartSavedAt))}
@@ -21669,6 +21775,7 @@ export default function App() {
             favorites={customer?.favorites}
             onToggleFavorite={handleToggleFavorite}
             onAddToCart={handleAddToCart}
+            season={season}
           />
         )}
         {page === "catalog" && <Catalog key={`${catalogInitialGroup}|${catalogInitialCategory}|${catalogInitialSubcategory}|${catalogInitialFit}|${catalogInitialCollection}|${catalogSearchQuery}`} settings={settings} initialCollection={catalogInitialCollection} products={sellableProducts} categories={categories} groups={groups} onOpen={setSelectedProduct} initialQuery={catalogSearchQuery} initialGroup={catalogInitialGroup} initialCategory={catalogInitialCategory} initialSubcategory={catalogInitialSubcategory} initialFit={catalogInitialFit} favorites={customer?.favorites} onToggleFavorite={handleToggleFavorite} onGoHome={() => setPage("home")} onAddToCart={handleAddToCart} />}
@@ -21824,6 +21931,7 @@ export default function App() {
 
       {cartOpen && (
         <CartDrawer
+          season={season}
           themeMode={themeMode}
           cart={cart}
           onClose={() => setCartOpen(false)}

@@ -1,0 +1,110 @@
+/* Detalles estacionales (Navidad / Año Nuevo / Reyes).
+   Solo actúan cuando <html data-season="..."> no es "normal"; el tema lo
+   decide seasonal-theme.js por fecha de Madrid y fuera de ventana la
+   tienda es exactamente la de siempre. Sobrio: franja, insignia junto al
+   logo, contador del carrito y micro-animación al añadir. Nada tapa
+   productos ni precios. */
+
+:root{
+  --season-accent:#e8452c;
+  --season-accent-2:#f4ce53;
+  --season-strip-bg:#8f1d22;
+  --season-strip-fg:#ffffff;
+}
+html[data-season="ano-nuevo"]{
+  --season-accent:#d9a420;
+  --season-accent-2:#e8452c;
+  --season-strip-bg:#15131a;
+  --season-strip-fg:#f4ce53;
+}
+html[data-season="reyes"]{
+  --season-accent:#5b48b4;
+  --season-accent-2:#f4ce53;
+  --season-strip-bg:#3d2c7a;
+  --season-strip-fg:#ffffff;
+}
+
+/* Franja superior (la marquesina de siempre, vestida de temporada) */
+.kulto-season-strip{
+  background:
+    radial-gradient(circle at 12% 30%, rgba(255,255,255,.35) 0 2px, transparent 3px),
+    radial-gradient(circle at 38% 75%, rgba(255,255,255,.25) 0 2px, transparent 3px),
+    radial-gradient(circle at 63% 25%, rgba(255,255,255,.3) 0 2px, transparent 3px),
+    radial-gradient(circle at 87% 70%, rgba(255,255,255,.25) 0 2px, transparent 3px),
+    var(--season-strip-bg) !important;
+}
+.kulto-season-strip .kulto-display{ color:var(--season-strip-fg) !important; }
+.kulto-season-strip .kulto-season-dot{ color:var(--season-accent-2) !important; }
+
+/* Insignia junto al logo de cabecera */
+.kulto-season-badge{
+  display:inline-flex; align-items:center; justify-content:center;
+  width:26px; height:26px; flex:0 0 auto;
+  animation:kulto-season-badge-in .5s cubic-bezier(.2,.9,.3,1.4) both;
+}
+.kulto-season-badge svg{ width:100%; height:100%; display:block; }
+@keyframes kulto-season-badge-in{
+  from{ transform:translateY(-6px) rotate(-10deg) scale(.6); opacity:0; }
+  to{ transform:none; opacity:1; }
+}
+
+/* Saludo estacional en portada, junto al hero sin taparlo */
+.kulto-season-greeting{
+  display:inline-flex; align-items:center; gap:8px;
+  padding:7px 14px; border:1.5px solid var(--season-accent);
+  color:#000; background:#fff;
+  font-size:12px; font-weight:800; letter-spacing:.09em; text-transform:uppercase;
+}
+.kulto-season-greeting svg{ width:18px; height:18px; }
+
+/* Contador del carrito: color de temporada + pop al añadir */
+html[data-season="navidad"] .kulto-cart-count,
+html[data-season="ano-nuevo"] .kulto-cart-count,
+html[data-season="reyes"] .kulto-cart-count{
+  background:var(--season-accent) !important; color:#fff !important;
+}
+.kulto-cart-count.is-popping{ animation:kulto-cart-pop .55s cubic-bezier(.2,.9,.3,1.5) both; }
+.kulto-cart-button.is-popping{ animation:kulto-cart-wiggle .55s ease both; }
+@keyframes kulto-cart-pop{
+  0%{ transform:scale(1); } 35%{ transform:scale(1.65); }
+  65%{ transform:scale(.88); } 100%{ transform:scale(1); }
+}
+@keyframes kulto-cart-wiggle{
+  0%,100%{ transform:rotate(0); } 25%{ transform:rotate(-9deg); }
+  55%{ transform:rotate(7deg); } 80%{ transform:rotate(-3deg); }
+}
+
+/* Micro-animación al añadir al carrito: partículas desde la esquina del
+   carrito, breve, sin bloquear toques ni compra. */
+.kulto-season-burst{
+  position:fixed; inset:0; z-index:95; pointer-events:none; overflow:hidden;
+}
+.kulto-season-particle{
+  position:absolute; top:52px; right:34px;
+  width:10px; height:10px; opacity:0;
+  animation:kulto-season-particle 1.15s cubic-bezier(.15,.7,.3,1) both;
+}
+.kulto-season-particle svg{ width:100%; height:100%; display:block; }
+@keyframes kulto-season-particle{
+  0%{ transform:translate(0,0) rotate(0deg) scale(.5); opacity:0; }
+  12%{ opacity:1; }
+  100%{
+    transform:translate(var(--burst-x), var(--burst-y)) rotate(var(--burst-r)) scale(1.05);
+    opacity:0;
+  }
+}
+
+/* Nota estacional en el carrito vacío */
+.kulto-season-empty-note{
+  display:flex; align-items:center; justify-content:center; gap:8px;
+  margin-top:10px; font-size:13px; font-weight:700; color:var(--season-accent);
+  text-align:center;
+}
+.kulto-season-empty-note svg{ width:20px; height:20px; flex:0 0 auto; }
+
+@media (prefers-reduced-motion: reduce){
+  .kulto-season-burst{ display:none !important; }
+  .kulto-season-badge,
+  .kulto-cart-count.is-popping,
+  .kulto-cart-button.is-popping{ animation:none !important; }
+}
