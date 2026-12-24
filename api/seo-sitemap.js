@@ -1,4 +1,4 @@
-import {ORIGIN,xml,publishedCategories,productUrl,categoryUrl,collectionUrl,publishedSettings,loadCatalog,LANDINGS,productLastmod} from "./seo-lib.js";
+import {ORIGIN,xml,publishedCategories,productUrl,categoryUrl,collectionUrl,publishedSettings,loadCatalog,LANDINGS,productLastmod,dedupeExactDuplicates} from "./seo-lib.js";
 
 let lastGood = null;
 function send(res, body) {
@@ -18,7 +18,9 @@ export default async function handler(req,res) {
     for (const path of ["/envios","/privacidad","/aviso-legal","/condiciones"]) add(ORIGIN+path);
     for (const category of categories) add(categoryUrl(category));
     for (const banner of settings.banners) add(collectionUrl(banner.title));
-    for (const product of products) add(productUrl(product), productLastmod(product));
+    // Secundarias exactas fuera del sitemap: su ficha sigue accesible y
+    // canonicaliza a la primaria, pero no se anuncia como URL indexable.
+    for (const product of dedupeExactDuplicates(products)) add(productUrl(product), productLastmod(product));
     const body='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+
       entries.map(({url,lastmod})=>'  <url><loc>'+xml(url)+'</loc>'+(lastmod?'<lastmod>'+lastmod+'</lastmod>':"")+'</url>').join('\n')+'\n</urlset>\n';
     lastGood = body;

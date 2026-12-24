@@ -210,6 +210,82 @@ export function photoOf(p) {
   ];
   return candidates.find(v => typeof v === "string" && /^https:\/\//i.test(v)) || null;
 }
+// Duplicados EXACTOS (causa demostrada de «Duplicada: Google ha elegido una
+// canónica diferente»): copias del mismo producto que solo difieren en el ID.
+// Criterio estricto y conservador sobre campos ya cargados por la capa SEO:
+// nombre crudo y visible normalizados + categoría/subcategoría/grupo(s) +
+// prenda + precio efectivo (y de oferta) + foto principal + colores + tallas
+// + descripción. Si falta cualquier campo clave (nombre, categoría, precio,
+// foto, colores o tallas) el producto NO entra en ningún grupo: una copia con
+// otra foto u otro precio es un producto distinto a efectos SEO.
+export function exactDuplicateKey(product) {
+  if (!product || typeof product !== "object" || !safeId(product.id)) return null;
+  const rawName = slug(product.name);
+  const category = slug(product.category);
+  const price = priceOf(product);
+  const photo = photoOf(product);
+  const facts = productFacts(product);
+  const colors = facts.colors.map(c => slug(c)).filter(Boolean).sort();
+  const sizes = facts.sizes.map(s => slug(s)).filter(Boolean).sort();
+  if (!rawName || !category || price === null || !photo || !colors.length || !sizes.length) return null;
+  const norm = (v) => slug(v);
+  const list = (values) => [...new Set((Array.isArray(values) ? values : []).map(norm).filter(Boolean))].sort();
+  return JSON.stringify([
+    rawName,
+    slug(displayProductName(product)),
+    category,
+    norm(product.subcategory),
+    norm(product.group),
+    norm(product.designGroup),
+    list(product.extraCategories),
+    slug(garmentLabel(product)),
+    price.toFixed(2),
+    product.tags?.oferta && product.salePrice ? Number(product.salePrice).toFixed(2) : "",
+    photo,
+    colors,
+    sizes,
+    String(product.description || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().toLowerCase(),
+  ]);
+}
+function duplicateAge(product) {
+  const time = new Date(product?.createdAt || product?.updatedAt || product?.modifiedAt).getTime();
+  return Number.isFinite(time) && time > 0 ? time : Number.POSITIVE_INFINITY;
+}
+// Mapa id -> producto primario de su grupo exacto (solo grupos de 2+).
+// Primaria determinista: la más antigua y, a igualdad, el ID menor.
+export function exactDuplicatePrimaries(products) {
+  const groups = new Map();
+  for (const product of Array.isArray(products) ? products : []) {
+    const key = exactDuplicateKey(product);
+    if (!key) continue;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(product);
+  }
+  const primaries = new Map();
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const primary = [...group].sort((a, b) =>
+      duplicateAge(a) - duplicateAge(b) || String(a.id).localeCompare(String(b.id)))[0];
+    for (const product of group) primaries.set(product.id, primary);
+  }
+  return primaries;
+}
+// Producto al que debe canonicalizar `product`: él mismo salvo que sea
+// secundaria exacta de otra copia, en cuyo caso la primaria del grupo.
+export function canonicalProductFor(product, catalog) {
+  if (!product) return product;
+  const primary = exactDuplicatePrimaries(catalog).get(product.id);
+  return primary && primary.id !== product.id ? primary : product;
+}
+// Quita las secundarias exactas conservando el orden; `catalog` permite
+// juzgar contra el catálogo completo aunque `products` sea un subconjunto.
+export function dedupeExactDuplicates(products, catalog = products) {
+  const primaries = exactDuplicatePrimaries(catalog);
+  return (Array.isArray(products) ? products : []).filter(product => {
+    const primary = primaries.get(product?.id);
+    return !primary || primary.id === product.id;
+  });
+}
 export function storefrontLink(p) {
   return ORIGIN + "/?producto=" + encodeURIComponent(p.id);
 }
