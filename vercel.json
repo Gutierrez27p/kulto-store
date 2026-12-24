@@ -73,6 +73,14 @@
       "destination": "/api/seo-pages?kind=landing&page=ropa-personalizada-sabadell"
     },
     {
+      "source": "/camisetas-personalizadas-con-foto",
+      "destination": "/api/seo-pages?kind=landing&page=camisetas-personalizadas-con-foto"
+    },
+    {
+      "source": "/regalos-personalizados",
+      "destination": "/api/seo-pages?kind=landing&page=regalos-personalizados"
+    },
+    {
       "source": "/sitemap-catalogo.xml",
       "destination": "/api/seo-sitemap"
     }

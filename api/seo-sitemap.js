@@ -1,4 +1,4 @@
-import {ORIGIN,xml,publishedCategories,productUrl,categoryUrl,collectionUrl,publishedSettings,loadCatalog,LANDINGS,productLastmod,dedupeExactDuplicates} from "./seo-lib.js";
+import {ORIGIN,xml,slug,publishedCategories,productUrl,categoryUrl,collectionUrl,publishedSettings,loadCatalog,LANDINGS,productLastmod,dedupeExactDuplicates} from "./seo-lib.js";
 
 let lastGood = null;
 function send(res, body) {
@@ -16,8 +16,20 @@ export default async function handler(req,res) {
     add(ORIGIN+"/");
     for (const landing of LANDINGS) add(ORIGIN+landing.path);
     for (const path of ["/envios","/privacidad","/aviso-legal","/condiciones"]) add(ORIGIN+path);
-    for (const category of categories) add(categoryUrl(category));
-    for (const banner of settings.banners) add(collectionUrl(banner.title));
+    // Categorías/colecciones sin prendas fuera del sitemap: anunciar una
+    // página vacía es candidato a soft-404 y no aporta captación.
+    for (const category of categories) {
+      if (products.some(p => p.category === category || (p.extraCategories || []).includes(category))) add(categoryUrl(category));
+    }
+    for (const banner of settings.banners) {
+      const words = slug([banner.title, banner.group].join(" ")).split("-").filter(w => w.length > 3);
+      // Criterio conservador (raíz de 4 letras, como «cromo» en Cromados):
+      // ante la duda la colección se queda en el sitemap.
+      const has = products.some(p => (banner.group && (p.group === banner.group || p.designGroup === banner.group)) ||
+        words.some(w => [p.name, p.category, p.subcategory, p.group, p.designGroup, ...(p.extraCategories || [])]
+          .join(" ").toLowerCase().includes(w.slice(0, 4))));
+      if (has) add(collectionUrl(banner.title));
+    }
     // Secundarias exactas fuera del sitemap: su ficha sigue accesible y
     // canonicaliza a la primaria, pero no se anuncia como URL indexable.
     for (const product of dedupeExactDuplicates(products)) add(productUrl(product), productLastmod(product));

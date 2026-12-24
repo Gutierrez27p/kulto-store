@@ -1,4 +1,4 @@
-import { ORIGIN,slug,escapeHtml,readOne,parseJson,publishedCategories,publishedIds,getPublishedProduct,photoOf,productUrl,productPath,parseProductParam,categoryUrl,collectionUrl,storefrontLink,layout,respondHtml,displayProductName,garmentLabel,priceOf,formatEuro,publishedSettings,loadCatalog,LANDINGS,INSTAGRAM_URL,productDescription,productFacts,canonicalProductFor,dedupeExactDuplicates,exactDuplicateKey } from "./seo-lib.js";
+import { ORIGIN,slug,escapeHtml,readOne,parseJson,publishedCategories,publishedIds,getPublishedProduct,photoOf,productUrl,productPath,parseProductParam,categoryUrl,collectionUrl,storefrontLink,layout,respondHtml,displayProductName,garmentLabel,priceOf,formatEuro,publishedSettings,loadCatalog,LANDINGS,INSTAGRAM_URL,productDescription,productFacts,canonicalProductFor,dedupeExactDuplicates,exactDuplicateKey,COLLECTION_COPY,CATEGORY_COPY } from "./seo-lib.js";
 import { legalPage } from "./legal-pages.js";
 
 const notFound = (res, what) => respondHtml(res,404,layout({title:what+" no encontrada | KULTO STORE",description:"Esta página no está disponible.",canonical:ORIGIN+"/",robots:"noindex,follow",ogType:"website",body:"<h1>"+what+" no encontrada</h1><p><a href=\"/\">Volver a la tienda</a></p>"}));
@@ -16,7 +16,7 @@ function productCards(products, subtitleFor) {
 // sudadera en la foto: se dice tal cual en vez de etiquetarlo como tal.
 const sudaderaSubtitle = (p) => /sudadera|hoodie/i.test([p.category,p.subcategory,p.name].join(" "))
   ? garmentLabel(p) : "También disponible en sudadera";
-function faqBlock(settings, local) {
+function faqBlock(settings, local, extra = []) {
   const free = settings.freeShippingThreshold;
   const items = [
     ["¿Cómo pido mi prenda personalizada?", "Elige la prenda, el color y la talla, sube tu diseño y revisa la vista previa. Confirmamos el pedido contigo por WhatsApp antes de producirlo."],
@@ -27,6 +27,7 @@ function faqBlock(settings, local) {
   ];
   if (local === "barcelona") items.push(["¿Enviáis a Barcelona centro, Eixample, Poblenou y Badalona?", "Sí. Somos una tienda online: producimos a pedido y enviamos a Barcelona centro, el Eixample, Poblenou, Badalona y toda España. La recogida local es en Sabadell."]);
   if (local === "sabadell") items.push(["¿Puedo recoger mi pedido en Sabadell?", "Sí, la recogida local en Sabadell se coordina al confirmar el pedido. También enviamos a Barcelona y al resto de España."]);
+  for (const item of extra) items.push(item);
   return { items, html: '<section class="faq"><h2>Preguntas frecuentes</h2>'+items.map(([q,a])=>"<h3>"+escapeHtml(q)+"</h3><p>"+escapeHtml(a)+"</p>").join("")+"</section>" };
 }
 const faqSchema = (items) => ({"@type":"FAQPage",mainEntity:items.map(([q,a])=>({"@type":"Question",name:q,acceptedAnswer:{"@type":"Answer",text:a}}))});
@@ -48,10 +49,35 @@ const matches = (p, keywords, exclude=[]) => {
   const garmentText = [p.name,p.category,p.subcategory].join(" ").toLowerCase();
   return keywords.some(k=>text.includes(k)) && !exclude.some(k=>garmentText.includes(k));
 };
-async function sampleProducts(filter, limit=12, catalog=null) {
+const nameBase = (p) => slug(displayProductName(p)).replace(/-\d+$/, "");
+export function diverseSample(products, limit=12, seed="") {
+  const pool = [...products];
+  if (seed && pool.length > limit) {
+    let hash = 0; for (const ch of seed) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+    const offset = hash % pool.length;
+    pool.push(...pool.splice(0, offset));
+  }
+  const perBase = new Map(); const picked = []; const rest = [];
+  for (const p of pool) {
+    const base = nameBase(p); const count = perBase.get(base) || 0;
+    if (count < 2) { perBase.set(base, count + 1); picked.push(p); } else rest.push(p);
+    if (picked.length >= limit) break;
+  }
+  return picked.length >= limit ? picked : [...picked, ...rest].slice(0, limit);
+}
+async function sampleProducts(filter, limit=12, catalog=null, seed="") {
   const products = catalog || await loadCatalog();
   // Tarjetas sin duplicar: de cada grupo exacto solo sale la primaria.
-  return dedupeExactDuplicates(products.filter(p => filter(p) && photoOf(p)), products).slice(0,limit);
+  return diverseSample(dedupeExactDuplicates(products.filter(p => filter(p) && photoOf(p)), products), limit, seed);
+}
+// Texto editorial con enlaces internos [texto](/ruta); todo lo demás escapado.
+function richText(text) {
+  return escapeHtml(text).replace(/\[([^\]]+)\]\((\/[a-z0-9\/-]*)\)/g,
+    (m, label, path) => '<a href="' + ORIGIN + path + '">' + label + "</a>");
+}
+function sectionsHtml(sections) {
+  return (sections || []).map(sec => "<section><h2>" + escapeHtml(sec.h2) + "</h2>" +
+    sec.body.map(p => "<p>" + richText(p) + "</p>").join("") + "</section>").join("");
 }
 const redirectLowercase = (res, path) => {
   res.statusCode = 301; res.setHeader("Location", ORIGIN + path);
@@ -179,13 +205,14 @@ export default async function handler(req,res) {
         filter=(p)=>matches(p,words) || (banner.group && (p.group===banner.group || p.designGroup===banner.group));
         storeLink=ORIGIN+"/";
       }
-      const products=await sampleProducts(filter,24);
+      const products=await sampleProducts(filter,24,null,canonical);
       const prices=products.map(priceOf).filter(v=>v!==null);
       const from=prices.length?Math.min(...prices):null;
-      const description=(subtitle||("Descubre "+title.toLowerCase()+" de KULTO STORE: ropa urbana y personalizada producida a pedido"+(from!==null?", desde "+formatEuro(from):"")+", con envíos a Barcelona y toda España.")).slice(0,300);
+      const editorial=(kind==="category"?CATEGORY_COPY:COLLECTION_COPY)[requested]||"";
+      const description=((editorial||subtitle)||("Descubre "+title.toLowerCase()+" de KULTO STORE: ropa urbana y personalizada producida a pedido"+(from!==null?", desde "+formatEuro(from):"")+", con envíos a Barcelona y toda España.")).slice(0,300);
       const faq=faqBlock(settings);
       const body='<nav><a href="/">Inicio</a> / '+(kind==="category"?"Categorías":"Colecciones")+"</nav>"+
-        "<h1>"+escapeHtml(title)+"</h1><p>"+escapeHtml(description)+"</p>"+
+        "<h1>"+escapeHtml(title)+"</h1><p>"+escapeHtml(description)+"</p>"+(subtitle&&editorial?"<p>"+escapeHtml(subtitle)+"</p>":"")+
         (image?'<p><img src="'+escapeHtml(image)+'" alt="'+escapeHtml("Colección "+title+" de KULTO")+'" width="1060" height="600"></p>':"")+
         (from!==null?"<p>Precios desde <strong>"+formatEuro(from)+"</strong>.</p>":"")+
         '<p><a class="cta" href="'+escapeHtml(storeLink)+'">Ver en la tienda</a> <a href="'+ORIGIN+'/?personalizar=1">Personalizar mi prenda</a></p>'+
@@ -196,6 +223,7 @@ export default async function handler(req,res) {
         howItWorks(settings)+faq.html+await exploreBlock();
       const schema=graph(breadcrumb([["Inicio",ORIGIN+"/"],[title,canonical]]),itemList(products),faqSchema(faq.items));
       respondHtml(res,200,layout({title:title+" | Ropa personalizada en España | KULTO STORE",description,canonical,
+        robots:products.length?"index,follow":"noindex,follow",
         image:image||(products[0]?photoOf(products[0]):null),schema,body,ogType:"website"}));
       return;
     }
@@ -203,11 +231,11 @@ export default async function handler(req,res) {
       const landing=LANDINGS.find(l=>l.path==="/"+String(req.query.page||""));
       if (!landing) { notFound(res,"Página"); return; }
       const settings=await publishedSettings();
-      const products=await sampleProducts(p=>matches(p,landing.keywords,landing.exclude),12);
+      const products=await sampleProducts(p=>matches(p,landing.keywords,landing.exclude),12,null,landing.path);
       const prices=products.map(priceOf).filter(v=>v!==null);
       const from=prices.length?Math.min(...prices):settings.personalizedBasePrice;
       const local=landing.path.includes("barcelona")?"barcelona":landing.path.includes("sabadell")?"sabadell":null;
-      const faq=faqBlock(settings,local);
+      const faq=faqBlock(settings,local,landing.faq||[]);
       const canonical=ORIGIN+landing.path;
       const others=LANDINGS.filter(l=>l.path!==landing.path)
         .map(l=>'<li><a href="'+ORIGIN+l.path+'">'+escapeHtml(l.h1)+"</a></li>").join("");
@@ -219,7 +247,7 @@ export default async function handler(req,res) {
           (landing.path==="/sudaderas-personalizadas" && products.some(p=>sudaderaSubtitle(p)!=="Sudadera personalizada")
             ? "<p>Estos diseños también se pueden pedir en sudadera, con capucha o sin capucha. O crea la tuya con tu foto o tu diseño en Personalizar.</p>" : "")+
           '<div class="list">'+productCards(products, landing.path==="/sudaderas-personalizadas" ? sudaderaSubtitle : undefined)+"</div>":"")+
-        faq.html+"<h2>También te puede interesar</h2><ul>"+others+"</ul>"+await exploreBlock()+
+        sectionsHtml(landing.sections)+faq.html+"<h2>También te puede interesar</h2><ul>"+others+"</ul>"+await exploreBlock()+
         '<p>Síguenos en <a href="'+INSTAGRAM_URL+'">Instagram @kulto25</a> para ver trabajos reales y novedades.</p>';
       const schema=graph(breadcrumb([["Inicio",ORIGIN+"/"],[landing.h1,canonical]]),itemList(products),faqSchema(faq.items));
       respondHtml(res,200,layout({title:landing.title,description:landing.description,canonical,

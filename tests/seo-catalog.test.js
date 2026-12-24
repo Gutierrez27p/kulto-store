@@ -64,7 +64,9 @@ test("sitemap includes live products and categories",async()=>{
     await sitemap({method:"GET"},res);
     assert.equal(res.statusCode,200);
     assert.match(res.body,/\/producto\/camiseta-personalizada-camiseta-test-p_test123/);
-    assert.match(res.body,/\/categoria\/sudaderas-con-capucha/);
+    assert.match(res.body,/\/categoria\/camisetas/);
+    // Categoría sin prendas: fuera del sitemap (candidata a soft-404).
+    assert.doesNotMatch(res.body,/\/categoria\/sudaderas-con-capucha/);
   } finally {globalThis.fetch=original;}
 });
 
