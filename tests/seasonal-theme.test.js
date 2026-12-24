@@ -161,3 +161,29 @@ test("la animación de carrito es visible sobre blanco y dura ~2s", () => {
   assert.match(css, /\.kulto-season-burst\{[^}]*pointer-events:none/);
   assert.match(css, /prefers-reduced-motion: reduce\)\{\s*\.kulto-season-burst\{ display:none/);
 });
+
+test("el gorro va encima del logo, no flotando a la derecha", () => {
+  const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../src/seasonal.css", import.meta.url), "utf8");
+  assert.match(app, /kulto-season-logo-wrap/);
+  assert.match(app, /kulto-season-logo-hat/);
+  assert.doesNotMatch(app, /kulto-season-badge/);
+  // Asentado sobre la última letra: absoluto, solapando arriba a la derecha.
+  assert.match(css, /\.kulto-season-logo-hat\{[^}]*position:absolute; top:-15px; right:-9px/);
+  assert.match(css, /@media \(max-width:480px\)\{\s*\.kulto-season-logo-hat/);
+});
+
+test("drawer con velo desenfocado, spinner al añadir y progreso suave", () => {
+  const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../src/storefront.css", import.meta.url), "utf8");
+  assert.match(app, /kulto-cart-backdrop/);
+  assert.match(app, /kulto-cart-panel/);
+  assert.match(css, /backdrop-filter:blur\(6px\)/);
+  assert.match(css, /@keyframes kulto-cart-slide/);
+  assert.match(app, /kulto-add-spinner/);
+  assert.match(css, /@keyframes kulto-add-spin/);
+  // La barra de envío gratis ya existía con importe restante; ahora anima.
+  assert.match(app, /Te faltan \$\{formatPrice\(settings\.freeShippingThreshold - subtotal\)\} para envío gratis/);
+  assert.match(css, /\.kulto-cart-progress-fill\{[^}]*transition:width \.55s/);
+  assert.match(css, /prefers-reduced-motion: reduce\)\{\s*\.kulto-cart-backdrop/);
+});

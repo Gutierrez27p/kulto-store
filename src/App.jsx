@@ -3611,6 +3611,7 @@ function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCar
   const [quickAud, setQuickAud] = useState(() => audsOf(product)[0] || "h");
   const [quickQty, setQuickQty] = useState(1);
   const [quickJustAdded, setQuickJustAdded] = useState(false);
+  const [quickAdding, setQuickAdding] = useState(false);
 
   // Si el cliente sigue scrolleando la página con la ventanita abierta, la
   // cerramos sola en vez de dejarla flotando pegada a la pantalla.
@@ -3651,8 +3652,9 @@ function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCar
       previewImage: cardImage || null,
     };
     onAddToCart(item);
-    setQuickJustAdded(true);
-    setTimeout(() => { setQuickJustAdded(false); setQuickOpen(false); }, 1100);
+    setQuickAdding(true);
+    setTimeout(() => { setQuickAdding(false); setQuickJustAdded(true); }, 380);
+    setTimeout(() => { setQuickJustAdded(false); setQuickOpen(false); }, 1500);
   };
 
   const discountPct = onSale && product.price > 0
@@ -3840,7 +3842,7 @@ function ProductCard({ product, onOpen, isFavorite, onToggleFavorite, onAddToCar
               disabled={hasSizes && quickSizeIdx === null}
 className="kulto-pdp-add" style={{ minHeight: 52 }}
             >
-              {quickJustAdded ? "Añadido" : hasSizes && quickSizeIdx === null ? "Elige una talla" : "Añadir al carrito"}
+              {quickAdding ? (<><span className="kulto-add-spinner" aria-hidden="true" /> Añadiendo…</>) : quickJustAdded ? (<><Check size={18} /> Añadido</>) : hasSizes && quickSizeIdx === null ? "Elige una talla" : "Añadir al carrito"}
             </button>
           </div>
         </div>,
@@ -3997,6 +3999,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
   const [feedbackSelected, setFeedbackSelected] = useState([]);
   const [qty, setQty] = useState(1);
   const [justAdded, setJustAdded] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
   const touchStartX = useRef(null);
   const [hoverZoom, setHoverZoom] = useState(false);
@@ -4099,8 +4102,9 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
       previewImage: activeImage || null,
     };
     onAddToCart(item);
-    setJustAdded(true);
-    setTimeout(() => setJustAdded(false), 2200);
+    setAdding(true);
+    setTimeout(() => { setAdding(false); setJustAdded(true); }, 380);
+    setTimeout(() => setJustAdded(false), 2400);
   };
 
   return (
@@ -4500,7 +4504,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
         </div>
 
         <button onClick={handleAdd} disabled={outOfStock} className="kulto-pdp-add">
-          {outOfStock ? "Sin stock por ahora" : justAdded ? (<><Check size={18} /> Añadido al carrito</>) : (<><ShoppingBag size={18} /> Añadir al carrito</>)}
+          {outOfStock ? "Sin stock por ahora" : adding ? (<><span className="kulto-add-spinner" aria-hidden="true" /> Añadiendo…</>) : justAdded ? (<><Check size={18} /> Añadido al carrito</>) : (<><ShoppingBag size={18} /> Añadir al carrito</>)}
         </button>
         {outOfStock && <RestockNotifyForm product={product} />}
         <TrustSteps settings={settings} />
@@ -4508,7 +4512,7 @@ function ProductConfigurator({ product, settings, onAddToCart, compact, reviews 
           <div className="kulto-pdp-stickybar">
             <span className="kulto-pdp-price-now" style={{ fontSize: 18 }}>{formatPrice(unitPrice)}</span>
             <button onClick={handleAdd} disabled={outOfStock} className="kulto-pdp-add">
-              {outOfStock ? "Sin stock" : justAdded ? "Añadido" : "Añadir al carrito"}
+              {outOfStock ? "Sin stock" : adding ? "Añadiendo…" : justAdded ? "Añadido" : "Añadir al carrito"}
             </button>
           </div>
         )}
@@ -6814,6 +6818,7 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
   const [composed, setComposed] = useState({ front: null, back: null, sleeveLeft: null, sleeveRight: null });
   const [qty, setQty] = useState(1);
   const [justAdded, setJustAdded] = useState(false);
+  const [adding, setAdding] = useState(false);
   // Qué foto de la vista final se está mostrando (adelante/atrás/mangas, todas
   // en una sola tarjeta que se navega con flechitas en vez de 4 cuadros sueltos).
   const [previewIdx, setPreviewIdx] = useState(0);
@@ -7061,13 +7066,14 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
       points: prod.points ?? null,
     };
     onAddToCart(item);
-    setJustAdded(true);
+    setAdding(true);
+    setTimeout(() => { setAdding(false); setJustAdded(true); }, 380);
     // Dejamos ver el "¡Agregado!" un momento y despues volvemos al inicio —
     // antes se quedaba trabado en esta pantalla sin avisar que ya terminó.
     setTimeout(() => {
       setJustAdded(false);
       onGoHome?.();
-    }, 1400);
+    }, 1800);
   };
 
   return (
@@ -7554,7 +7560,7 @@ function Wizard({ products, categories, settings, designLibrary, designFolders, 
                     className="kulto-btn text-sm font-semibold px-5 py-2.5 rounded-full flex items-center gap-2"
                     style={{ background: justAdded ? "var(--sun)" : "var(--signal)", color: justAdded ? "var(--ink)" : "var(--bone)" }}
                   >
-                    {justAdded ? <><Check size={16} /> ¡Añadido!</> : "Añadir al carrito"}
+                    {adding ? <><span className="kulto-add-spinner" aria-hidden="true" /> Añadiendo…</> : justAdded ? <><Check size={16} /> ¡Añadido!</> : "Añadir al carrito"}
                   </button>
                 </div>
               </div>
@@ -7714,11 +7720,11 @@ function CartDrawer({ themeMode, cart, products, season = NORMAL_THEME, onClose,
   const canCheckout = emailOk && addressOk;
 
   return createPortal(
-    <div className="kulto-root fixed inset-0 z-50 flex justify-end" style={{ background: "rgba(0,0,0,0.6)" }} onClick={onClose}>
+    <div className="kulto-root kulto-cart-backdrop fixed inset-0 z-50 flex justify-end" onClick={onClose}>
       <div
         onClick={(e) => e.stopPropagation()}
         data-mode={themeMode}
-        className="kulto-shop kulto-cart kulto-product-modal-panel w-full sm:w-[460px] h-full overflow-y-auto kulto-scrollbar p-5 md:p-7 flex flex-col"
+        className="kulto-shop kulto-cart kulto-cart-panel kulto-product-modal-panel w-full sm:w-[460px] h-full overflow-y-auto kulto-scrollbar p-5 md:p-7 flex flex-col"
         style={{ background: "#fff", borderLeft: "1px solid #e5e5e5" }}
       >
         <div className="flex items-center justify-between mb-5">
@@ -19309,18 +19315,28 @@ function Header({ page, setPage, cartCount, cartPulse = 0, season = NORMAL_THEME
             <ChevronLeft size={22} />
           </button>
         )}
-        <button onClick={() => go("home")} className="flex items-center gap-2.5">
+        <button onClick={() => go("home")} className="flex items-center gap-2.5" aria-label={season.id !== "normal" ? `${logoText || "KULTO"} — ${season.greeting}` : (logoText || "KULTO")}>
           {logoImage ? (
             <>
               <img src={logoImage} alt={logoText || "Logo"} className="kulto-header-logo h-9 w-9 object-contain" />
-              {logoText && <span className="kulto-display text-lg tracking-wide" style={{ color: "var(--bone)" }}>{logoText}</span>}
+              {logoText && (
+                <span className="kulto-season-logo-wrap kulto-display text-lg tracking-wide" style={{ color: "var(--bone)" }}>
+                  {logoText}
+                  {season.id !== "normal" && (
+                    <span className="kulto-season-logo-hat" aria-hidden="true"><SeasonalMotif seasonId={season.id} /></span>
+                  )}
+                </span>
+              )}
+              {!logoText && season.id !== "normal" && (
+                <span className="kulto-season-logo-hat kulto-season-logo-hat--image" aria-hidden="true"><SeasonalMotif seasonId={season.id} /></span>
+              )}
             </>
           ) : (
-            <span className="kulto-display text-xl tracking-wide" style={{ color: "var(--bone)" }}>{logoText || "KULTO"}</span>
-          )}
-          {season.id !== "normal" && (
-            <span className="kulto-season-badge" role="img" aria-label={season.greeting} title={season.greeting}>
-              <SeasonalMotif seasonId={season.id} />
+            <span className="kulto-season-logo-wrap kulto-display text-xl tracking-wide" style={{ color: "var(--bone)" }}>
+              {logoText || "KULTO"}
+              {season.id !== "normal" && (
+                <span className="kulto-season-logo-hat" aria-hidden="true"><SeasonalMotif seasonId={season.id} /></span>
+              )}
             </span>
           )}
         </button>

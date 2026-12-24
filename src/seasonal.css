@@ -36,16 +36,25 @@ html[data-season="reyes"]{
 .kulto-season-strip .kulto-display{ color:var(--season-strip-fg) !important; }
 .kulto-season-strip .kulto-season-dot{ color:var(--season-accent-2) !important; }
 
-/* Insignia junto al logo de cabecera */
-.kulto-season-badge{
-  display:inline-flex; align-items:center; justify-content:center;
-  width:26px; height:26px; flex:0 0 auto;
-  animation:kulto-season-badge-in .5s cubic-bezier(.2,.9,.3,1.4) both;
+/* Motivo de temporada ENCIMA del logo: el gorro navideño asentado sobre
+   la última letra de KULTO (la O), inclinado y solapando la letra, sin
+   hueco flotante a la derecha como en la primera versión. Año Nuevo y
+   Reyes llevan su destello/corona en el mismo sitio. */
+.kulto-season-logo-wrap{ position:relative; display:inline-block; }
+.kulto-season-logo-hat{
+  position:absolute; top:-15px; right:-9px;
+  width:27px; height:27px; pointer-events:none;
+  transform:rotate(14deg);
+  filter:drop-shadow(0 1px 2px rgba(21,19,26,.3));
+  animation:kulto-season-hat-in .55s cubic-bezier(.2,.9,.3,1.4) both;
 }
-.kulto-season-badge svg{ width:100%; height:100%; display:block; }
-@keyframes kulto-season-badge-in{
-  from{ transform:translateY(-6px) rotate(-10deg) scale(.6); opacity:0; }
-  to{ transform:none; opacity:1; }
+.kulto-season-logo-hat svg{ width:100%; height:100%; display:block; }
+@keyframes kulto-season-hat-in{
+  from{ transform:translateY(-8px) rotate(-6deg) scale(.55); opacity:0; }
+  to{ transform:rotate(14deg); opacity:1; }
+}
+@media (max-width:480px){
+  .kulto-season-logo-hat{ top:-13px; right:-8px; width:24px; height:24px; }
 }
 
 /* Saludo estacional en portada, junto al hero sin taparlo */
@@ -123,7 +132,7 @@ html[data-season="reyes"] .kulto-cart-count{
 
 @media (prefers-reduced-motion: reduce){
   .kulto-season-burst{ display:none !important; }
-  .kulto-season-badge,
+  .kulto-season-logo-hat,
   .kulto-cart-count.is-popping,
   .kulto-cart-button.is-popping{ animation:none !important; }
 }
