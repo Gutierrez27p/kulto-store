@@ -1,4 +1,4 @@
-import { ORIGIN,slug,escapeHtml,readOne,parseJson,publishedCategories,publishedIds,getPublishedProduct,photoOf,productUrl,productPath,parseProductParam,categoryUrl,collectionUrl,storefrontLink,layout,respondHtml,displayProductName,garmentLabel,priceOf,formatEuro,publishedSettings,loadCatalog,LANDINGS,INSTAGRAM_URL,productDescription,productFacts } from "./seo-lib.js";
+import { ORIGIN,slug,escapeHtml,readOne,parseJson,publishedCategories,publishedIds,getPublishedProduct,photoOf,productUrl,productPath,parseProductParam,categoryUrl,collectionUrl,storefrontLink,layout,respondHtml,displayProductName,garmentLabel,priceOf,formatEuro,publishedSettings,loadCatalog,LANDINGS,INSTAGRAM_URL,productDescription,productFacts,canonicalProductFor,dedupeExactDuplicates,exactDuplicateKey } from "./seo-lib.js";
 import { legalPage } from "./legal-pages.js";
 
 const notFound = (res, what) => respondHtml(res,404,layout({title:what+" no encontrada | KULTO STORE",description:"Esta página no está disponible.",canonical:ORIGIN+"/",robots:"noindex,follow",ogType:"website",body:"<h1>"+what+" no encontrada</h1><p><a href=\"/\">Volver a la tienda</a></p>"}));
@@ -48,10 +48,15 @@ const matches = (p, keywords, exclude=[]) => {
   const garmentText = [p.name,p.category,p.subcategory].join(" ").toLowerCase();
   return keywords.some(k=>text.includes(k)) && !exclude.some(k=>garmentText.includes(k));
 };
-async function sampleProducts(filter, limit=12) {
-  const products = await loadCatalog();
-  return products.filter(p => filter(p) && photoOf(p)).slice(0,limit);
+async function sampleProducts(filter, limit=12, catalog=null) {
+  const products = catalog || await loadCatalog();
+  // Tarjetas sin duplicar: de cada grupo exacto solo sale la primaria.
+  return dedupeExactDuplicates(products.filter(p => filter(p) && photoOf(p)), products).slice(0,limit);
 }
+const redirectLowercase = (res, path) => {
+  res.statusCode = 301; res.setHeader("Location", ORIGIN + path);
+  res.setHeader("Cache-Control","public, s-maxage=3600"); res.end();
+};
 async function exploreBlock() {
   const [categories, settings] = await Promise.all([publishedCategories(), publishedSettings()]);
   const cats = categories.map(c=>'<li><a href="'+escapeHtml(categoryUrl(c))+'">'+escapeHtml(c)+'</a></li>').join("");
@@ -64,6 +69,15 @@ export default async function handler(req,res) {
   if (req.method !== "GET" && req.method !== "HEAD") { res.status(405).end(); return; }
   try {
     const kind = String(req.query.kind || "");
+    // Variantes con mayúsculas de rutas SEO conocidas: 301 a la minúscula
+    // en vez de 404 (el middleware cubre también el prefijo en mayúsculas).
+    const rawParam = String(req.query.page || req.query.slug || "");
+    if ((kind === "legal" || kind === "landing") && rawParam && rawParam !== rawParam.toLowerCase()) {
+      redirectLowercase(res, "/" + rawParam.toLowerCase()); return;
+    }
+    if ((kind === "category" || kind === "collection") && rawParam && rawParam !== rawParam.toLowerCase()) {
+      redirectLowercase(res, "/" + (kind === "category" ? "categoria" : "coleccion") + "/" + rawParam.toLowerCase()); return;
+    }
     if (kind === "legal") {
       const entry = legalPage(String(req.query.page || ""));
       if (!entry) { notFound(res,"Página"); return; }
@@ -111,12 +125,19 @@ export default async function handler(req,res) {
       const category = String(p.category||"Ropa personalizada");
       const price = priceOf(p);
       const image = photoOf(p);
-      const canonical = productUrl(p);
+      // Secundaria exacta: la ficha sigue accesible en su URL (sin 301) pero
+      // canonicaliza a la primaria del grupo. Si el catálogo no carga, la
+      // ficha se sirve igual canonicalizando a sí misma.
+      let catalog = null;
+      try { catalog = await loadCatalog(); } catch { catalog = null; }
+      const canonical = productUrl(catalog ? canonicalProductFor(p, catalog) : p);
       const description = productDescription(p);
       const facts = productFacts(p);
-      const related = await sampleProducts(other => other.id !== p.id &&
+      const ownKey = exactDuplicateKey(p);
+      const related = catalog ? await sampleProducts(other => other.id !== p.id &&
+        !(ownKey && exactDuplicateKey(other) === ownKey) &&
         (other.category === p.category || (other.extraCategories||[]).some(c => (p.extraCategories||[]).includes(c)) ||
-         (p.designGroup && other.designGroup === p.designGroup) || (p.group && other.group === p.group)), 8);
+         (p.designGroup && other.designGroup === p.designGroup) || (p.group && other.group === p.group)), 8, catalog) : [];
       const schema = graph(
         {"@type":"Product",name:garment+" "+name,url:canonical,sku:String(p.sku||p.id),description,
           category,brand:{"@type":"Brand",name:"KULTO STORE"},
