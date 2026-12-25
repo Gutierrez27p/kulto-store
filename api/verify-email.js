@@ -8,6 +8,14 @@
 // No necesita configurar nada nuevo: usa RESEND_API_KEY (ya configurada para
 // los demás mails) para firmar los códigos. Opcional: VERIFY_SECRET para usar
 // una clave de firma propia.
+//
+// Pase temporal (aprobado por Pablo el 2026-12-25): si el ENVÍO del código
+// falla por configuración/proveedor (p. ej. remitente de prueba de Resend sin
+// dominio verificado), se devuelve un pase firmado y de corta duración para
+// que el cliente pueda completar el pedido igual, SIN marcar su correo como
+// verificado; la confirmación real sigue por WhatsApp con pago anticipado.
+// Si el código se envía bien, la verificación es la de siempre y un código
+// incorrecto sigue bloqueando.
 import crypto from "crypto";
 
 const TTL_MS = 10 * 60 * 1000; // el código vale 10 minutos
@@ -17,6 +25,37 @@ function secret() {
 }
 function sign(email, code, exp) {
   return crypto.createHmac("sha256", secret()).update(`${email}|${code}|${exp}`).digest("hex");
+}
+function hasSecret() {
+  return Boolean(process.env.VERIFY_SECRET || process.env.RESEND_API_KEY);
+}
+// Pase temporal firmado, atado al correo y con la misma ventana de 10 min.
+function bypassToken(email) {
+  if (!hasSecret()) return null;
+  const exp = Date.now() + TTL_MS;
+  return `bypass.${exp}.${sign(email, "bypass", exp)}`;
+}
+function validBypass(email, token) {
+  const [kind, expStr, sig] = String(token || "").split(".");
+  const exp = Number(expStr);
+  if (kind !== "bypass" || !Number.isSafeInteger(exp) || exp < Date.now() || exp > Date.now() + TTL_MS || !/^[a-f0-9]{64}$/.test(sig || "")) return false;
+  const expected = sign(email, "bypass", exp);
+  const a = Buffer.from(expected); const b = Buffer.from(sig);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+// Freno razonable anti-spam: pocos envíos por correo+IP en la ventana.
+// Es memoria de la instancia (best-effort en serverless); un cliente normal
+// usa 1-2 intentos y nunca choca con esto.
+const sendAttempts = new Map();
+function tooManySends(req, email) {
+  const ip = String(req.headers?.["x-forwarded-for"] || "").split(",")[0].trim() || "sin-ip";
+  const key = `${ip}|${email}`;
+  const now = Date.now();
+  const recent = (sendAttempts.get(key) || []).filter((t) => now - t < TTL_MS);
+  recent.push(now);
+  sendAttempts.set(key, recent);
+  if (sendAttempts.size > 5000) sendAttempts.clear();
+  return recent.length > 8;
 }
 function esc(s) {
   return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -29,10 +68,6 @@ export default async function handler(req, res) {
     return;
   }
   const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
-    res.status(500).json({ error: "Falta configurar RESEND_API_KEY en el servidor." });
-    return;
-  }
 
   try {
     const { action, name, storeName, email: rawEmail } = req.body || {};
@@ -52,6 +87,15 @@ export default async function handler(req, res) {
     }
 
     if (action === "send") {
+      if (tooManySends(req, email)) {
+        res.status(429).json({ ok: false, error: "Demasiados intentos. Espera unos minutos y vuelve a intentarlo." });
+        return;
+      }
+      if (!apiKey) {
+        console.error("Verificación: falta RESEND_API_KEY; se ofrece pase temporal.");
+        res.status(200).json({ ok: false, bypass: true, bypassToken: bypassToken(email), error: "No pudimos enviar el código." });
+        return;
+      }
       const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
       const exp = Date.now() + TTL_MS;
       const token = `${exp}.${sign(email, code, exp)}`;
@@ -68,16 +112,24 @@ export default async function handler(req, res) {
           </div>
         </div>`;
       const from = process.env.RESEND_FROM_EMAIL || "Kulto <onboarding@resend.dev>";
-      const response = await fetch("https://api.resend.com/emails", {
-        signal: AbortSignal.timeout(15_000),
-        method: "POST",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ from, to: email, subject: `Código para confirmar su pedido en ${storeLabel}`, html }),
-      });
-      const data = await response.json().catch(() => ({}));
+      let response;
+      try {
+        response = await fetch("https://api.resend.com/emails", {
+          signal: AbortSignal.timeout(15_000),
+          method: "POST",
+          headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ from, to: email, subject: `Código para confirmar su pedido en ${storeLabel}`, html }),
+        });
+      } catch (err) {
+        // Sin datos del cliente en el log: solo el tipo de fallo.
+        console.error("Verificación: fallo de red con Resend; se ofrece pase temporal:", err?.name || "error");
+        res.status(200).json({ ok: false, bypass: true, bypassToken: bypassToken(email), error: "No pudimos enviar el código." });
+        return;
+      }
+      await response.json().catch(() => ({}));
       if (!response.ok) {
-        console.error("Resend rechazó verificación:", response.status);
-        res.status(502).json({ error: "No se pudo enviar el mail." });
+        console.error("Resend rechazó verificación; se ofrece pase temporal. Estado:", response.status);
+        res.status(200).json({ ok: false, bypass: true, bypassToken: bypassToken(email), error: "No pudimos enviar el código." });
         return;
       }
       res.status(200).json({ ok: true, token });
@@ -101,6 +153,13 @@ export default async function handler(req, res) {
       const b = Buffer.from(sig);
       const ok = a.length === b.length && crypto.timingSafeEqual(a, b);
       res.status(200).json(ok ? { ok: true } : { ok: false, error: "El código no es correcto." });
+      return;
+    }
+
+    if (action === "check-bypass") {
+      const { bypassToken: token } = req.body || {};
+      const ok = validBypass(email, token);
+      res.status(200).json(ok ? { ok: true } : { ok: false, error: "El pase venció. Vuelve a intentarlo." });
       return;
     }
 
