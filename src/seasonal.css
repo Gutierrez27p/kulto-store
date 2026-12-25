@@ -36,16 +36,52 @@ html[data-season="reyes"]{
 .kulto-season-strip .kulto-display{ color:var(--season-strip-fg) !important; }
 .kulto-season-strip .kulto-season-dot{ color:var(--season-accent-2) !important; }
 
-/* Insignia junto al logo de cabecera */
-.kulto-season-badge{
-  display:inline-flex; align-items:center; justify-content:center;
-  width:26px; height:26px; flex:0 0 auto;
-  animation:kulto-season-badge-in .5s cubic-bezier(.2,.9,.3,1.4) both;
+/* Logo estacional de Pablo: la K con el gorro/corona ya puesta encima en
+   la imagen (Navidad es su logo; Año Nuevo y Reyes, misma composición).
+   PNG con fondo transparente real. OJO: storefront.css pone
+   filter:brightness(0) a .kulto-header-logo (silueta del logo normal);
+   aplicado a esta imagen la convertía en un cuadrado negro sólido, así
+   que el logo estacional queda exento de ese filtro. */
+header.kulto-shop .kulto-header-logo.kulto-season-logo-img{
+  filter:none;
+  animation:kulto-season-logo-in .55s cubic-bezier(.2,.9,.3,1.4) both;
 }
-.kulto-season-badge svg{ width:100%; height:100%; display:block; }
-@keyframes kulto-season-badge-in{
-  from{ transform:translateY(-6px) rotate(-10deg) scale(.6); opacity:0; }
+@keyframes kulto-season-logo-in{
+  from{ transform:translateY(-6px) scale(.82); opacity:0; }
   to{ transform:none; opacity:1; }
+}
+
+/* Nieve sutil de temporada sobre la tienda y los precios: copos
+   pequeños, lentos y semitransparentes con contraste suave sobre blanco,
+   sin capturar clics ni tapar textos/precios/botones. */
+.kulto-season-snow{
+  position:fixed; inset:0; z-index:30; pointer-events:none; overflow:hidden;
+}
+.kulto-season-flake{
+  position:absolute; top:-12px; border-radius:999px;
+  background:radial-gradient(circle, rgba(127,182,217,.95) 0 45%, rgba(127,182,217,.25) 70%, transparent 100%);
+  animation-name:kulto-season-snowfall;
+  animation-timing-function:linear;
+  animation-iteration-count:infinite;
+  will-change:transform;
+}
+.kulto-season-snow-ano-nuevo .kulto-season-flake{
+  border-radius:2px; transform:rotate(45deg);
+  background:radial-gradient(circle, rgba(217,164,32,.95) 0 45%, rgba(244,206,83,.3) 70%, transparent 100%);
+}
+.kulto-season-snow-reyes .kulto-season-flake{
+  border-radius:0;
+  clip-path:polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  background:rgba(91,72,180,.75);
+}
+@keyframes kulto-season-snowfall{
+  0%{ transform:translate3d(0,-4vh,0); }
+  50%{ transform:translate3d(var(--snow-drift, 12px),52vh,0); }
+  100%{ transform:translate3d(calc(var(--snow-drift, 12px) * -0.6),106vh,0); }
+}
+@media (max-width:640px){
+  /* Menos copos en móvil: rendimiento y lectura primero. */
+  .kulto-season-flake:nth-child(n+21){ display:none; }
 }
 
 /* Saludo estacional en portada, junto al hero sin taparlo */
@@ -63,8 +99,8 @@ html[data-season="ano-nuevo"] .kulto-cart-count,
 html[data-season="reyes"] .kulto-cart-count{
   background:var(--season-accent) !important; color:#fff !important;
 }
-.kulto-cart-count.is-popping{ animation:kulto-cart-pop .55s cubic-bezier(.2,.9,.3,1.5) both; }
-.kulto-cart-button.is-popping{ animation:kulto-cart-wiggle .55s ease both; }
+.kulto-cart-count.is-popping{ animation:kulto-cart-pop .8s cubic-bezier(.2,.9,.3,1.5) both; }
+.kulto-cart-button.is-popping{ animation:kulto-cart-wiggle .8s ease both; }
 @keyframes kulto-cart-pop{
   0%{ transform:scale(1); } 35%{ transform:scale(1.65); }
   65%{ transform:scale(.88); } 100%{ transform:scale(1); }
@@ -74,22 +110,41 @@ html[data-season="reyes"] .kulto-cart-count{
   55%{ transform:rotate(7deg); } 80%{ transform:rotate(-3deg); }
 }
 
-/* Micro-animación al añadir al carrito: partículas desde la esquina del
-   carrito, breve, sin bloquear toques ni compra. */
+/* Animación al añadir al carrito: nivel tienda grande, identidad KULTO.
+   Motivo de temporada que salta junto al carrito + lluvia de partículas
+   grandes con contraste sobre blanco, ~2s, sin bloquear toques ni compra.
+   La primera versión era tan breve y clara que no se apreciaba. */
 .kulto-season-burst{
   position:fixed; inset:0; z-index:95; pointer-events:none; overflow:hidden;
 }
+.kulto-season-burst-motif{
+  position:absolute; top:38px; right:52px;
+  width:44px; height:44px;
+  filter:drop-shadow(0 3px 6px rgba(21,19,26,.35));
+  animation:kulto-season-motif-pop 1.9s cubic-bezier(.2,.9,.3,1.2) both;
+}
+.kulto-season-burst-motif svg{ width:100%; height:100%; display:block; }
+@keyframes kulto-season-motif-pop{
+  0%{ transform:translateY(10px) rotate(-14deg) scale(.4); opacity:0; }
+  18%{ transform:translateY(-8px) rotate(6deg) scale(1.18); opacity:1; }
+  34%{ transform:translateY(0) rotate(0deg) scale(1); opacity:1; }
+  78%{ transform:translateY(-4px) rotate(-4deg) scale(1.04); opacity:1; }
+  100%{ transform:translateY(-16px) rotate(-8deg) scale(.92); opacity:0; }
+}
 .kulto-season-particle{
-  position:absolute; top:52px; right:34px;
-  width:10px; height:10px; opacity:0;
-  animation:kulto-season-particle 1.15s cubic-bezier(.15,.7,.3,1) both;
+  position:absolute; top:56px; right:40px;
+  width:20px; height:20px; opacity:0;
+  filter:drop-shadow(0 1px 2px rgba(21,19,26,.35));
+  animation:kulto-season-particle 1.95s cubic-bezier(.15,.7,.3,1) both;
+  will-change:transform,opacity;
 }
 .kulto-season-particle svg{ width:100%; height:100%; display:block; }
 @keyframes kulto-season-particle{
-  0%{ transform:translate(0,0) rotate(0deg) scale(.5); opacity:0; }
-  12%{ opacity:1; }
+  0%{ transform:translate(0,0) rotate(0deg) scale(.55); opacity:0; }
+  10%{ opacity:1; }
+  70%{ opacity:1; }
   100%{
-    transform:translate(var(--burst-x), var(--burst-y)) rotate(var(--burst-r)) scale(1.05);
+    transform:translate(var(--burst-x), var(--burst-y)) rotate(var(--burst-r)) scale(1.1);
     opacity:0;
   }
 }
@@ -104,7 +159,8 @@ html[data-season="reyes"] .kulto-cart-count{
 
 @media (prefers-reduced-motion: reduce){
   .kulto-season-burst{ display:none !important; }
-  .kulto-season-badge,
+  .kulto-season-snow{ display:none !important; }
+  .kulto-season-logo-img,
   .kulto-cart-count.is-popping,
   .kulto-cart-button.is-popping{ animation:none !important; }
 }

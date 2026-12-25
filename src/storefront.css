@@ -123,7 +123,7 @@
 .kulto-cart-progress{border:1px solid #e5e5e5;padding:14px;margin-bottom:18px}
 .kulto-cart-progress p{font-size:13px;font-weight:700;color:#000;margin:0 0 10px}
 .kulto-cart-progress-track{height:6px;background:#e5e5e5;overflow:hidden}
-.kulto-cart-progress-fill{height:100%;background:#e8452c;transition:width .3s ease}
+.kulto-cart-progress-fill{height:100%;background:#e8452c;transition:width .55s cubic-bezier(.2,.9,.3,1)}
 .kulto-cart-item{border:0 !important;border-bottom:1px solid #e5e5e5 !important;border-radius:0 !important;background:#fff !important;padding:16px 0 !important}
 .kulto-cart-checkout{width:100%;min-height:58px;background:#000 !important;color:#fff !important;border:0;border-radius:0 !important;font-size:14px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer}
 .kulto-cart-checkout:hover:not(:disabled){background:#e8452c !important}
@@ -351,3 +351,18 @@ header.kulto-shop .kulto-header-logo{filter:brightness(0)}
 .kulto-trust-steps li{display:flex;gap:11px;align-items:flex-start;font-size:13px;line-height:1.5;color:#333}
 .kulto-trust-steps strong{color:#000}
 .kulto-trust-icon{flex:0 0 auto;width:34px;height:34px;display:grid;place-items:center;background:#000;color:#fff}
+
+/* Drawer del carrito: velo con desenfoque y panel que entra deslizando,
+   acabado de tienda grande sin copiar a nadie. */
+.kulto-cart-backdrop{background:rgba(21,19,26,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:kulto-cart-fade .3s ease both}
+.kulto-cart-panel{animation:kulto-cart-slide .42s cubic-bezier(.2,.9,.25,1) both;box-shadow:-24px 0 60px rgba(21,19,26,.28)}
+@keyframes kulto-cart-fade{from{opacity:0}to{opacity:1}}
+@keyframes kulto-cart-slide{from{transform:translateX(56px);opacity:.4}to{transform:none;opacity:1}}
+/* Spinner breve en el botón de añadir, antes del check de «Añadido». */
+.kulto-add-spinner{display:inline-block;width:16px;height:16px;flex:0 0 auto;border-radius:50%;border:2.5px solid rgba(255,255,255,.35);border-top-color:#fff;animation:kulto-add-spin .55s linear infinite;vertical-align:-3px}
+@keyframes kulto-add-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){
+  .kulto-cart-backdrop,.kulto-cart-panel{animation:none !important}
+  .kulto-add-spinner{animation-duration:1.4s}
+  .kulto-cart-progress-fill{transition:none}
+}

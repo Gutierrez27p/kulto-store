@@ -31,7 +31,7 @@
         document.documentElement.dataset.season = theme ? theme[0] : "normal";
         if (!theme) return;
         var favicon = document.getElementById("kulto-favicon");
-        if (favicon) favicon.href = "/favicon-" + theme[0] + ".svg";
+        if (favicon) favicon.href = "/favicon-" + theme[0] + ".png";
         document.addEventListener("DOMContentLoaded", function () {
           var apple = document.getElementById("kulto-apple-icon");
           if (apple) apple.href = "/apple-touch-" + theme[0] + ".png";

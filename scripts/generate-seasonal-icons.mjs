@@ -6,6 +6,7 @@ import { deflateSync } from "node:zlib";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SEASONAL_LOGO_ASSETS } from "./seasonal-logo-assets.mjs";
 
 const BG = [21, 19, 26, 255];
 const K = [244, 196, 48, 255];
@@ -193,6 +194,10 @@ export function encodePng(canvas) {
 
 export function seasonalIconFiles() {
   const files = [];
+  // Logos de Pablo y favicons derivados (base64 en seasonal-logo-assets.mjs)
+  for (const [name, b64] of Object.entries(SEASONAL_LOGO_ASSETS)) {
+    files.push([name, Buffer.from(b64, "base64")]);
+  }
   for (const theme of ["navidad", "ano-nuevo", "reyes"]) {
     const base = drawIcon(theme);
     files.push([`icon-${theme}-192.png`, encodePng(downscale(base, 192))]);
