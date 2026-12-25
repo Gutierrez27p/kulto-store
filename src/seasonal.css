@@ -38,9 +38,12 @@ html[data-season="reyes"]{
 
 /* Logo estacional de Pablo: la K con el gorro/corona ya puesta encima en
    la imagen (Navidad es su logo; Año Nuevo y Reyes, misma composición).
-   Fondo blanco de la imagen fundido con la cabecera clara vía multiply. */
-.kulto-season-logo-img{
-  mix-blend-mode:multiply;
+   PNG con fondo transparente real. OJO: storefront.css pone
+   filter:brightness(0) a .kulto-header-logo (silueta del logo normal);
+   aplicado a esta imagen la convertía en un cuadrado negro sólido, así
+   que el logo estacional queda exento de ese filtro. */
+header.kulto-shop .kulto-header-logo.kulto-season-logo-img{
+  filter:none;
   animation:kulto-season-logo-in .55s cubic-bezier(.2,.9,.3,1.4) both;
 }
 @keyframes kulto-season-logo-in{

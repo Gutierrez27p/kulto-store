@@ -116,7 +116,7 @@ test("el HTML SEO sirve favicon estacional sin tocar canonical", () => {
   };
   const navidad = layout({ ...base, season: seasonalThemeForDateKey("2026-12-24") });
   assert.match(navidad, /data-season="navidad"/);
-  assert.match(navidad, /rel="icon" href="\/favicon-navidad\.webp"/);
+  assert.match(navidad, /rel="icon" href="\/favicon-navidad\.png"/);
   assert.match(navidad, /Feliz Navidad/);
   assert.match(navidad, /rel="canonical" href="https:\/\/kulto-store\.es\/camisetas-personalizadas"/);
 
@@ -130,15 +130,15 @@ test("el HTML SEO sirve favicon estacional sin tocar canonical", () => {
 test("favicon por defecto (/favicon.ico y /favicon.svg) sigue la temporada", async () => {
   const { faviconRedirect } = await import("../middleware.js");
   const navidad = new Date("2026-12-24T12:00:00Z");
-  assert.equal(faviconRedirect("/favicon.svg", navidad), "/favicon-navidad.webp");
-  assert.equal(faviconRedirect("/favicon.ico", navidad), "/favicon-navidad.webp");
+  assert.equal(faviconRedirect("/favicon.svg", navidad), "/favicon-navidad.png");
+  assert.equal(faviconRedirect("/favicon.ico", navidad), "/favicon-navidad.png");
   assert.equal(
     faviconRedirect("/favicon.svg", new Date("2026-12-31T12:00:00Z")),
-    "/favicon-ano-nuevo.webp"
+    "/favicon-ano-nuevo.png"
   );
   assert.equal(
     faviconRedirect("/favicon.ico", new Date("2027-01-05T12:00:00Z")),
-    "/favicon-reyes.webp"
+    "/favicon-reyes.png"
   );
   // Fuera de ventana: icono K normal, sin detalle estacional.
   const normal = new Date("2027-01-07T12:00:00Z");
@@ -176,10 +176,13 @@ test("el logo estacional de Pablo sustituye al de siempre, sin gorro superpuesto
   assert.match(app, /season\.logo/);
   assert.match(app, /kulto-season-logo-img/);
   assert.doesNotMatch(app, /kulto-season-logo-hat/);
-  assert.match(css, /\.kulto-season-logo-img\{[^}]*mix-blend-mode:multiply/);
+  // Sin el brightness(0) del logo normal: convertía la imagen en un
+  // cuadrado negro sólido (captura de Pablo, 25/12).
+  assert.match(css, /header\.kulto-shop \.kulto-header-logo\.kulto-season-logo-img\{[^}]*filter:none/);
+  assert.doesNotMatch(css, /mix-blend-mode:multiply/);
   // Cada ventana trae su logo y el normal ninguno (vuelta al de siempre).
   for (const theme of SEASONAL_WINDOWS) {
-    assert.equal(theme.logo, `/logo-${theme.id}.webp`, theme.id);
+    assert.equal(theme.logo, `/logo-${theme.id}.png`, theme.id);
   }
   assert.equal(seasonalThemeForDateKey("2027-01-07").logo, null);
 });
@@ -211,4 +214,45 @@ test("drawer con velo desenfocado, spinner al añadir y progreso suave", () => {
   assert.match(app, /Te faltan \$\{formatPrice\(settings\.freeShippingThreshold - subtotal\)\} para envío gratis/);
   assert.match(css, /\.kulto-cart-progress-fill\{[^}]*transition:width \.55s/);
   assert.match(css, /prefers-reduced-motion: reduce\)\{\s*\.kulto-cart-backdrop/);
+});
+
+test("logos y favicons estacionales son PNG con alfa real (sin fondo)", async () => {
+  const { SEASONAL_LOGO_ASSETS } = await import("../scripts/seasonal-logo-assets.mjs");
+  const { inflateSync } = await import("node:zlib");
+  for (const theme of SEASONAL_WINDOWS) {
+    for (const kind of ["logo", "favicon"]) {
+      const buf = Buffer.from(SEASONAL_LOGO_ASSETS[`${kind}-${theme.id}.png`], "base64");
+      assert.equal(buf.subarray(1, 4).toString(), "PNG", `${kind}-${theme.id}`);
+      const w = buf.readUInt32BE(16), h = buf.readUInt32BE(20);
+      assert.equal(buf[25], 6, `${kind}-${theme.id}: color type RGBA`);
+      // Descomprime IDAT y deshace filtros PNG para mirar el alfa real.
+      const idat = [];
+      for (let o = 8; o < buf.length;) {
+        const len = buf.readUInt32BE(o), type = buf.subarray(o + 4, o + 8).toString();
+        if (type === "IDAT") idat.push(buf.subarray(o + 8, o + 8 + len));
+        o += 12 + len;
+      }
+      const raw = inflateSync(Buffer.concat(idat));
+      const stride = w * 4 + 1, px = Buffer.alloc(w * h * 4);
+      for (let y = 0; y < h; y++) {
+        const f = raw[y * stride];
+        for (let x = 0; x < w * 4; x++) {
+          const v = raw[y * stride + 1 + x];
+          const a = x >= 4 ? px[y * w * 4 + x - 4] : 0;
+          const b = y > 0 ? px[(y - 1) * w * 4 + x] : 0;
+          const c = x >= 4 && y > 0 ? px[(y - 1) * w * 4 + x - 4] : 0;
+          let p = 0;
+          if (f === 1) p = a; else if (f === 2) p = b; else if (f === 3) p = (a + b) >> 1;
+          else if (f === 4) { const q = a + b - c, pa = Math.abs(q - a), pb = Math.abs(q - b), pc = Math.abs(q - c); p = pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
+          px[y * w * 4 + x] = (v + p) & 255;
+        }
+      }
+      const alphaAt = (x, y) => px[(y * w + x) * 4 + 3];
+      assert.equal(alphaAt(0, 0), 0, `${kind}-${theme.id} esquina transparente`);
+      assert.equal(alphaAt(w - 1, h - 1), 0, `${kind}-${theme.id} esquina transparente`);
+      let opaque = 0;
+      for (let i = 3; i < px.length; i += 4) if (px[i] > 200) opaque++;
+      assert.ok(opaque > w * h * 0.1, `${kind}-${theme.id}: la K sigue visible`);
+    }
+  }
 });
