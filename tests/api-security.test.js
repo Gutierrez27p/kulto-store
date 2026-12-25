@@ -176,15 +176,18 @@ test("email APIs never expose provider error details to clients", async () => {
   });
   console.error = () => {};
   try {
-    for (const [handler, body] of [
-      [emailHandler, { to: "client@example.com", subject: "Pedido", html: "<p>Pedido</p>" }],
-      [verifyHandler, { action: "send", email: "client@example.com" }],
-    ]) {
-      const res = response();
-      await handler({ method: "POST", body }, res);
-      assert.equal(res.statusCode, 502);
-      assert.equal(JSON.stringify(res.body).includes("sensitive provider detail"), false);
-    }
+    // send-email sigue devolviendo 502; verify-email ofrece el pase
+    // temporal (200 + bypass) para no bloquear el pedido. Ninguno expone
+    // el detalle del proveedor.
+    const mailRes = response();
+    await emailHandler({ method: "POST", body: { to: "client@example.com", subject: "Pedido", html: "<p>Pedido</p>" } }, mailRes);
+    assert.equal(mailRes.statusCode, 502);
+    assert.equal(JSON.stringify(mailRes.body).includes("sensitive provider detail"), false);
+    const verifyRes = response();
+    await verifyHandler({ method: "POST", headers: {}, body: { action: "send", email: "client@example.com" } }, verifyRes);
+    assert.equal(verifyRes.statusCode, 200);
+    assert.equal(verifyRes.body.bypass, true);
+    assert.equal(JSON.stringify(verifyRes.body).includes("sensitive provider detail"), false);
   } finally {
     console.error = oldError;
     globalThis.fetch = oldFetch;

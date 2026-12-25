@@ -903,7 +903,7 @@ function buildAdminOrderEmailHtml(order, settings) {
     <p style="margin:0 0 20px;color:#a9a2b0;font-size:13px;">Pedido N° ${escapeEmailHtml(order.id)} · ${formatDate(order.date)}</p>
     <p style="margin:0 0 4px;"><strong>Cliente:</strong> ${escapeEmailHtml(order.customerName || "(sin nombre)")}</p>
     ${order.customerPhone ? `<p style="margin:0 0 4px;"><strong>Teléfono:</strong> ${escapeEmailHtml(order.customerPhone)}</p>` : ""}
-    ${order.customerEmail ? `<p style="margin:0 0 16px;"><strong>Email:</strong> ${escapeEmailHtml(order.customerEmail)}</p>` : ""}
+    ${order.customerEmail ? `<p style="margin:0 0 16px;"><strong>Email:</strong> ${escapeEmailHtml(order.customerEmail)}${order.emailVerification === "pase-temporal-codigo-no-enviado" ? ` <span style="color:#E8452C;">(sin verificar: no pudimos enviarle el código; confirmar por WhatsApp antes de producir)</span>` : ""}</p>` : ""}
     <table style="width:100%;border-collapse:collapse;margin-bottom:16px;">${itemsHtml}</table>
     ${deliveryHtml}
     ${order.discountAmount > 0 ? `<p style="margin:0 0 4px;">Descuento: -${formatPrice(order.discountAmount)}</p>` : ""}
@@ -7615,8 +7615,26 @@ async function requestCheckoutCode(email, name, storeName) {
       body: JSON.stringify({ action: "send", email, name, storeName }),
     });
     const data = await res.json().catch(() => ({}));
+    // Pase temporal: el servidor no pudo enviar el código (configuración o
+    // proveedor). No es una verificación: el cliente puede completar igual y
+    // la confirmación real va por WhatsApp. Ver api/verify-email.js.
+    if (data.bypass) return { ok: false, bypass: true, bypassToken: data.bypassToken || null, error: data.error || "No pudimos enviar el código." };
     if (!res.ok || !data.token) return { ok: false, error: data.error || "No se pudo enviar el código." };
     return { ok: true, token: data.token };
+  } catch {
+    return { ok: false, error: "No se pudo conectar con el servidor." };
+  }
+}
+async function checkCheckoutBypass(email, bypassToken) {
+  if (!bypassToken) return { ok: true }; // sin clave de firma en el servidor: pase sin token
+  try {
+    const res = await fetch("/api/verify-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "check-bypass", email, bypassToken }),
+    });
+    const data = await res.json().catch(() => ({}));
+    return data.ok ? { ok: true } : { ok: false, error: data.error || "El pase venció. Vuelve a intentarlo." };
   } catch {
     return { ok: false, error: "No se pudo conectar con el servidor." };
   }
@@ -7671,16 +7689,33 @@ function CartDrawer({ themeMode, cart, products, season = NORMAL_THEME, onClose,
     setPromoInput("");
   };
   // Confirmación del mail antes de comprar (ver requestCheckoutCode).
-  const [verify, setVerify] = useState(null); // null | { token, code, busy, error, sentAt, args }
+  const [verify, setVerify] = useState(null); // null | { token, code, busy, error, sentAt, args, bypass, bypassToken }
+  const applyVerifyResult = (v, r) => {
+    if (!v) return v;
+    if (r.ok) return { ...v, token: r.token, code: "", busy: false, sentAt: Date.now(), error: "", bypass: false, bypassToken: null };
+    if (r.bypass) return { ...v, token: null, busy: false, error: "", bypass: true, bypassToken: r.bypassToken };
+    return { ...v, busy: false, error: r.error };
+  };
   const startVerification = async (args) => {
-    setVerify({ token: null, code: "", busy: true, error: "", sentAt: 0, args });
+    setVerify({ token: null, code: "", busy: true, error: "", sentAt: 0, args, bypass: false, bypassToken: null });
     const r = await requestCheckoutCode(normalizeEmail(customerEmail), customerName, settings?.logoText || "Kulto");
-    setVerify((v) => v && (r.ok ? { ...v, token: r.token, busy: false, sentAt: Date.now() } : { ...v, busy: false, error: r.error }));
+    setVerify((v) => applyVerifyResult(v, r));
   };
   const resendVerification = async () => {
     setVerify((v) => v && { ...v, busy: true, error: "" });
     const r = await requestCheckoutCode(normalizeEmail(customerEmail), customerName, settings?.logoText || "Kulto");
-    setVerify((v) => v && (r.ok ? { ...v, token: r.token, code: "", busy: false, sentAt: Date.now(), error: "" } : { ...v, busy: false, error: r.error }));
+    setVerify((v) => applyVerifyResult(v, r));
+  };
+  // Completar sin código cuando el envío falló de nuestro lado. El correo NO
+  // queda verificado ni guardado como tal; el pedido se marca con el pase.
+  const continueWithoutCode = async () => {
+    if (!verify?.bypass) return;
+    setVerify((v) => ({ ...v, busy: true, error: "" }));
+    const r = await checkCheckoutBypass(normalizeEmail(customerEmail), verify.bypassToken);
+    if (!r.ok) { setVerify((v) => ({ ...v, busy: false, error: r.error })); return; }
+    const args = verify.args;
+    setVerify(null);
+    onCheckout({ ...args, emailVerificationBypass: true });
   };
   const confirmCode = async () => {
     if (!verify || !verify.token || verify.code.trim().length !== 6) return;
@@ -8018,8 +8053,12 @@ function CartDrawer({ themeMode, cart, products, season = NORMAL_THEME, onClose,
               </div>
               {verify ? (
                 <div className="rounded-2xl p-4 flex flex-col gap-3" style={{ background: "var(--ink-2)", border: "1px solid var(--sun)" }}>
-                  <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>Confirme su correo para finalizar la compra</p>
-                  {verify.busy && !verify.token && !verify.error ? (
+                  <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>{verify.bypass ? "No pudimos enviarte el código" : "Confirme su correo para finalizar la compra"}</p>
+                  {verify.bypass ? (
+                    <p className="text-xs" style={{ color: "var(--slate)" }}>
+                      Es un problema nuestro, no de tu correo. Puedes completar el pedido igual: te lo confirmamos por WhatsApp antes de producirlo y ahí coordinamos el pago anticipado parcial. Tu correo no queda verificado con este paso.
+                    </p>
+                  ) : verify.busy && !verify.token && !verify.error ? (
                     <p className="text-xs flex items-center gap-2" style={{ color: "var(--slate)" }}><Loader2 size={14} className="animate-spin" /> Enviando el código…</p>
                   ) : verify.token ? (
                     <>
@@ -8050,8 +8089,13 @@ function CartDrawer({ themeMode, cart, products, season = NORMAL_THEME, onClose,
                         {verify.busy ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} Confirmar compra
                       </button>
                     )}
+                    {verify.bypass && (
+                      <button onClick={continueWithoutCode} disabled={verify.busy} className="kulto-btn flex-1 rounded-full py-2.5 text-sm font-semibold flex items-center justify-center gap-2" style={{ background: "var(--signal)", color: "var(--bone)" }}>
+                        {verify.busy ? <Loader2 size={16} className="animate-spin" /> : <MessageCircle size={16} />} Completar pedido sin código
+                      </button>
+                    )}
                     <button onClick={resendVerification} disabled={verify.busy} className="kulto-btn rounded-full px-4 py-2.5 text-xs font-semibold" style={{ background: "var(--ink-3)", color: "var(--bone)" }}>
-                      {verify.token ? "Reenviar código" : "Reintentar"}
+                      {verify.token ? "Reenviar código" : verify.bypass ? "Reintentar envío" : "Reintentar"}
                     </button>
                     <button onClick={() => setVerify(null)} className="kulto-btn rounded-full px-4 py-2.5 text-xs" style={{ color: "var(--slate)" }}>
                       Cambiar correo
@@ -8091,7 +8135,7 @@ function CartDrawer({ themeMode, cart, products, season = NORMAL_THEME, onClose,
                 </p>
               )}
               <p className="text-xs text-center" style={{ color: "var(--slate)" }}>
-                No hace falta tener cuenta. Antes de registrar el pedido le pedimos confirmar su correo con un código que le enviamos.
+                No hace falta tener cuenta. Antes de registrar el pedido te pedimos confirmar tu correo con un código; si no podemos enviártelo, puedes completar igual y te confirmamos por WhatsApp.
               </p>
               </>
               )}
@@ -20755,10 +20799,13 @@ export default function App() {
   const handleUpdateQty = (cartId, qty) => setCart((prev) => prev.map((it) => (it.cartId === cartId ? { ...it, qty } : it)));
   const handleRemove = (cartId) => setCart((prev) => prev.filter((it) => it.cartId !== cartId));
 
-  const handleCheckout = async ({ subtotal, shippingCost, total, discountAmount = 0, itemCount = 0, promo = null, seasonalPromotion = null }) => {
+  const handleCheckout = async ({ subtotal, shippingCost, total, discountAmount = 0, itemCount = 0, promo = null, seasonalPromotion = null, emailVerificationBypass = false }) => {
     if (cart.length === 0) return;
-    // Nunca se registra un pedido con un mail sin confirmar (ver CartDrawer).
-    if (!isCheckoutEmailVerified(customerEmail, customer) || checkoutLock.current) return;
+    // Pedido solo con correo confirmado, o con el pase temporal cuando el
+    // envío del código falló de nuestro lado (correo NO verificado; la
+    // confirmación real va por WhatsApp). Ver CartDrawer y api/verify-email.js.
+    const emailVerified = isCheckoutEmailVerified(customerEmail, customer);
+    if ((!emailVerified && !emailVerificationBypass) || checkoutLock.current) return;
     checkoutLock.current = true;
     setSending(true);
     try {
@@ -20813,6 +20860,8 @@ export default function App() {
       promoFreeShipping: !!promo?.freeShipping,
       promoGift: promo?.gift || "",
       customerAccountEmail: customer?.email || null,
+      emailVerified,
+      emailVerification: emailVerificationBypass && !emailVerified ? "pase-temporal-codigo-no-enviado" : "verificado",
       status: "pendiente",
       trackingNumber: "",
       archived: false,
