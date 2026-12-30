@@ -83,6 +83,10 @@
     {
       "source": "/sitemap-catalogo.xml",
       "destination": "/api/seo-sitemap"
+    },
+    {
+      "source": "/google-shopping.xml",
+      "destination": "/api/merchant-feed"
     }
   ]
 }
