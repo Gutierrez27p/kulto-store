@@ -34,6 +34,18 @@ export default defineConfig({
         // poco offline; los datos (productos, pedidos, etc.) siguen viniendo
         // siempre de Supabase en vivo, no se cachean.
         globPatterns: ["**/*.{js,css,html,ico,png,svg}"],
+        // Las páginas SEO las sirve el servidor (api/seo-pages) con su
+        // contenido, título y canonical propios. Sin esta exclusión, el
+        // fallback de navegación del service worker respondía a esas rutas
+        // con el index.html cacheado y el visitante (y Google al renderizar)
+        // veía la portada repetida en cada landing. Estas rutas van siempre
+        // a la red; el fallback queda solo para la SPA.
+        navigateFallbackDenylist: [
+          /^\/(camisetas-personalizadas|camisetas-personalizadas-con-foto|sudaderas-personalizadas|camisetas-oversize|regalos-personalizados|ropa-personalizada-barcelona|ropa-personalizada-sabadell|envios|privacidad|aviso-legal|condiciones)\/?$/i,
+          /^\/(producto|categoria|coleccion)\//i,
+          /^\/sitemap(-catalogo)?\.xml$/i,
+          /^\/api\//,
+        ],
       },
     }),
   ],
