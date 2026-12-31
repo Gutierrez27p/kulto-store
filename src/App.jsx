@@ -7753,6 +7753,14 @@ function CartDrawer({ themeMode, cart, products, season = NORMAL_THEME, onClose,
   const total = Math.round((Math.max(0, subtotal - discountAmount - promoDiscount - seasonalDiscount) + shippingCost) * 100) / 100;
   const addressOk = deliveryMethod !== "envio" || (address.street.trim() && address.city.trim() && address.state.trim() && address.postalCode.trim());
   const canCheckout = emailOk && addressOk;
+  // Qué falta para poder finalizar, en claro: el botón nunca queda gris
+  // sin explicación; al tocarlo se muestra esto y se lleva al campo.
+  const checkoutMissing = [
+    ...(!emailOk ? ["un email válido"] : []),
+    ...(!addressOk ? ["la dirección de envío completa"] : []),
+  ];
+  const emailInputRef = useRef(null);
+  const streetInputRef = useRef(null);
 
   return createPortal(
     <div className="kulto-root kulto-cart-backdrop fixed inset-0 z-50 flex justify-end" onClick={onClose}>
@@ -7815,27 +7823,37 @@ function CartDrawer({ themeMode, cart, products, season = NORMAL_THEME, onClose,
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder="Tu nombre (opcional)"
+                autoComplete="name"
                 className="w-full rounded-xl p-3 text-sm"
                 style={{ background: "var(--ink-2)", color: "var(--bone)", border: "1px solid var(--line)" }}
               />
               <div>
                 <input
+                  ref={emailInputRef}
                   type="email"
                   value={customerEmail}
                   onChange={(e) => setCustomerEmail(e.target.value)}
                   onBlur={() => setTouched(true)}
-                  placeholder="Tu email — te avisamos si tu carrito queda pendiente"
+                  placeholder="Tu email (para confirmar el pedido)"
+                  autoComplete="email"
+                  inputMode="email"
+                  aria-invalid={touched && !emailOk}
                   className="w-full rounded-xl p-3 text-sm"
                   style={{ background: "var(--ink-2)", color: "var(--bone)", border: touched && !emailOk ? "1px solid var(--signal)" : "1px solid var(--line)" }}
                 />
-                {touched && !emailOk && (
+                {touched && !emailOk ? (
                   <p className="text-xs mt-1" style={{ color: "var(--signal)" }}>Escribe un email válido para poder enviar tu pedido.</p>
+                ) : (
+                  <p className="text-xs mt-1" style={{ color: "var(--slate)" }}>Te enviamos un código de confirmación a este correo. No hace falta tener cuenta.</p>
                 )}
               </div>
               <input
+                type="tel"
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
                 placeholder="Tu teléfono (opcional)"
+                autoComplete="tel"
+                inputMode="tel"
                 className="w-full rounded-xl p-3 text-sm"
                 style={{ background: "var(--ink-2)", color: "var(--bone)", border: "1px solid var(--line)" }}
               />
@@ -7873,7 +7891,9 @@ function CartDrawer({ themeMode, cart, products, season = NORMAL_THEME, onClose,
                   <p className="text-sm font-semibold" style={{ color: "var(--bone)" }}>Dirección de envío</p>
                   <div className="grid grid-cols-3 gap-2">
                     <input
+                      ref={streetInputRef}
                       value={address.street}
+                      autoComplete="street-address"
                       onChange={(e) => setAddress({ ...address, street: e.target.value })}
                       onBlur={() => setTouched(true)}
                       placeholder="Calle"
@@ -7898,6 +7918,7 @@ function CartDrawer({ themeMode, cart, products, season = NORMAL_THEME, onClose,
                   <div className="grid grid-cols-2 gap-2">
                     <input
                       value={address.city}
+                      autoComplete="address-level2"
                       onChange={(e) => setAddress({ ...address, city: e.target.value })}
                       onBlur={() => setTouched(true)}
                       placeholder="Ciudad"
@@ -7920,6 +7941,8 @@ function CartDrawer({ themeMode, cart, products, season = NORMAL_THEME, onClose,
                   <div className="grid grid-cols-2 gap-2">
                     <input
                       value={address.postalCode}
+                      autoComplete="postal-code"
+                      inputMode="numeric"
                       onChange={(e) => setAddress({ ...address, postalCode: e.target.value })}
                       onBlur={() => setTouched(true)}
                       placeholder="Código postal"
@@ -7928,6 +7951,7 @@ function CartDrawer({ themeMode, cart, products, season = NORMAL_THEME, onClose,
                     />
                     <input
                       value={address.country}
+                      autoComplete="country-name"
                       onChange={(e) => setAddress({ ...address, country: e.target.value })}
                       placeholder="País"
                       className="rounded-lg p-2.5 text-sm"
@@ -8105,11 +8129,23 @@ function CartDrawer({ themeMode, cart, products, season = NORMAL_THEME, onClose,
               ) : (
               <>
               <TrustSteps settings={settings} />
+              {touched && !canCheckout && (
+                <p role="alert" className="text-xs text-center" style={{ color: "var(--signal)" }}>
+                  Para finalizar te falta {checkoutMissing.join(" y ")}.
+                </p>
+              )}
               <button
-                disabled={sending || !canCheckout}
+                disabled={sending}
+                aria-disabled={!canCheckout}
+                style={!canCheckout ? { opacity: 0.55 } : undefined}
                 onClick={() => {
                   setTouched(true);
-                  if (!canCheckout) return;
+                  if (!canCheckout) {
+                    const target = !emailOk ? emailInputRef.current : streetInputRef.current;
+                    target?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    target?.focus({ preventScroll: true });
+                    return;
+                  }
                   const args = {
                     subtotal, shippingCost, total, discountAmount, itemCount,
                     seasonalPromotion: seasonalDiscount > 0 ? { title: seasonal.label, discount: seasonalDiscount, productIds: seasonal.includedIds, eligibleQuantity: seasonal.eligibleQuantity } : null,
